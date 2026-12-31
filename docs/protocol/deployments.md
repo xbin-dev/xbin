@@ -368,7 +368,13 @@ POST   /deployments/seed           tile manager of every tile that has the
                                    data act runs, when the primary's data is
                                    over the target's disk limit or the disk
                                    is low, and when stop:true is required;
-                                   503 while the vault is sealed
+                                   503 while the vault is sealed. While
+                                   somebody still has a volume it replaces
+                                   (or, with stop:true, copies) it fails at
+                                   its first step, before anything is
+                                   removed, and names him; so does an online
+                                   one whose source was restored meanwhile,
+                                   at its last
 POST   /deployments/reset          terminal-level on every tile of the
                                    scope that has the deployment (main,
                                    while it isn't the primary: a tile
@@ -380,8 +386,13 @@ POST   /deployments/reset          terminal-level on every tile of the
                                    some tile serves as its primary, never
                                    res:workspace/*. 403 "<operation> of
                                    <scope>'s "<name>" data needs <level> on
-                                   <tile> too"; 409 for the primary and while
-                                   another data act runs
+                                   <tile> too"; 409 for the primary, while
+                                   another data act runs, and when somebody
+                                   (a download, a backup, a sandbox) still
+                                   has one of its volumes after ten seconds:
+                                   "<resource> of <tile>'s deployment <name>
+                                   is in use by <who>, so nothing was
+                                   changed. …"
 POST   /deployments/vault-copy     tile manager. {tile, deployment, keys? |
                                    all?} (exactly one) → {state, copied,
                                    missing}: the primary's values overwrite
@@ -394,7 +405,10 @@ POST   /deployments/backup         admin in a person's own session. {tile,
                                    archives its data now, through the tile's
                                    bound @archive provider, under its own
                                    archive key (POST /backup is unchanged).
-                                   502 with no archiver bound
+                                   unreadable: [what of it can't be read],
+                                   as POST /backup's. 502 with no archiver
+                                   bound or a volume that can't be mounted;
+                                   409 while a data act runs
 GET    /deployments/backups?tile=<p>&deployment=<name>
                                    admin (as above) → {deployment,
                                    versions:[{version, time, size}],
@@ -406,7 +420,9 @@ POST   /deployments/restore        admin (as above), and the reset level on
                                    every tile claiming the target's data.
                                    {tile, deployment, version?, into?,
                                    replace?, confirm?} → {ok, deployment,
-                                   into, restored, skipped}: data only,
+                                   into, restored, skipped, unreadable?}
+                                   (unreadable: what the archive lacks,
+                                   protocol/backups.md): data only,
                                    never the work tree (POST /restore is
                                    unchanged). deployment: whose archive
                                    (main: the data part of the tile's — of
@@ -418,8 +434,11 @@ POST   /deployments/restore        admin (as above), and the reset level on
                                    target, default the archive's own.
                                    Beyond main each archived resource is
                                    emptied first; main merges unless
-                                   replace:true. confirm:"erase-data" only
-                                   when the target holds data; skipped
+                                   replace:true. All are emptied or, while
+                                   somebody still has one after ten seconds,
+                                   none (409, as a reset's).
+                                   confirm:"erase-data" only when the
+                                   target holds data; skipped
                                    names archived resources the target
                                    doesn't declare. Stops every deployment
                                    using the target's data; data.state

@@ -183,6 +183,25 @@ the disable-first offload gate above ensures — while a backup of a live,
 mid-write component is best-effort (the design record lists a checkpoint
 driver as a drop-in hardening).
 
+**A backup has all of the data, or it isn't stored.** Every volume of the
+scope is mounted before the first byte is sent. One that can't be mounted
+fails the backup, and the error names it (it used to be left out, and the
+backup said ok); a volume that was never written is left out. A backup that
+finds the data being reset, restored or seeded is refused (409): the next one
+takes it. When a scheduled backup fails, admins see an alert until one works
+(`/alerts` kind `backup-failed`).
+
+**A damaged block doesn't end the backups.** A power failure can leave a block
+of a file (4,096 bytes) that doesn't decrypt any more, and a folder that can't
+be listed. The archive goes on, with zeros in that block's place, and says
+what it lacks: the backup's answer (`unreadable`), an alert
+(`backup-incomplete`: file and block, for a person's partition the resource
+alone), the archive itself (its last member, `data/unreadable.json`) and later
+the restore. While all the backups that retention keeps lack something, it
+also keeps the newest one that has everything. Take the file from there (`bx
+restore <tile> --file data/sqlite/db/db.sqlite --version <v>`), put it in the
+damaged one's place, and the next backup is whole.
+
 ## Sealed archives
 
 In a workspace with a vault barrier, **every archive xbind writes is
@@ -222,7 +241,7 @@ backup key ─HKDF(salt of the archive)→ archive key ─AES-256-GCM→ the arc
   without the data key), and so does a vault **not set up yet** — a
   production workspace before its first `bx vault unseal` (`GET
   /api/xbin/backup-keys` says `vault-locked`); a scheduled run logs and
-  skips.
+  skips, with no alert of its own.
 - **Plaintext archives still restore.** Every restore sniffs the magic: an
   archive made before sealing — or in the plaintext-vault mode
   (`--insecure-vault`, `--no-auth`, which keeps writing today's schema-1

@@ -60,7 +60,11 @@ POST   /partitions/mode            a tile manager (the tile's user-owner, an
                                    managers?, archiver?, eraseError?}
                                    (eraseError, keyFilesLeft: keys erased
                                    whose files aren't removed yet — refused
-                                   everywhere all the same). A wipe that
+                                   everywhere all the same). While somebody
+                                   (a download) still has one of the volumes
+                                   it deletes after ten seconds, it is 409
+                                   "<tile> wasn't switched: …", which names
+                                   him, and nothing is deleted. A wipe that
                                    fails part-way, or an erase of the backup
                                    keys that fails, is 500 with wiped:
                                    nothing is recorded, the request stays

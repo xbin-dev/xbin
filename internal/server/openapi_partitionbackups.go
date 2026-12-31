@@ -18,6 +18,6 @@ func partitionBackupEndpoints() []ep {
 			nil, jsonBody("the restore", oapi{"tile": str("apps/x"), "user": str("whose partition (default: the caller)"),
 				"partitionId": str("the archive's partition id (default: the person's current one)"), "version": str("default: the latest"),
 				"confirm": str("\"<tile> user:<id>\", typed"), "to": str("an earlier holder's archive: the id again (admin)"), "dryRun": boolean()}, "tile"),
-			"{ok, tile, partition, partitionId, from, version, resources, earlierHolder, data, vault, registrations, skipped?, vaultSkipped?}"},
+			"{ok, tile, partition, partitionId, from, version, resources, earlierHolder, data, vault, registrations, skipped?, vaultSkipped?, unreadable?}"},
 	}
 }

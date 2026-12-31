@@ -912,8 +912,11 @@ POST   /tiles/delete                 a tile manager. body {tile, confirm,
                                      one, a store on another filesystem than
                                      the holding area, a creation, delete,
                                      restore, backup or partition switch under
-                                     way on it, a name another path holds
-                                     (409); no such tile (404). A failure
+                                     way on it, somebody (a download) who
+                                     still has one of its volumes after ten
+                                     seconds, whom the error names, a name
+                                     another path holds (409); no such tile
+                                     (404). A failure
                                      after it began: 500, everything undone.
 GET    /tiles/deleted                a workspace admin (every record) or a
                                      person recorded as one of the tile's

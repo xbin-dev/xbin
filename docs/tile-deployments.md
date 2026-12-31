@@ -648,6 +648,14 @@ branch again.
   scope that has a `dev`; resetting `main`'s data while it isn't the primary
   is a tile manager's act, and data some tile serves as its primary is never
   reset.
+- **A seed, a reset and a restore wait for who uses the data.** Each first
+  stops the deployments that have it, and, for `main`'s data, the tile
+  sandboxes that have it mounted (state kept). A download or a backup that is
+  still at one of its volumes ten seconds later ends the act before anything
+  was touched: `db of apps/crm's deployment dev is in use by a backup, so
+  nothing was changed. Stop it, or try again when it is done` (409; a seed,
+  which runs in the background, fails with those words and leaves the data
+  partial).
 - **While a seed, reset or restore runs**, the data's kv, blob and bus
   requests answer 503 with `Retry-After`, the deployments using it don't
   start, and another data act answers 409 `dev's data is being seeded`. One
