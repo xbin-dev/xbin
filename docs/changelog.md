@@ -208,6 +208,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 **Tiles**
 
+- **A request to a tile in Node or Python is no longer lost now and then** with a 502 ("backend
+  error: EOF"). xbind kept an idle connection to a backend for 90 seconds, while such servers close
+  one after 2 to 5, and a POST sent at that moment can't be sent again. It keeps them for one
+  second now, and published sites are served the same way. Nothing to change in a tile.
+
 - **A Go tile that nothing changed for starts without a build**
   ([elements.md](elements.md) → Runtimes & backend lifecycle). Every start of a Go backend ran
   `go build`, only to learn that there was nothing to do. xbind now writes down what a build
