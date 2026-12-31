@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -108,6 +109,10 @@ type Store struct {
 	confirmWait time.Duration
 	// homes is what homes/ resolved to when xbind started (checkHomes)
 	homes homesID
+
+	// undoes: the gocryptfs keeps an undo log for SQLite's files (undoFlag;
+	// the probe asks it)
+	undoes atomic.Bool
 
 	recMu sync.Mutex // xbind's record of encrypted homes (record.go), one writer
 
@@ -392,7 +397,7 @@ func (s *Store) startVolumeHold(a Account, overlays []sandbox.HoldOverlay) (h ho
 		}
 	}
 	spec := sandbox.HoldSpec{
-		Volume:   &sandbox.HoldVolume{Cipher: filepath.Join(dir, volumeDir), Bin: s.o.Gocryptfs, Key: key},
+		Volume:   s.volume(filepath.Join(dir, volumeDir), key),
 		Overlays: overlays,
 	}
 	h, err = s.startStack(spec, opts)

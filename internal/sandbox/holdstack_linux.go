@@ -309,6 +309,9 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	if holdManyUIDs() {
 		args = append(args, "-allow_other")
 	}
+	if s.Hold.Volume.NoUndo {
+		args = append(args, "-xbin-no-undo")
+	}
 	args = append(args, "-passfile", "/proc/self/fd/5", holdCipherDir, "/dev/fd/4")
 	files := []*os.File{dev, key}
 	if lock := holdLockFile(s); lock != nil {

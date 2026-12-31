@@ -229,9 +229,11 @@ func (s *Store) runProbe() error {
 	case !sandbox.Available() && s.start == nil:
 		return errors.New("user namespaces are unavailable on this host")
 	}
-	if err := CheckGocryptfs(s.o.Gocryptfs); err != nil {
+	flags, err := gocryptfsFlags(s.o.Gocryptfs)
+	if err != nil {
 		return err
 	}
+	s.undoes.Store(strings.Contains(flags, undoFlag))
 	// (homes/ is what it was, and — where the record says there are
 	// encrypted homes — homes/.enc is there: the probe does not make a
 	// .enc of its own in a homes/ whose disk is not mounted)
@@ -284,7 +286,7 @@ func (s *Store) runProbe() error {
 		return err
 	}
 	h, err := s.startStack(sandbox.HoldSpec{
-		Volume:   &sandbox.HoldVolume{Cipher: vol, Bin: s.o.Gocryptfs, Key: k},
+		Volume:   s.volume(vol, k),
 		Overlays: []sandbox.HoldOverlay{{Name: OwnOverlay, Upper: volHome, Work: volWork, Mode: 0o700}},
 	}, opts)
 	k.Close()
