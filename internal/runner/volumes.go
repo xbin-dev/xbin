@@ -313,6 +313,14 @@ func (l *liveSet) letLooseGo(tile string) {
 // failed, it waits for its volumes. The caller holds s.mu.
 func (s *state) waitsLocked(err error) bool { return s.cur == nil && isNotHad(err) }
 
+// wasWantedLocked: s has a version, or one is being built, or one was wanted
+// and couldn't be built, or couldn't have its volumes. A change builds the next
+// one then and not only at the next request, which a backend that is to stay up
+// never gets. The caller holds s.mu.
+func (s *state) wasWantedLocked() bool {
+	return s.cur != nil || s.building || s.lastErr != nil || s.notHad != nil
+}
+
 // failedLocked keeps why the last build or start of s failed (nil: it didn't),
 // for its status and for requests. That a version can't have its volumes is
 // kept apart: no request is refused for it without a try. The caller holds

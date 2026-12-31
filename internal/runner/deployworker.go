@@ -56,8 +56,8 @@ const (
 //     prepared, built so its errors surface now, and the next request
 //     starts it (§8.6);
 //   - code without a backend: commit; a generation of earlier code drains;
-//   - a failing deployment (crash loop, failed start) gets a new generation,
-//     which clears its breaker.
+//   - a failing deployment (crash loop, failed start), or one that waits for its
+//     volumes, gets a new generation, which clears its breaker.
 //
 // Refused before anything is touched, neither callback called: a name the
 // record doesn't hold (util.ErrNoDeployment), code no view describes, a
@@ -149,7 +149,7 @@ func (r *Runner) planDeploy(c *registry.Component, dep string, code Code, restar
 	return p, nil
 }
 
-func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, code Code, commit func() error, progress DeployProgress, restart bool) error {
+func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, code Code, commit func() error, progress DeployProgress, restart bool) (err error) {
 	p, err := r.planDeploy(c, dep, code, restart)
 	if err != nil {
 		return err
@@ -176,14 +176,22 @@ func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, 
 	}
 	r.moved() // activity.go
 	defer r.moved()
+	s.mu.Lock()
+	resetRetryLocked(s) // retry.go: a deploy or restart is the start now
+	epoch, waited := s.retry.epoch, s.notHad != nil
+	s.mu.Unlock()
+	defer func() { // (the turn is given back by then)
+		if err != nil {
+			r.waitsOn(s, epoch, waited || p.restart)
+		}
+	}()
 	defer releaseTurn(s)
-	r.resetRetry(s)         // retry.go: a deploy or restart is the start now
 	r.histDeploying(ctx, s) // hist.go: its start's cause (D386)
 	if !backend {
 		return r.deployStatic(c, s, p, commit, rep)
 	}
 	s.mu.Lock()
-	old, failing := s.cur, s.lastErr != nil
+	old, failing := s.cur, s.lastErr != nil || s.notHad != nil
 	s.mu.Unlock()
 	changed := !p.restart && servedChange(old, p)
 	switch {

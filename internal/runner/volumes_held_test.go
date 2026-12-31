@@ -51,14 +51,15 @@ func TestATileWhoseVolumeCantBeHad(t *testing.T) {
 	if got := statusOf(g.r, "apps/x"); got != "idle g0" {
 		t.Errorf("the status: %s", got)
 	}
-	g.r.Changed(g.c) // a save: nothing runs, so nothing is built, as ever
+	g.r.Changed(g.c) // a save: somebody wanted it, so it is tried again, and nothing is built
+	g.settle()
 	res := g.r.BuildNow(t.Context(), g.c, "main")
 	if res.OK || !res.Stopped || res.Error != heldWord || res.Phase != PhaseStart || res.Log != nil {
 		t.Errorf("a build now: %+v", res)
 	}
 	g.settle()
 	g.expectTape(nil)
-	want := slices.Repeat([]string{"apps/x, waiting 10s: refused"}, 4)
+	want := slices.Repeat([]string{"apps/x, waiting 10s: refused"}, 5)
 	g.expectLog(want, false)
 	if live := timers.live(); len(live) != 0 {
 		t.Errorf("%d tries are set though nobody asks for the tile", len(live))
@@ -275,6 +276,65 @@ func TestOneThatStaysUpWaitsForItsVolumes(t *testing.T) {
 		t.Errorf("%d tries are still set", n)
 	}
 	g.end()
+}
+
+// A change ends the tries there were (markLocked, a deploy), and somebody has to
+// go on with them: nobody asks for a backend that is to stay up, nor for the
+// newest version while an older one serves. (An always-on tile that waited was
+// forgotten after a grant or a deploy, until somebody saved something.)
+func TestWaitingGoesOnAfterAChange(t *testing.T) {
+	stays := registry.Manifest{Runtime: "go", AlwaysOn: true}
+	for name, tc := range map[string]struct {
+		man  registry.Manifest
+		up   bool // an older version serves
+		do   func(g *volRig, can func()) error
+		can  bool // …after which the volumes can be had
+		fail bool
+		row  string // the status then
+		runs string // what serves once they can be had
+	}{
+		"one that stays up, a grant":                              {stays, false, func(g *volRig, can func()) error { g.r.ChangedTile(g.c); return nil }, false, false, "idle g0", "healthy g1 work-tree"},
+		"one that stays up, a deploy":                             {stays, false, func(g *volRig, can func()) error { can(); return g.deployPinned("c1") }, true, false, "healthy g1", "healthy g1 c1"},
+		"one that stays up, a deploy that can't have them either": {stays, false, func(g *volRig, _ func()) error { return g.deployPinned("c1") }, false, true, "idle g0", "healthy g1 work-tree"},
+		"one that stays up, a restart":                            {stays, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "idle g0", "healthy g1 work-tree"},
+		"an older version serves, a restart":                      {goMan, true, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newVolRig(t, tc.man, "db")
+			timers := &fakeTimers{}
+			g.r.engine.after = timers.after
+			if tc.up {
+				g.up()
+			}
+			can := g.cant()
+			if tc.up {
+				g.r.Changed(g.c)
+			} else {
+				g.r.WakeAlwaysOn()
+			}
+			waitFor(t, "a try to be set", func() bool { return len(timers.live()) == 1 })
+			g.settle()
+			if err := tc.do(g, can); (err != nil) != tc.fail {
+				t.Errorf("answered %v", err)
+			}
+			g.settle()
+			if got := statusOf(g.r, "apps/x"); got != tc.row {
+				t.Errorf("the status: %s, want %s", got, tc.row)
+			}
+			if want := 1 - map[bool]int{true: 1}[tc.can]; len(timers.live()) != want {
+				t.Fatalf("%d tries are set, want %d", len(timers.live()), want)
+			}
+			can()
+			if !tc.can {
+				fire(t, g.f, timers, 10*time.Second)
+				g.settle()
+			}
+			if got := g.served(); got != tc.runs {
+				t.Errorf("at last served by %s, want %s", got, tc.runs)
+			}
+			g.end()
+		})
+	}
 }
 
 // A person's instance: their request says why and is no 502 of the tile's

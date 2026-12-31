@@ -49,7 +49,7 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 	s := r.state(c.Path)
 	s.mu.Lock()
 	r.markLocked(s) // together.go
-	hadProcess := s.cur != nil || s.building || s.lastErr != nil
+	hadProcess := s.wasWantedLocked()
 	follows := s.followLocked(context.Background()) // stopped.go
 	s.mu.Unlock()
 	// Don't respawn a disabled/offloaded component on a file change (Ensure would

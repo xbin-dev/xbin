@@ -144,6 +144,20 @@ func (r *Runner) startEnded(s *state, err error, epoch int) {
 	}
 }
 
+// waitsOn has the version of s that can't have its volumes tried again after a
+// deploy or a restart that failed: that ended the tries there were (epoch is
+// the series since). asked: it is what a restart asked for, or it waited before
+// the deploy. A deploy alone isn't tried again by itself: whoever asked for it
+// was told, and what serves is what the record names.
+func (r *Runner) waitsOn(s *state, epoch int, asked bool) {
+	s.mu.Lock()
+	why, idle := s.notHad, s.cur == nil
+	s.mu.Unlock()
+	if why != nil && (asked || idle) {
+		r.startEnded(s, why, epoch)
+	}
+}
+
 // retryStart is a pending retry come due: unless the series was reset
 // meanwhile, or the deployment builds, went, may not run (disabled, held,
 // sealed) or xbind is shutting down, it starts a new generation as a

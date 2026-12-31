@@ -357,7 +357,7 @@ func (r *Runner) ChangedDeployment(c *registry.Component, dep string) {
 func (r *Runner) changedState(c *registry.Component, s *state) {
 	s.mu.Lock()
 	r.markLocked(s) // together.go
-	hadProcess := s.cur != nil || s.building || s.lastErr != nil
+	hadProcess := s.wasWantedLocked()
 	follows := s.followLocked(context.Background()) // stopped.go
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {
