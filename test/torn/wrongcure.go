@@ -32,6 +32,10 @@ func wrongCure(args []string) error {
 	}
 	rule, bin, args := args[0], args[1], args[2:]
 	if n := len(args); slices.Contains(args, "-fg") {
+		// Such a cure stands in for the undo log, which would bring all of it back
+		if err := os.RemoveAll(filepath.Join(args[n-2], "gocryptfs.xbin-undo")); err != nil {
+			return err
+		}
 		if err := emptyUnreadable(rule == "any", bin, args[n-2], args[n-1]); err != nil {
 			return err
 		}
