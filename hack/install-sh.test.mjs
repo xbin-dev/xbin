@@ -500,3 +500,12 @@ test('fuse.conf: the development setup takes the same functions', () => {
   assert.match(dev, /fuse_conf_lacks/);
   assert.match(dev, /setup_fuse_conf/);
 });
+
+test('all that a run wrote is on the drive before it ends, and nobody waits for it: after the start', () => {
+  const run = (sync) => sh(`${['run_plan', 'to_drive'].map(fn).join('\n')}
+info() { :; }; sync() { echo "sync $*"; ${sync}; }; PREFIX=/opt/xbin
+install_files() { echo files; }; start_service() { echo started; }
+STEPS=("install_files::swap the files" "start_service::start the unit"); run_plan`).out.split('\n').map((l) => l.trim()).filter(Boolean);
+  assert.deepEqual(run('return 0'), ['files', 'started', 'sync -f /opt/xbin']);
+  assert.deepEqual(run('[ $# = 0 ]'), ['files', 'started', 'sync -f /opt/xbin', 'sync'], 'a sync that knows no -f');
+});

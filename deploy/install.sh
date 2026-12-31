@@ -1510,7 +1510,13 @@ run_plan() {
     info "[$i/$total] ${s#*::}"
     "${s%%::*}"
   done
+  to_drive
 }
+# to_drive: what this run wrote is on the drive before it ends. The kernel takes
+# half a minute, and a server that lost its power in that time had an xbind, an
+# SDK and helpers of no bytes at all: none of its tiles started. It comes after
+# the start of the service, so nobody waits for it.
+to_drive() { sync -f "$PREFIX" 2>/dev/null || sync; }
 
 # ---- Main -----------------------------------------------------------------
 # Upgrade mode: an installed xbind + unit means the one-time setup (user,
