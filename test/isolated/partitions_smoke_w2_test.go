@@ -42,7 +42,7 @@ const (
 
 // w2Routes are the probe's wave-2 routes: its vault (the SDK's Secret and
 // SetSecret, instance token), an env variable, and the cron job's handler,
-// which stores who ticked it in the partition's own kv.
+// which stores who ticked it, and when, in the partition's own kv.
 const w2Routes = `	mux.HandleFunc("GET /secret/{key}", func(w http.ResponseWriter, r *http.Request) {
 		v, err := xbin.Secret(r.PathValue("key"))
 		switch {
@@ -66,7 +66,9 @@ const w2Routes = `	mux.HandleFunc("GET /secret/{key}", func(w http.ResponseWrite
 		reply(w, 200, map[string]string{"value": os.Getenv(r.PathValue("name"))})
 	})
 	mux.HandleFunc("/tick", func(w http.ResponseWriter, r *http.Request) {
-		b, _ := json.Marshal(who(r))
+		tick := who(r)
+		tick["at"] = time.Now()
+		b, _ := json.Marshal(tick)
 		if err := xbin.KV(xbin.Resource("kv")).Put("tick", b); err != nil {
 			fail(w, err)
 			return
@@ -76,7 +78,7 @@ const w2Routes = `	mux.HandleFunc("GET /secret/{key}", func(w http.ResponseWrite
 `
 
 // w2Source is the probe with the wave-2 routes.
-var w2Source = strings.Replace(strings.Replace(psSource, "\t\"path/filepath\"\n", "\t\"path/filepath\"\n\t\"strings\"\n", 1),
+var w2Source = strings.Replace(strings.Replace(psSource, "\t\"path/filepath\"\n", "\t\"path/filepath\"\n\t\"strings\"\n\t\"time\"\n", 1),
 	"\txbin.Serve(mux)\n", w2Routes+"\txbin.Serve(mux)\n", 1)
 
 // w2Files is a wave-2 probe tile: manifest (the rest of its xbin.json after
