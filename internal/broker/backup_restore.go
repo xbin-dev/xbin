@@ -79,10 +79,12 @@ type dataRestore struct {
 }
 
 // dataRestored is what a dataRestore did: the version restored, the archived
-// resources the target doesn't declare, the claimants of the namespace.
+// resources the target doesn't declare, the claimants of the namespace, and
+// what the archive lacks, in words.
 type dataRestored struct {
 	version            string
 	skipped, claimants []string
+	unreadable         string
 }
 
 // restoreData restores r.version of r.from's archive of tile into the
@@ -224,7 +226,11 @@ func (b *Broker) restoreData(tile string, r dataRestore) (out dataRestored, err 
 		return out, err
 	}
 	slog.Info("deployment data restored", "tile", tile, "from", r.from, "version", r.version, "into", r.into, "by", r.by, "skipped", skipped)
-	return dataRestored{r.version, skipped, claimants}, nil
+	out = dataRestored{r.version, skipped, claimants, lostWords(br.Lost, false)}
+	if out.unreadable != "" {
+		slog.Warn("restore: the backup lacks what couldn't be read when it was made", "tile", tile, "deployment", r.from, "what", out.unreadable)
+	}
+	return out, nil
 }
 
 // archivedDataOK checks an archive's manifest before anything is written

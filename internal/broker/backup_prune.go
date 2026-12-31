@@ -21,6 +21,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/xbin-dev/xbin/internal/backup"
@@ -48,10 +49,33 @@ func (b *Broker) holdBackups(tile string) (release func()) {
 
 // backupRefs is data/backup-refs/<CompKey>.json: of one archiver, which
 // data archive version each main archive version of the tile names ("":
-// none).
+// none), and which versions lack something that couldn't be read, by archive
+// key (backup_lost.go).
 type backupRefs struct {
-	Provider string            `json:"provider"`
-	Mains    map[string]string `json:"mains"`
+	Provider string              `json:"provider"`
+	Mains    map[string]string   `json:"mains"`
+	Lacking  map[string][]string `json:"lacking,omitempty"`
+}
+
+// whole reports that version v under key isn't known to lack anything: neither
+// it nor the data archive it names.
+func (r backupRefs) whole(comp, key, v string) bool {
+	return !slices.Contains(r.Lacking[key], v) &&
+		(key != backupKey(comp) || !slices.Contains(r.Lacking[dataArchiveKey(comp)], r.Mains[v]))
+}
+
+// lacksAmong drops what is known of the versions under key that aren't among
+// left any more, and reports whether that changed anything.
+func (r backupRefs) lacksAmong(key string, left map[string]bool) bool {
+	lack := r.Lacking[key]
+	now := slices.DeleteFunc(slices.Clone(lack), func(v string) bool { return !left[v] })
+	if len(now) == len(lack) {
+		return false
+	}
+	if r.Lacking[key] = now; len(now) == 0 {
+		delete(r.Lacking, key)
+	}
+	return true
 }
 
 func (b *Broker) backupRefsPath(comp string) string {
@@ -163,7 +187,7 @@ func (b *Broker) pruneData(comp string) {
 		return
 	}
 	refs := b.loadBackupRefs(provider, comp)
-	kept := backupRefs{Provider: provider, Mains: map[string]string{}}
+	kept := backupRefs{Provider: provider, Mains: map[string]string{}, Lacking: refs.Lacking}
 	named := map[string]bool{}
 	var unread []string
 	for _, v := range mains {
@@ -200,6 +224,7 @@ func (b *Broker) pruneData(comp string) {
 			}
 		}
 	}
+	kept.lacksAmong(dataArchiveKey(comp), named)
 	b.saveBackupRefs(comp, kept)
 }
 

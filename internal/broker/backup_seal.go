@@ -30,17 +30,20 @@ import (
 )
 
 // archiveSeal is what an archive is sealed as: its key's subject (and the
-// tile the subject belongs to) and the header's kind.
-type archiveSeal struct{ subject, tile, kind string }
+// tile the subject belongs to) and the header's kind; and whose data it is, in
+// words.
+type archiveSeal struct{ subject, tile, kind, of string }
 
-func mainSeal(tile string) archiveSeal { return archiveSeal{tileSubject(tile), tile, backup.KindMain} }
+func mainSeal(tile string) archiveSeal {
+	return archiveSeal{tileSubject(tile), tile, backup.KindMain, tile}
+}
 
 func dataSeal(tile string) archiveSeal {
-	return archiveSeal{nsSubject(tile, util.MainDeployment), tile, backup.KindData}
+	return archiveSeal{nsSubject(tile, util.MainDeployment), tile, backup.KindData, tile}
 }
 
 func deploymentSeal(tile, dep string) archiveSeal {
-	return archiveSeal{nsSubject(tile, dep), tile, backup.KindDeployment}
+	return archiveSeal{nsSubject(tile, dep), tile, backup.KindDeployment, deploymentOf(tile, dep)}
 }
 
 // dataArchiveKey is tile's data archive's key: .data.<TileKey>, which no
@@ -75,6 +78,7 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 		}
 	}
 	pr, pw := io.Pipe()
+	var lost backup.Unreadable
 	written := make(chan error, 1)
 	go func() {
 		err := func() error {
@@ -93,6 +97,7 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 			if err := write(bw); err != nil {
 				return err
 			}
+			lost = bw.Unreadable()
 			if err := bw.Close(); err != nil || sw == nil {
 				return err
 			}
@@ -121,6 +126,7 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 		}
 		return "", "", err
 	}
+	b.noteArchived(provider, s, key, out.Version, lost)
 	return out.Version, id, nil
 }
 
@@ -351,6 +357,10 @@ func (b *Broker) extractMember(comp, version, name string) ([]byte, int, error) 
 	}
 	for {
 		n, rd, err := br.Next()
+		if err == io.EOF && name == backup.UnreadableName && len(br.Lost.Parts) > 0 {
+			data, _ := json.MarshalIndent(br.Lost, "", "  ")
+			return data, http.StatusOK, nil
+		}
 		if err == io.EOF {
 			return nil, http.StatusNotFound, fmt.Errorf("no such file in this version: %s", name)
 		}

@@ -56,7 +56,7 @@ func partitionArchiveKey(tile, dep, pkey string) string {
 }
 
 func partitionSeal(tile string, a archivedPartition) archiveSeal {
-	return archiveSeal{partitionBackupSubject(tile, cmp.Or(a.dep, util.MainDeployment), a.pkey), tile, backup.KindPartition}
+	return archiveSeal{partitionBackupSubject(tile, cmp.Or(a.dep, util.MainDeployment), a.pkey), tile, backup.KindPartition, tile + "'s user:" + a.user + " partition"}
 }
 
 // archivedPartition is one person's partition of a tile as a backup finds

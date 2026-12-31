@@ -1,0 +1,243 @@
+package broker
+
+// What a backup couldn't do or read (backup_lost.go): who is told, in which
+// words, until when, and which archives retention leaves because of it. That a
+// block really can't be read is volumeacts_linux_test.go's: here the archive's
+// list is made up.
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	bolt "go.etcd.io/bbolt"
+
+	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/backup"
+	"github.com/xbin-dev/xbin/internal/util"
+)
+
+// alertsOf is what GET /alerts tells an admin of kind.
+func alertsOf(t *testing.T, b *Broker, kind string) (out []string) {
+	t.Helper()
+	w := zeroDataCall(t, b.apiAlerts, "GET", "", "", auth.Principal{Owner: true})
+	var all struct{ Alerts []Alert }
+	if err := json.Unmarshal(w.Body.Bytes(), &all); err != nil {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	for _, a := range all.Alerts {
+		if a.Kind == kind {
+			out = append(out, a.Tile+": "+a.Message)
+		}
+	}
+	return out
+}
+
+func lostBlock(name string) backup.Unreadable {
+	return backup.Unreadable{Parts: []backup.LostPart{{Name: name, Block: 17, Blocks: 1}}}
+}
+
+// The newest archive that has everything outlives the count of retention while
+// all the kept ones lack something; its data archive too. The first whole one
+// after it takes its place, and nothing is remembered of what went.
+func TestRetentionKeepsTheLastWholeBackup(t *testing.T) {
+	f := sealFx(t)
+	b := f.b
+	mainKey, dataKey := backupKey(bkTile), dataArchiveKey(bkTile)
+	run := func(lacks bool) (v string) {
+		t.Helper()
+		v, err := b.doBackup(bkTile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lacks { // as putSealed says it of the data archive
+			b.noteArchived("apps/archiver", dataSeal(bkTile), dataKey, dataOf(t, f, v), lostBlock("data/fs/files/a.db"))
+		}
+		b.pruneVersions(bkTile, 2)
+		b.pruneData(bkTile)
+		return v
+	}
+	run(false)
+	whole := run(false)
+	var kept []string
+	for range 4 {
+		kept = append([]string{run(true)}, kept...)
+	}
+	left := append(kept[:2:2], whole)
+	if got := f.arch.versions(mainKey); !slices.Equal(got, left) {
+		t.Fatalf("kept %v, want the newest two and the last whole one: %v", got, left)
+	}
+	var datas []string
+	for _, v := range left {
+		datas = append(datas, dataOf(t, f, v))
+	}
+	if got := f.arch.versions(dataKey); !slices.Equal(got, datas) {
+		t.Errorf("kept the data archives %v, want %v", got, datas)
+	}
+	refs := b.loadBackupRefs("apps/archiver", bkTile)
+	if got := refs.Lacking[dataKey]; !slices.Equal(got, []string{datas[1], datas[0]}) {
+		t.Errorf("remembered: %v", refs.Lacking)
+	}
+	if r, _, err := b.restoreTile(bkTile, whole); err != nil || r.Unreadable != "" || f.kv(util.MainDeployment, "m") != "m="+sealMarker+"-main" {
+		t.Errorf("the last whole backup restores %+v %v", r, err)
+	}
+	next := run(false)
+	if got, want := f.arch.versions(mainKey), []string{next, kept[0]}; !slices.Equal(got, want) {
+		t.Errorf("after a whole backup %v are kept, want %v", got, want)
+	}
+	run(false)
+	if refs := b.loadBackupRefs("apps/archiver", bkTile); len(refs.Lacking) != 0 {
+		t.Errorf("remembered of archives that are gone: %v", refs.Lacking)
+	}
+}
+
+// An archive that lacks something is an alert for the admins, in the answer
+// too, until one under the same key is whole. A person's names no file.
+func TestWhatABackupLacksIsAnAlert(t *testing.T) {
+	f := sealFx(t)
+	b := f.b
+	if _, err := b.doBackup(bkTile); err != nil {
+		t.Fatal(err)
+	}
+	key := dataArchiveKey(bkTile)
+	b.noteArchived("apps/archiver", dataSeal(bkTile), key, "v002", lostBlock("data/fs/files/mail/inbox.db"))
+	want := []string{"apps/cal: The last backup of apps/cal isn't whole. This can't be read: files/mail/inbox.db, block 17. The newest whole one is kept."}
+	if got := alertsOf(t, b, "backup-incomplete"); !slices.Equal(got, want) {
+		t.Errorf("alerts %q, want %q", got, want)
+	}
+	if got := b.lacking(bkTile, ""); !slices.Equal(got, []string{"apps/cal: files/mail/inbox.db, block 17"}) {
+		t.Errorf("the answer says %q", got)
+	}
+	alice := archivedPartition{pkey: "p123", user: "alice"}
+	b.noteArchived("apps/archiver", partitionSeal(bkTile, alice), partitionArchiveKey(bkTile, "", "p123"), "v003", lostBlock("data/sqlite/db/letters to bob.sqlite"))
+	if got := strings.Join(alertsOf(t, b, "backup-incomplete"), "\n"); !strings.Contains(got, "The last backup of apps/cal's user:alice partition isn't whole. This can't be read: a file in db.") || strings.Contains(got, "bob") {
+		t.Errorf("of a person's: %s", got)
+	}
+	if _, err := b.doBackup(bkTile); err != nil { // everything of the tile's can be read again
+		t.Fatal(err)
+	}
+	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 1 || !strings.Contains(got[0], "alice") {
+		t.Errorf("after a whole backup of the tile: %q", got)
+	}
+}
+
+// A scheduled backup that fails is an alert until one works, or nobody has it
+// scheduled any more: it was a line in the log alone.
+func TestAFailedScheduledBackupIsAnAlert(t *testing.T) {
+	f := sealFx(t)
+	b := f.b
+	sched := backupSchedule{Component: bkTile, Schedule: "@daily", Retention: 2}
+	if err := b.cron.addBackup(sched); err != nil {
+		t.Fatal(err)
+	}
+	fails := func(want int) {
+		t.Helper()
+		got := alertsOf(t, b, "backup-failed")
+		if len(got) != want || want > 0 && got[0] != "apps/cal: The scheduled backup of apps/cal failed: archiving its data: archiver apps/archiver: bucket unreachable" {
+			t.Errorf("alerts: %q", got)
+		}
+	}
+	f.arch.fail = dataArchiveKey(bkTile)
+	b.runScheduledBackup(sched)
+	fails(1)
+	f.arch.fail = ""
+	b.runScheduledBackup(sched)
+	fails(0)
+	f.arch.fail = dataArchiveKey(bkTile)
+	b.runScheduledBackup(sched)
+	fails(1)
+	b.cron.removeBackup(bkTile)
+	fails(0)
+}
+
+func TestLostWords(t *testing.T) {
+	part := func(name string, block, blocks int64) backup.LostPart {
+		return backup.LostPart{Name: name, Block: block, Blocks: blocks}
+	}
+	for _, c := range []struct {
+		parts          []backup.LostPart
+		more           int
+		words, persons string
+	}{
+		{},
+		{parts: []backup.LostPart{part("data/sqlite/db/db.sqlite", 3, 1), part("data/sqlite/db/db.sqlite", 9, 3)},
+			words: "db/db.sqlite, block 3; db/db.sqlite, blocks 9 to 11", persons: "a file in db"},
+		{parts: []backup.LostPart{part("data/fs/files/photos/2026/", 0, 0), part("data/fs/files/shut", 0, 0), part("data/blob/pics/", 0, 0)},
+			words: "files/photos/2026/; files/shut; pics/", persons: "a folder in files; a file in files; a folder in pics"},
+		{parts: []backup.LostPart{part("data/fs/f/a\n\x1b[2Jb", 0, 1)}, words: "f/a??[2Jb, block 0", persons: "a file in f"},
+		{parts: []backup.LostPart{part("data/fs/f/1", 0, 0), part("data/fs/f/2", 0, 0), part("data/fs/f/3", 0, 0), part("data/fs/f/4", 0, 0), part("data/fs/f/5", 0, 0), part("data/fs/f/6", 0, 0)},
+			more: 10, words: "f/1; f/2; f/3; f/4; f/5; and 11 more", persons: "a file in f; and 10 more"},
+	} {
+		u := backup.Unreadable{Parts: c.parts, More: c.more}
+		if got := lostWords(u, false); got != c.words {
+			t.Errorf("%v: %q, want %q", c.parts, got, c.words)
+		}
+		if got := lostWords(u, true); got != c.persons {
+			t.Errorf("%v, a person's: %q, want %q", c.parts, got, c.persons)
+		}
+	}
+	if long := lostWords(lostBlock("data/fs/f/"+strings.Repeat("x", 500)+"/the end"), false); len(long) > 230 || !strings.HasSuffix(long, "/the end, block 17") {
+		t.Errorf("a long name: %q", long)
+	}
+}
+
+// A kv value that doesn't decode fails the backup. It ended main's dump: the
+// backup said ok, and the archive held what sorts before it.
+func TestAnUndecodableValueFailsTheBackup(t *testing.T) {
+	f := newActFx(t)
+	k := f.key("main", "events")
+	f.putKV(fxCalendar, util.MainDeployment, "events", "a", "fine")
+	f.putKV(fxCalendar, util.MainDeployment, "events", "z", "fine too")
+	if err := f.b.kv.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte(k.Bucket)).Put([]byte("bad"), append([]byte{kvTagEnc}, "not a ciphertext"...))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.b.doBackup(fxCalendar)
+	if err == nil || !strings.Contains(err.Error(), `apps/calendar's events: the value of "bad" doesn't decode: `) {
+		_, ms := f.arch.latest(t, dataArchiveKey(fxCalendar))
+		t.Errorf("the backup says %v, and holds %s", err, ms[len(ms)-1].body)
+	}
+}
+
+// hasty is an archiver that stores and answers before it has read everything.
+type hasty struct{ *memArchiver }
+
+func (h hasty) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut {
+		r.Body = http.MaxBytesReader(nil, r.Body, 64<<10)
+	}
+	h.memArchiver.ServeHTTP(w, r)
+}
+
+// Whether an archive is whole is its writer's to say: the version of one that
+// was cut short is deleted, whatever the archiver answered.
+func TestACutArchiveIsNotKept(t *testing.T) {
+	f := newActFx(t)
+	f.put("dev", "files", map[string]string{"large": strings.Repeat("x", 1<<20)})
+	key := archiveKey(fxCalendar, "dev")
+	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
+		t.Fatal(err)
+	}
+	f.b.ProxyHandler = hasty{f.arch}
+	_, err := f.b.BackupDeploymentData(fxCalendar, "dev", false)
+	if err == nil || !strings.Contains(err.Error(), "archiver apps/archiver answered before it had read the whole archive") {
+		t.Errorf("the backup says %v", err)
+	}
+	if got := f.arch.versions(key); len(got) != 1 {
+		t.Errorf("%v are kept, want the whole one alone", got)
+	}
+}
+
+// The alerts of a tile that is deleted, or renamed, end with it.
+func TestTheAlertsOfATileThatIsGone(t *testing.T) {
+	f := sealFx(t)
+	f.b.scheduledBackupDone(bkTile, bkTile, fmt.Errorf("no archiver"))
+	f.b.scheduledBackupDone("apps/gone", "apps/gone", fmt.Errorf("no archiver"))
+	if got := alertsOf(t, f.b, "backup-failed"); len(got) != 1 || !strings.HasPrefix(got[0], bkTile) {
+		t.Errorf("alerts: %q", got)
+	}
+}

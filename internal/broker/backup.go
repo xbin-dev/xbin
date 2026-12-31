@@ -279,6 +279,7 @@ type restored struct {
 	SandboxesSkipped []string
 	DataErased       string // why a split archive's data isn't restored: its key was erased
 	DataMissing      string // why it isn't: its data archive is gone, its key not erased
+	Unreadable       string // what couldn't be read when it was backed up, and is lost in what was restored
 }
 
 // doRestore fetches a version's tar from the archiver and unpacks it. version ""
@@ -338,7 +339,13 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 	if err != nil {
 		return restored{Manifest: m}, nil, err
 	}
-	r := restored{Manifest: m, SandboxesSkipped: b.restoreSandboxes(m)}
+	r := restored{Manifest: m, SandboxesSkipped: b.restoreSandboxes(m), Unreadable: lostWords(br.Lost, false)}
+	if data != nil {
+		r.Unreadable = lostWords(data.Lost, false)
+	}
+	if r.Unreadable != "" {
+		slog.Warn("restore: the backup lacks what couldn't be read when it was made", "component", comp, "what", r.Unreadable)
+	}
 	if b.ImportChecker != nil {
 		b.ImportChecker.Kick() // a record the restore put back may hold an import: its checks are scheduled now
 	}
@@ -504,11 +511,14 @@ func (b *Broker) apiBackupNow(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	if !parts.any() {
-		server.WriteJSON(w, http.StatusOK, map[string]string{"ok": "true", "version": version}) // today's answer
-		return
+	out := map[string]any{"ok": "true", "version": version}
+	if parts.any() {
+		out["partitions"] = parts
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": "true", "version": version, "partitions": parts})
+	if lacks := b.lacking(body.Component, ""); len(lacks) > 0 {
+		out["unreadable"] = lacks
+	}
+	server.WriteJSON(w, http.StatusOK, out)
 }
 
 func (b *Broker) apiBackupList(w http.ResponseWriter, r *http.Request) {
@@ -650,7 +660,8 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 // answer adds what a restore left out to its answer: sandboxesSkipped,
-// dataErased, dataMissing (POST /restore, POST /lifecycle's enable).
+// dataErased, dataMissing, unreadable (POST /restore, POST /lifecycle's
+// enable).
 func (r restored) answer(out map[string]any) {
 	if len(r.SandboxesSkipped) > 0 {
 		out["sandboxesSkipped"] = r.SandboxesSkipped
@@ -660,5 +671,8 @@ func (r restored) answer(out map[string]any) {
 	}
 	if r.DataMissing != "" {
 		out["dataMissing"] = r.DataMissing
+	}
+	if r.Unreadable != "" {
+		out["unreadable"] = r.Unreadable
 	}
 }

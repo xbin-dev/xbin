@@ -387,6 +387,7 @@ type partitionRestored struct {
 	vault         bool
 	vaultSkipped  string
 	registrations []string
+	unreadable    string // what the archive lacks, in words
 }
 
 func (d partitionRestored) answer() map[string]any {
@@ -396,6 +397,9 @@ func (d partitionRestored) answer() map[string]any {
 	}
 	if d.vaultSkipped != "" {
 		out["vaultSkipped"] = d.vaultSkipped
+	}
+	if d.unreadable != "" {
+		out["unreadable"] = d.unreadable
 	}
 	return out
 }
@@ -570,6 +574,7 @@ func (b *Broker) restorePartitionData(t partitionBackupTarget, id nsID, raw []by
 		return fmt.Errorf("restoring %s's partition failed at %s (its data is partial: restore it again): %w", t.user, step, err)
 	}
 	done.data, done.skipped = true, slices.Sorted(maps.Keys(n.skipped))
+	done.unreadable = lostWords(br.Lost, t.by != t.user) // who isn't the person learns of no file
 	return b.updateNS(id, true, func(m *nsMeta) {
 		m.State, m.From, m.At, m.By, m.Skipped, m.Failed, m.Step, m.Error = nsRestored, "backup", now, t.by, done.skipped, "", "", ""
 		m.History = append(m.History, nsEvent{Op: "restore", At: now, By: t.by})
