@@ -280,6 +280,11 @@ func (d *daemon) abort() bool {
 	return err == nil
 }
 
+// usersLook is how long each of the two looks may take that Users has. (A
+// variable for the test that must have an answer, on a machine that is busy
+// with thousands of processes.)
+var usersLook = 500 * time.Millisecond
+
 // Users implements Server: a few of the processes that have the view, by name
 // and number. Mostly it is in their table of mounts, and each mount namespace
 // is looked at once. If it is in none, somebody has only a file or his working
@@ -316,7 +321,7 @@ func (d *daemon) Users() (out []string) {
 		})
 	}
 	for _, uses := range []func(proc string) bool{mounted, opened} {
-		end := time.Now().Add(500 * time.Millisecond)
+		end := time.Now().Add(usersLook)
 		for _, pid := range pids {
 			if len(out) == few || time.Now().After(end) {
 				break

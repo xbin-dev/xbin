@@ -298,10 +298,12 @@ func TestEndedUnderAWriter(t *testing.T) {
 	defer b.stop()
 	h.Release() // and the sandbox writes on
 	defer SetGraces(0, 0)()
+	defer func(was time.Duration) { usersLook = was }(usersLook)
+	usersLook = time.Minute
 	if m.CloseIdle(time.Now().Add(time.Hour)); m.Lost() != 1 {
 		t.Fatalf("Lost() = %d", m.Lost())
 	}
-	if users := strings.Join(d.Users(), ", "); !strings.HasPrefix(users, "sh (") || !strings.Contains(users, "("+strconv.Itoa(b.cmd.Process.Pid)+")") {
+	if users := strings.Join(d.Users(), ", "); !strings.Contains(users, "sh ("+strconv.Itoa(b.cmd.Process.Pid)+")") { // (and the head and dd it has just started)
 		t.Errorf("who has the view: %s; want sh and its process %d", users, b.cmd.Process.Pid)
 	}
 	other := &daemon{pid: d.pid, fd: -1, dev: d.dev, conn: d.conn + 1} // the number is another connection's by now
