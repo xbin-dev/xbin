@@ -1139,6 +1139,64 @@ and ends the versions of a tile and of three people in no order, all at once, an
 fails when a view goes from under one or when a VM shares files with another
 version.
 
+### Who waits for whom around a tile's data
+
+A backup, a reset, a restore, a seed, an offload, a delete, a seal, a start, a
+stop, a person's upload and a download can all want the same data at the same
+moment. Whoever adds one of them, or a wait to one, keeps to this.
+
+**The order**, from the outside in. Nobody who has one of these waits for one
+above it:
+
+1. the tile's lock in the deployments plane (`tileLocks`). An act on data takes
+   none.
+2. the tile's backup lock: `holdBackups` for a backup, `takeBackups` for an act
+   that removes what a backup reads. (A restore of a whole tile takes none: its
+   flag keeps new backups away, and the volumes tell it of one under way.)
+3. the act's flag (`holdNS`, `holdScopeForDelete`). It is no lock: who comes from
+   here on is refused, or waits a while and is told to come again.
+4. the stops of backends and tile sandboxes. No lock of the runner's is held
+   while somebody is waited for, and a version lets its volumes go before
+   anybody hears of its end (`instance.over`).
+5. the write gate (`gates`): no write by the API is under way.
+6. the volumes (`Use`, `Exclude`). A volume's `work` before the manager's own
+   `mu`, and nobody has the `work` of two.
+7. the locks of tables in memory (`nsTable.mu`, `holders`, the registry's, the
+   runner's `partAdmission.mu`, then a state's, then its own). Nothing that can
+   take long is done under one of these: no file of a tile, no child process,
+   nobody's connection. One lock for the whole workspace that is held over a
+   file is a queue of all tiles as soon as the drive is slow.
+
+**Each wait has an end.** Who is waited for may be stuck in the kernel, or be a
+laptop that was closed in the middle of an upload.
+
+| who waits | for | how long | and then |
+|---|---|---|---|
+| an act | a backup, an upload, a download | `actWait` 10 s | it is cut off, and gets `cutWait` 10 s; then the act is refused with 409, and nothing was touched |
+| a write by the API | an act that has the gate | `nsWriteWait` 30 s | 503 with `Retry-After` |
+| a start | somebody who has the volume in the other mode | `modeWait` 10 s | it can't have it now, and is tried again |
+| whoever wants a volume | its mount | `mountLimit` 60 s, `mendLimit` 2 min more after a power cut | the mount is ended; `workWait` 90 s for who only stands behind it |
+| a stop | the backend | `stopWait` 5 s, `killWait` 10 s | it goes on, and the volumes stay counted |
+| a stop of many sandboxes | one that just starts, or is copied | `endWait` 15 s | its processes are ended, and the stop goes on |
+| a seal | the stops, then a mount under way | `sealStops` 20 s, `sealWait` 10 s | the views are taken from whoever is left |
+| the saves | a sweep of all data | `sweepBeside` 1 s | the sweep goes on beside them |
+| the end of xbind | a sweep | `sweepEnds` 5 s | the next start's sweep goes on |
+
+A sweep (`aSweep`) waits for nobody and cuts nobody off: it comes again. What
+somebody started and must hear of is never cut off without a word: a download
+breaks off instead of ending early, and a cut backup is an error, not a short
+archive.
+
+**When a stop comes in the middle of something**, what it interrupts leaves its
+place in order for the next: a start that was to be tried again is the next
+request's (`leaveRetryLocked`), a deploy that fails gives back what a change had
+asked for meanwhile, and data that is half written says so on the disk before
+the first byte of it is written (`markBusy`).
+
+A test forces the order it is about: a hook or a channel holds one side at the
+point, and the other side has to come through (`TestASealWaitsForNoStuckStop`,
+`TestOneKVFileKeepsNobodyFromTheOthers`). It never sleeps and hopes.
+
 ## Tile deployments (`internal/deployments`, `internal/checkpoint`)
 
 Pausing live reload and the deployments plane ([tile-deployments.md](/docs/tile-deployments.md))
