@@ -123,9 +123,9 @@ func holder(c *registry.Component, dep string) string {
 }
 
 // takeVolumes is HoldVolumes for a version of view v of deployment dep. before
-// are the earlier ones of its own that still run (live.of). first says that its own
-// earlier ones have to let go before it starts; with an error that is all
-// there is in the way.
+// are the earlier ones of its own that still run (live.of). first says that
+// those have to let go before it starts; with an error that is all there is in
+// the way.
 func (r *Runner) takeVolumes(v *registry.Component, dep string, before []*instance, wait time.Duration) (hold *VolumeHold, first bool, err error) {
 	if r.HoldVolumes == nil {
 		return nil, false, nil

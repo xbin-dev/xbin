@@ -229,7 +229,13 @@ func TestVolumesInAStorm(t *testing.T) {
 			if s.served.Load() == 0 {
 				t.Error("no request was served")
 			}
-			waitFor(t, "the rebuilds to end", func() bool { busy, _ := s.r.Activity(); return !busy })
+			waitFor(t, "the rebuilds to end", func() bool {
+				busy, _ := s.r.Activity()
+				b := &s.r.parts.builds // people's
+				b.mu.Lock()
+				defer b.mu.Unlock()
+				return !busy && b.waves["apps/x"] == 0
+			})
 			waitFor(t, "the pauses to end", func() bool { return s.pauses.Load() == 0 })
 			s.r.Stop("apps/x")
 			s.r.StopPartitions("apps/x")
