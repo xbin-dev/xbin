@@ -19,8 +19,13 @@ const (
 )
 
 // mountPlaces is how many volumes are mounted at a time, by kind: a page with
-// twenty tiles asks for forty at once, and forty dear ones want 3.7 GB.
-func mountPlaces() [2]int { return [2]int{cheap: max(2, runtime.GOMAXPROCS(0)/4), dear: 2} }
+// twenty tiles asks for forty at once, and forty dear ones want 3.7 GB. The
+// cheap ones only wait so that the first are there early. Not fewer than eight,
+// because on a slow disk a mount waits more than it works: sixty people at once
+// on two processors, where each mount waits 0.1 s for the disk, had all their
+// volumes after 8 to 15 s with two places and after 3 to 4 with eight; on a fast
+// disk after 2 to 3 s with either.
+func mountPlaces() [2]int { return [2]int{cheap: max(8, runtime.GOMAXPROCS(0)/4), dear: 2} }
 
 // idleEnv sets how long a volume that nobody has stays mounted: a Go
 // duration for every one, or "off", which leaves them all mounted until the
