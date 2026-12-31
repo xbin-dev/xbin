@@ -172,10 +172,11 @@ func TestEverythingAtOnce(t *testing.T) {
 		counts[i] = done[i].Load()
 	}
 	t.Logf("got through: uses %d, archives %d + %d, resets %d, seeds %d + %d, restores %d + %d", counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], counts[7])
+	refs := b.loadBackupRefs(b.archiveProvider(fxCalendar), fxCalendar)
 	for _, key := range []string{dataArchiveKey(fxCalendar), archiveKey(fxCalendar, "dev")} {
 		for _, v := range f.arch.keys[key] {
 			for name, n := range setsIn(t, f, v.body) {
-				if n != files {
+				if n != files && refs.whole(fxCalendar, key, v.v) { // (one of what a seed that was cut off had left says so)
 					t.Errorf("archive %s of %s has %d of the %d files of %s", v.v, key, n, files, name)
 				}
 			}

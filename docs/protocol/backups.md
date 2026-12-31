@@ -125,6 +125,11 @@ POST   /backup                     admin. body {component} — build a self-
                                    the member; one that ends with / is a
                                    folder whose content is missing;
                                    data/kv/<resource>/<key> a kv value).
+                                   Data that a seed, a reset or a restore
+                                   left partial (it failed, or xbind was
+                                   stopped in it) is backed up as it is, and
+                                   so noted: "<tile>: part of the data, which
+                                   was left partial" (name: data/).
                                    A damaged file is an alert of its volume
                                    (unreadable-file), whoever tried to read
                                    it; a kv value is one of the backup
@@ -133,8 +138,8 @@ POST   /backup                     admin. body {component} — build a self-
 GET    /backups?component=…         admin. the archiver's version list passed
                                    through: {versions:[{version,time,size,
                                    incomplete?}]}. incomplete: true on one
-                                   that lacks something that couldn't be
-                                   read as it was made
+                                   that lacks something (unreadable in the
+                                   answer of POST /backup)
 POST   /restore                    admin. body {component, version?, file?,
                                    confirm?}. An archive made before the
                                    tile's last partition mode switch that

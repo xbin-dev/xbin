@@ -3,7 +3,8 @@ package broker
 // backup_lost.go: what a backup couldn't do or read, told and remembered.
 //
 //   - A block of a file that can't be read is zeros in the archive (internal/
-//     backup, view.go), and a kv value that doesn't decrypt isn't in it. The log
+//     backup, view.go), and a kv value that doesn't decrypt isn't in it. Data
+//     that a seed, a reset or a restore left partial isn't whole in it. The log
 //     says so, the backup's answer, the lists of versions and the restore. The
 //     admins' alert about a file is the one of its volume, whoever tried to read
 //     it (kind unreadable-file); of a kv value nobody else tells them, so that is
@@ -207,6 +208,8 @@ func lostWords(u backup.Unreadable, person bool) string {
 		typ, name, _ := strings.Cut(strings.TrimPrefix(p.Name, backup.DataPrefix), "/") // <type>/<resource>/<path>
 		w := partWords(p, name)
 		switch res, _, _ := strings.Cut(name, "/"); {
+		case p.Name == backup.DataPrefix:
+			w = "part of the data, which was left partial"
 		case person && typ == "kv":
 			w = "a value in " + res
 		case person && strings.HasSuffix(name, "/"):

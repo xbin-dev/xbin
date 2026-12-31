@@ -168,6 +168,55 @@ func TestTheListSaysWhichBackupsAreIncomplete(t *testing.T) {
 	}
 }
 
+// A seed, a restore or a reset that failed, or an xbind that was stopped in the
+// middle of one, leaves a part of the data. A backup of that says so and is no
+// whole one: some nights later retention would have deleted the last that is. It
+// is made all the same, because a tile that has main's data alone runs on with it.
+func TestABackupOfPartialDataSaysSo(t *testing.T) {
+	f := sealFx(t)
+	b := f.b
+	admin := auth.Principal{Owner: true}
+	const lacks = "part of the data, which was left partial"
+	left := func(dep string, m nsMeta) {
+		t.Helper()
+		must(t, b.updateNS(nsOf(bkTile, dep), true, func(now *nsMeta) { now.State, now.Busy, now.Failed = m.State, m.Busy, m.Failed }))
+	}
+	night := func() string {
+		t.Helper()
+		b.runScheduledBackup(backupSchedule{Component: bkTile, Schedule: "@daily", Retention: 2})
+		return f.arch.versions(backupKey(bkTile))[0]
+	}
+	night()
+	whole := night()
+	left(util.MainDeployment, nsMeta{State: nsPartial, Failed: "restore"})
+	night()
+	second := night()
+	left(util.MainDeployment, nsMeta{Busy: nsRestoring}) // of an xbind that was stopped in it, before the sweep has seen it
+	third := night()
+	if got := f.arch.versions(backupKey(bkTile)); !slices.Equal(got, []string{third, second, whole}) {
+		t.Errorf("kept %v, want the newest two and the last whole one: %v", got, []string{third, second, whole})
+	}
+	var said struct{ Unreadable []string }
+	must(t, json.Unmarshal(call(t, b.apiBackupNow, admin, "POST", "/backup", `{"component":"`+bkTile+`"}`, nil).Body.Bytes(), &said))
+	if want := []string{bkTile + ": " + lacks}; !slices.Equal(said.Unreadable, want) {
+		t.Errorf("a backup by hand says %q, want %q", said.Unreadable, want)
+	}
+	if r, _, err := b.restoreTile(bkTile, third); err != nil || r.Unreadable != lacks {
+		t.Errorf("the restore of such a one: %+v %v", r, err)
+	}
+
+	f.ns.putKV(bkTile, "dev", "events", "d", "dev-1")
+	left("dev", nsMeta{State: nsPartial, Failed: "seed"})
+	a, err := b.BackupDeploymentData(bkTile, "dev", false)
+	if want := []string{bkTile + "'s deployment dev: " + lacks}; err != nil || !slices.Equal(a.Unreadable, want) {
+		t.Errorf("dev's says %q %v, want %q", a.Unreadable, err, want)
+	}
+	left("dev", nsMeta{State: nsRestored})
+	if a, err := b.BackupDeploymentData(bkTile, "dev", false); err != nil || len(a.Unreadable) > 0 {
+		t.Errorf("dev's once it is whole again: %q %v", a.Unreadable, err)
+	}
+}
+
 // A scheduled backup that fails is an alert until one works, or nobody has it
 // scheduled any more: it was a line in the log alone.
 func TestAFailedScheduledBackupIsAnAlert(t *testing.T) {

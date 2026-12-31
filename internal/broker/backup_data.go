@@ -29,6 +29,7 @@ type archiveData struct {
 	id       nsID
 	declared map[string]registry.Resource
 	vols     []archiveVolume
+	partial  bool   // an act that failed, or that xbind was stopped in, left a part of it
 	done     func() // an act on the data can't cut this backup off any more (cutoff.go)
 }
 
@@ -51,6 +52,8 @@ func (b *Broker) holdData(id nsID, declared map[string]registry.Resource) (*arch
 		}
 		d := &archiveData{id: id, declared: declared, done: b.cuttable(id, aBackup, func(act string) { b.cutBackup(id.scope, act) })}
 		err := b.holdVolumes(d)
+		m, _, unknown := b.readNS(id)
+		d.partial = unknown != nil || m.State == nsPartial || m.Busy != "" // (no act is under way: one of an xbind that was stopped)
 		// An act that began meanwhile had the volumes for itself before we were
 		// counted, and we may have looked for one while it was at its work. One
 		// that begins from here on finds us.
@@ -116,8 +119,14 @@ func resourceTypes(declared map[string]registry.Resource) map[string]string {
 
 // writeData archives d: each volume's files, read through its decrypted view
 // and following nothing, then the kv values, decoded (the archive is sealed
-// under a backup key instead: backup_seal.go).
+// under a backup key instead: backup_seal.go). What an act left half done is
+// archived, too, for it may be all there is and a tile with main's data alone
+// runs on with it. But that is no whole backup, or it would take the place of the
+// last one that is.
 func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
+	if d.partial {
+		bw.Lacks(backup.DataPrefix)
+	}
 	for _, v := range d.vols {
 		top, err := openTop(v.held)
 		if err == nil {

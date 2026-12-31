@@ -888,6 +888,8 @@ route's body, so adding the field costs nothing.
   `seed of <S> for <d> failed at <step>: reset or seed again`.
 - **A crash mid-seed** (xbind dies) leaves state `seeding`. Boot turns it into
   `partial`.
+- **A backup of `partial` data** is made and is incomplete: retention keeps the
+  last whole one (`holdData`).
 - **The primary's namespace is only read.** Every copy binds it read-only,
   except the sqlite `mode=ro` connection, which writes only the WAL's
   shared-memory read marks.
