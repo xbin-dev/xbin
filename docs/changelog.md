@@ -128,6 +128,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   with that one, and so does one that has changed its RSA key since and kept the Ed25519 one. xbind's log then names the
   sign-in, and `bx import hostkey <id>` shows both sets to compare.
 
+- **The app's notifications and its sign-in take post-quantum keys beside the old ones.** Nobody has to do
+  anything: a phone does both by itself with the next version of the app, and one with today's app goes on as it is.
+  A notification was sealed to an X25519 key of the phone alone; the push relay and Apple see the sealed envelopes and
+  could keep them until such a key can be broken. Phone and workspace now make a secret with a hybrid exchange,
+  ML-KEM-768 and X25519, and each envelope needs that secret, too. A notification may be as long as before, and the relay
+  needs no update. An admin sees which phones have one in `GET /api/xbin/push/devices` (`secretId`), a person on the
+  phone under Settings, the workspace's Notifications, Diagnostics: "Encryption". xbind's log has a line each time a
+  phone's notifications are sealed with another secret, and a warning when they are sealed to the X25519 key alone again
+  (the phone came back from an old backup, an older app was put back, or somebody else holds its session). For signing
+  in the app keeps an ML-DSA-65 key beside its P-256 key, both in the Secure Enclave, and signs with both after one Face
+  ID. The P-256 key signs for the second one, and xbind takes a second key on that word alone, so nobody between phone
+  and workspace can name one. `GET /api/xbin/devices` says `mldsa65` for such a device and the audit line of a sign-in
+  `keys=p256+mldsa65`. **The P-256 signature is still what lets a device in, alone**, so sign-in is no safer for the
+  second key yet: it is there so that P-256 alone can be refused one day, and a phone that lost the second key signs in
+  as ever ([auth.md](auth.md#device-login-the-native-app), [protocol/devices.md](protocol/devices.md),
+  [compat.md](compat.md)).
+
 **Files and databases**
 
 - **A power cut costs a SQLite database less** ([resources.md](/docs/resources.md) §Encryption at rest). A volume is
