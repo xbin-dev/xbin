@@ -90,17 +90,18 @@ func (d *Device) of(p auth.Principal) bool {
 	return d.Session != "" && d.Session == p.Gen
 }
 
-// phoneHolds applies holds to what p's login registered for user.
-func (s *store) phoneHolds(user string, p auth.Principal, ids []string) {
+// phoneHolds applies holds to what p's login registered for user, and
+// returns the registrations it changed.
+func (s *store) phoneHolds(user string, p auth.Principal, ids []string) (changed []Device) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	changed := false
 	for _, d := range s.st.Devices {
 		if d.User == user && d.of(p) && d.holds(ids) {
-			changed = true
+			changed = append(changed, d.clone())
 		}
 	}
-	if changed {
+	if len(changed) > 0 {
 		_ = s.saveLocked()
 	}
+	return changed
 }

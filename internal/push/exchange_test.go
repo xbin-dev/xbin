@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/hpke"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,6 +221,35 @@ func TestSecretLost(t *testing.T) {
 	}
 	if ph.opens() != "" {
 		t.Fatal("sealed with a secret of the lost keys")
+	}
+}
+
+// What a phone's notifications are sealed with changes on its own word, and
+// each change is in xbind's log: a new secret by its id, and a warning when
+// the X25519 key is alone again, as after a look that names no secret (an app
+// from before, or somebody with the phone's session). Never the secret.
+func TestSecretChangesAreLogged(t *testing.T) {
+	logs := &lockedLog{}
+	r := newRig(t, func(o *Options) { o.Log = slog.New(slog.NewTextHandler(logs, nil)) })
+	ph := newPhone(r)
+	count := func(what string) int { return strings.Count(logs.String(), what) }
+	a := ph.exchange()
+	ph.secrets = []Secret{a}
+	ph.look()
+	ph.look() // (nothing changed: nothing said)
+	if n := count("sealed with a new secret"); n != 1 || !strings.Contains(logs.String(), "secret="+a.ID) || !strings.Contains(logs.String(), "device=dev-1") {
+		t.Fatalf("a new secret: %d lines\n%s", n, logs.String())
+	}
+	if count("level=WARN") != 0 {
+		t.Fatalf("a warning with nothing lost:\n%s", logs.String())
+	}
+	ph.ask("/devices/push")
+	ph.ask("/devices/push")
+	if n := count("sealed to its X25519 key alone"); n != 1 || count("level=WARN") != 1 {
+		t.Fatalf("the secret dropped: %d lines\n%s", n, logs.String())
+	}
+	if strings.Contains(logs.String(), a.Key) {
+		t.Fatal("the log shows the secret")
 	}
 }
 
