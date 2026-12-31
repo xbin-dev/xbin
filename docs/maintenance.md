@@ -458,9 +458,10 @@ why. To change or add one, work in a git tree of them:
   line>`, an empty line, the rest of the message, `---`, `git diff
   <commit>^ <commit>`.
 
-Then `make gocryptfs-patch-test`, `make homes-check` and `make torn
-TORN=-full`. A new flag goes into `check_built` of
-`hack/build-gocryptfs.sh`.
+Then `make gocryptfs-patch-test`, `make homes-check`, `make torn
+TORN=-full`, and `make integration ONLY='^isolated/TestStop'`: only the tests
+of xbind's stop see a gocryptfs that doesn't end when it should. A new flag
+goes into `check_built` of `hack/build-gocryptfs.sh`.
 
 ### The gocryptfs build is pinned, and a release fails without its pins
 
