@@ -282,12 +282,18 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		_, needs = g.work.Reads()
 	}
 	spare := r.spares(c, entry, g)
-	if anew {
+	host, _ := hostToolchain()
+	tc, _ := g.toolchain()
+	shared := tc.goroot == host.goroot // what is compiled for all is of use: the same Go did it
+	if anew && shared {
 		if err := r.awaitShared(needs, spare); err != nil {
 			return err
 		}
 	}
 	g.caches = r.sharedFor(g.place, needs)
+	if !shared {
+		g.caches.library, g.caches.sqlite.packages = "", ""
+	}
 	defer r.askShared(needs) // for the builds after this one, which has what is there now
 	if !placed {
 		if err := os.MkdirAll(filepath.Dir(g.gocache), 0o755); err != nil {

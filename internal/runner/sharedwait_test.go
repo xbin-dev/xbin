@@ -259,6 +259,20 @@ func TestABuildThatWasCutOffBeginsAnew(t *testing.T) {
 			t.Errorf("%d: %v; the library was made %d times before the build, want %d", i, err, tried, c.waits)
 		}
 	}
+
+	// one that asks for a newer Go than the server's own is built by another, to
+	// which nothing of that is of use
+	was := tcVal
+	defer func() { tcVal = was }()
+	tcVal.newer = &toolchain{gobin: "/newer/bin/go", goroot: "/newer", version: "go1.999.1"}
+	putIn(t, r.Root, "apps/x/go.mod", "module x\n\ngo 1.999\n")
+	if err := (modulesPlace{Go: id, At: modulesPath}).write(gocache); err != nil {
+		t.Fatal(err)
+	}
+	tried, r.builds.shared.failed = 0, nil
+	if _, err := r.build(r.tile(t, "x")); err == nil || tried != 0 {
+		t.Errorf("built by another Go: %v; the library was made %d times before", err, tried)
+	}
 }
 
 // The names of what is compiled for all are packages of this Go.
