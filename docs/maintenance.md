@@ -486,10 +486,22 @@ first and the new header after it: a hole needs no room, so a full disk can't
 come between the two. Who asks for the length just then waits. What the undo
 log has to know about such a file's real end it keeps in memory.
 
-`TestJournal…` in `internal/resenc` show the kernel's part with a real mount: a
-write that is held up in the middle of its bytes while somebody asks for the
-length, and what every way to look at such a file says (`stat`, a second handle,
-`mmap`, `SEEK_END`, a copy by the kernel, the next mount). They need FUSE and
+**An old page can come back into the kernel's memory.** The kernel drops a
+file's pages when it hears that the file was changed, also a page that a write
+under way has just put there. Whoever reads it then gets it from gocryptfs as
+it was before. The next look at the file mends that, but not after somebody has
+set the file's mode or times: the kernel takes the new time from that answer
+without a look at its pages. So those answers have a time that is off by a
+nanosecond (`xbin_touched.go`), and the kernel looks again. What can't be mended
+from here: two who ask at the same moment, of whom the second reads before the
+first has dropped the pages. That takes a program that reads the database's
+files without a pause while they are written to, and was so with every release.
+
+`TestJournal…` and `TestWhatWasWritten…` in `internal/resenc` show the kernel's
+part with a real mount: a write that is held up in the middle of its bytes while
+somebody asks for the length, or reads the page and touches the file, and what
+every way to look at such a file says (`stat`, a second handle, `mmap`,
+`SEEK_END`, a copy by the kernel, the next mount). They need FUSE and
 `XBIN_GOCRYPTFS`, and skip without. After a change to what a patch does to an
 open file, also run SQLite itself for some minutes with rollbacks and commits
 in every journal mode and under an exclusive lock, with pages of 4,096 and
