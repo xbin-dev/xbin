@@ -145,22 +145,29 @@ func lostWords(u backup.Unreadable, person bool) string {
 	var out []string
 	for _, p := range u.Parts {
 		_, name, _ := strings.Cut(strings.TrimPrefix(p.Name, backup.DataPrefix), "/") // <type>/<resource>/<path>
-		w := showName(name)
+		w := partWords(p, name)
 		switch res, _, _ := strings.Cut(name, "/"); {
 		case person && strings.HasSuffix(name, "/"):
 			w = "a folder in " + res
 		case person:
 			w = "a file in " + res
-		case p.Blocks == 1:
-			w += fmt.Sprintf(", block %d", p.Block)
-		case p.Blocks > 1:
-			w += fmt.Sprintf(", blocks %d to %d", p.Block, p.Block+p.Blocks-1)
 		}
 		if !slices.Contains(out, w) {
 			out = append(out, w)
 		}
 	}
 	return few(out, u.More)
+}
+
+// partWords is part p of the file called name.
+func partWords(p backup.LostPart, name string) string {
+	switch name = showName(name); {
+	case p.Blocks == 1:
+		return fmt.Sprintf("%s, block %d", name, p.Block)
+	case p.Blocks > 1:
+		return fmt.Sprintf("%s, blocks %d to %d", name, p.Block, p.Block+p.Blocks-1)
+	}
+	return name
 }
 
 // showName is a file's name for a line of text: a tile's program made it up.

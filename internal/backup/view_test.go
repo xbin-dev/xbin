@@ -3,6 +3,7 @@ package backup
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -209,5 +210,35 @@ func TestTheListOfWhatCouldNotBeRead(t *testing.T) {
 	}
 	if b, _ := json.Marshal(many); len(many.Parts) != maxLostParts || many.More != 5 || !bytes.Contains(b, []byte(`"more":5`)) {
 		t.Errorf("%d parts, %d more", len(many.Parts), many.More)
+	}
+}
+
+// Of a view with nothing wrong Damaged visits no file, and it ends when it is
+// told to. (Files with bad blocks need a real one: volumeacts_linux_test.go in
+// internal/broker.)
+func TestNothingIsDamaged(t *testing.T) {
+	dir := t.TempDir()
+	if err := errors.Join(os.Mkdir(filepath.Join(dir, "d"), 0o700), os.WriteFile(filepath.Join(dir, "d", "f"), make([]byte, 3*BlockSize+1), 0o600),
+		os.WriteFile(filepath.Join(dir, "empty"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	top, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer top.Close()
+	alive := func() error { return nil }
+	visit := func(rel string, _ *os.File, _ io.Reader) error { t.Errorf("%s is damaged", rel); return nil }
+	var u Unreadable
+	if err := u.Damaged(t.Context(), "p/", top, alive, visit); err != nil || len(u.Parts) != 0 {
+		t.Errorf("a whole view: %v %v", u, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := top.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Damaged(ctx, "p/", top, alive, visit); !errors.Is(err, context.Canceled) {
+		t.Errorf("after its end was asked for: %v", err)
 	}
 }

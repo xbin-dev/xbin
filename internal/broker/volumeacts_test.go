@@ -15,13 +15,16 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -551,6 +554,76 @@ func TestADeleteUnderADownload(t *testing.T) {
 		t.Errorf("the path isn't free for a new tile: %v", err) // the act's hold went with the act
 	} else {
 		h.Release()
+	}
+}
+
+// stalled is the answer to a client that stops reading where mark comes: the
+// write of it waits, until its deadline.
+type stalled struct {
+	*httptest.ResponseRecorder
+	mark         string
+	waits, ended chan struct{}
+}
+
+func (s *stalled) Write(p []byte) (int, error) {
+	if !bytes.Contains(p, []byte(s.mark)) {
+		return s.ResponseRecorder.Write(p)
+	}
+	close(s.waits)
+	<-s.ended
+	return 0, os.ErrDeadlineExceeded
+}
+
+func (s *stalled) SetWriteDeadline(time.Time) error { close(s.ended); return nil }
+
+// A restore out of the bin ends the downloads of the tile's archive: their views
+// stand on the ciphertext that it moves back, inside the record that goes. Also
+// one whose client has stopped reading.
+func TestARestoreEndsTheDownloadsOfTheArchive(t *testing.T) {
+	quickActs(t)
+	noRemount(t)
+	f := newWipeFx(t)
+	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	key, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
+	must(t, err)
+	h := has(t, f.b, "the test", key, delTile, "filesystem")
+	nsWrite(t, h.Dir, map[string]string{"report.pdf": "a report"})
+	h.Release()
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	id := out["id"].(string)
+	adm := session(f.admin(), "s.admin")
+	_, link := f.archiveLink(adm, id, `{}`)
+	w := &stalled{httptest.NewRecorder(), "a report", make(chan struct{}), make(chan struct{})}
+	r := httptest.NewRequest("GET", link["url"].(string), nil)
+	r.SetPathValue("id", id)
+	r.SetPathValue("ticket", path.Base(link["url"].(string)))
+	ended := make(chan any, 1)
+	go func() {
+		defer func() { ended <- recover() }()
+		f.b.apiTileArchive(w, r.WithContext(auth.WithPrincipal(r.Context(), adm)))
+	}()
+	<-w.waits
+
+	area := filepath.Join(f.root, "data", "deleted")
+	if len(k.MountedUnder(area)) == 0 {
+		t.Fatal("premise: the download has no view")
+	}
+	if code, out := f.restore(f.admin(), id); code != 200 {
+		t.Fatalf("the restore: %d %v", code, out)
+	}
+	if left := k.MountedUnder(area); len(left) > 0 || exists(filepath.Join(area, id)) {
+		t.Errorf("after the restore: mounted %v, the record's folder is there: %v", left, exists(filepath.Join(area, id)))
+	}
+	if why := <-ended; why != http.ErrAbortHandler {
+		t.Errorf("the download that was cut ended with %v, like a whole one", why)
+	}
+	h = has(t, f.b, "the test", key, delTile, "filesystem")
+	defer h.Release()
+	if got := filesIn(t, h.Dir); got != "report.pdf=a report" {
+		t.Errorf("the restored volume holds %q", got)
 	}
 }
 

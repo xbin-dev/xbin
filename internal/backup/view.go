@@ -10,6 +10,7 @@ package backup
 // (data/unreadable.json; the manifest is written before anything is read).
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -67,10 +68,46 @@ func (w *Writer) Unreadable() Unreadable { return w.lost }
 // of them is left out and noted (Unreadable), unless the whole view is gone,
 // which looks the same: alive is asked, and its error is the answer.
 func (w *Writer) View(prefix string, top *os.File, alive func() error) error {
+	return w.lost.walk(prefix, top, alive, func(rel string, f *os.File, lost func(int64) error) error {
+		return w.file(prefix+rel, f, lost)
+	})
+}
+
+// Damaged visits the files of such a view that have blocks which can't be
+// read, noted in u as View does; r reads one with zeros in their place. It
+// reads every file of the view to its end, to find them.
+func (u *Unreadable) Damaged(ctx context.Context, prefix string, top *os.File, alive func() error, visit func(rel string, f *os.File, r io.Reader) error) error {
+	buf := make([]byte, 1<<20)
+	return u.walk(prefix, top, alive, func(rel string, f *os.File, lost func(int64) error) error {
+		fi, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		damaged := false
+		r := &blockReader{f: f, size: fi.Size(), lost: func(block int64) error { damaged = true; return lost(block) }}
+		for err == nil {
+			if err = ctx.Err(); err == nil {
+				_, err = r.Read(buf)
+			}
+		}
+		if err != io.EOF {
+			return err
+		}
+		if !damaged {
+			return nil
+		}
+		return visit(rel, f, &blockReader{f: f, size: fi.Size(), lost: func(int64) error { return alive() }})
+	})
+}
+
+// walk visits the files beneath top. What can't be read of them is noted in u
+// under prefix: a folder or a file here, a block of one by who reads it, who
+// calls lost.
+func (u *Unreadable) walk(prefix string, top *os.File, alive func() error, visit func(rel string, f *os.File, lost func(block int64) error) error) error {
 	lost := func(name string, block, n int64) error {
 		err := alive()
 		if err == nil {
-			w.lost.add(name, block, n)
+			u.add(name, block, n)
 		}
 		return err
 	}
@@ -79,7 +116,7 @@ func (w *Writer) View(prefix string, top *os.File, alive func() error) error {
 			if isDir {
 				return nil
 			}
-			return w.file(prefix+rel, f, func(block int64) error { return lost(prefix+rel, block, 1) })
+			return visit(rel, f, func(block int64) error { return lost(prefix+rel, block, 1) })
 		},
 		failed: func(rel string, isDir bool, err error) error {
 			if !errors.Is(err, syscall.EIO) {

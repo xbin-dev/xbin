@@ -17,6 +17,7 @@ package broker
 // partitioned tile, for that person alone — the admin's never holds it.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -43,7 +44,7 @@ const (
 	partMine           = "mine"
 )
 
-// ---- the downloads under way: a wipe waits for them or cuts them ----
+// ---- the downloads under way: a wipe waits for them or cuts them, a restore cuts them ----
 
 // archiveRun is one download under way.
 type archiveRun struct {
@@ -52,8 +53,8 @@ type archiveRun struct {
 }
 
 // startArchive registers a download of record id: under the record's lock,
-// only while it is deleted — a wipe begun first refuses it, one begun after
-// finds it (cutArchives).
+// only while it is deleted — a wipe or a restore begun first refuses it, one
+// begun after finds it (cutArchives).
 func (b *Broker) startArchive(id string, cancel context.CancelFunc) (*archiveRun, error) {
 	area := b.tdel().area
 	unlock := area.Lock(id)
@@ -351,10 +352,17 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	defer b.endArchive(rec.ID, run)
 	src, err := b.archiveSources(rec, t.part, p.UserID)
+	unmount := func() {}
+	if err == nil {
+		unmount, err = b.mountHeld(rec, src)
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error(), tileWipeDocs)
 		return
 	}
+	defer unmount()
+	// a client that has stopped reading holds up no cut: its write ends too
+	defer context.AfterFunc(ctx, func() { _ = http.NewResponseController(w).SetWriteDeadline(time.Now()) })()
 	enc := len(t.password) > 0
 	file := archiveFileName(rec, t.part, enc)
 	w.Header().Set("Content-Type", "application/x-tar")
@@ -369,7 +377,7 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	if err := b.streamArchive(ctx, w, rec, t.part, src, t.password, by); err != nil {
 		// the status is sent: the stream ends short, which no tar or age
 		// reader takes for a whole archive
-		logArchiveCut(rec, err)
+		logArchiveCut(rec, cmp.Or(ctx.Err(), err))
 		panic(http.ErrAbortHandler)
 	}
 }

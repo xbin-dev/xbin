@@ -52,7 +52,7 @@ func TestAViewForOneThatStayed(t *testing.T) {
 	at := filepath.Join(t.TempDir(), "view")
 	view := func() func() error {
 		t.Helper()
-		done, err := r.MountView(key(db), r.CipherDir("apps~x", "db"), at)
+		_, done, err := r.MountView(key(db), r.CipherDir("apps~x", "db"), at)
 		if err != nil {
 			t.Fatal(err)
 		}
