@@ -140,6 +140,12 @@ func TestPlainFilesGoAside(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(root, ".xbin", "resenc-left")); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("its folder: %v, %v", fi, err)
 	}
+	// its name has room for the longest one a volume can have
+	far := Volume{Label: "far", ScopeKey: ".partitions/apps~" + strings.Repeat("n", 200) + "/main/u-0123456789abcdef0123456789abcdef/fs", Name: "db"}
+	if err := os.MkdirAll(filepath.Join(m.MountDir(far.ScopeKey, far.Name), "logs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realUse(t, m, far, "a start").Release()
 }
 
 // A gocryptfs that doesn't answer is ended after mountLimit, with the daemon

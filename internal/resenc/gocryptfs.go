@@ -243,8 +243,8 @@ func (g *gocryptfs) bareFolder(dir string) error {
 	if err != nil {
 		return err
 	}
-	rel = strings.TrimPrefix(filepath.ToSlash(rel), ".xbin/resenc/")
-	aside := filepath.Join(g.root, ".xbin", "resenc-left", time.Now().Format("20060102-150405.000000")+"-"+strings.ReplaceAll(rel, "/", "+"))
+	rel = strings.ReplaceAll(strings.TrimPrefix(filepath.ToSlash(rel), ".xbin/resenc/"), "/", "+")
+	aside := filepath.Join(g.root, ".xbin", "resenc-left", time.Now().Format("20060102-150405.000000")+"-"+rel[max(0, len(rel)-200):]) // (a name has 255 bytes at most)
 	if err := os.MkdirAll(filepath.Dir(aside), 0o700); err != nil {
 		return err
 	}
