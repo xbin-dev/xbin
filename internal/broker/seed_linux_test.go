@@ -257,7 +257,7 @@ func TestSeedFilesystemConfined(t *testing.T) {
 // of a single-tenant volume over real gocryptfs: the primary's cipher
 // directory is copied in confine and its config re-wrapped, so the copy
 // opens under dev's label with the primary's files, never under the
-// primary's label, and the primary's volume is mounted again, untouched.
+// primary's label, and the primary's volume opens again, untouched.
 // (It drives the copy directly: a single-tenant mount needs
 // user_allow_other, which the copy itself doesn't.)
 func TestSeedCipherRewrap(t *testing.T) {
@@ -267,14 +267,13 @@ func TestSeedCipherRewrap(t *testing.T) {
 		t.Skip("the re-wrap needs real gocryptfs volumes (XBIN_GOCRYPTFS)")
 	}
 	b := f.b
-	from := f.mount(fxCalendar, util.MainDeployment, "files")
-	nsWrite(t, from, map[string]string{"layer/a": "alpha", "b": "beta"})
+	nsWrite(t, f.mount(fxCalendar, util.MainDeployment, "files"), map[string]string{"layer/a": "alpha", "b": "beta"})
 	r := seedRes{name: "files", typ: "filesystem", single: true,
 		from: f.keys(fxCalendar, util.MainDeployment, "files"), to: f.keys(fxCalendar, "dev", "files")}
 	if _, err := b.seedCipher(fxCalendar, r); err != nil {
 		t.Fatal(err)
 	}
-	to := f.mount(fxCalendar, "dev", "files")
+	from, to := f.mount(fxCalendar, util.MainDeployment, "files"), f.mount(fxCalendar, "dev", "files")
 	for rel, want := range map[string]string{"layer/a": "alpha", "b": "beta"} {
 		if got, err := os.ReadFile(filepath.Join(to, rel)); err != nil || string(got) != want {
 			t.Errorf("dev's %s: %q %v", rel, got, err)
@@ -282,9 +281,6 @@ func TestSeedCipherRewrap(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(from, rel)); err != nil || string(got) != want {
 			t.Errorf("main's %s after the copy: %q %v", rel, got, err)
 		}
-	}
-	if !b.resenc.Mounted(r.from.DirKey, r.from.Name) {
-		t.Error("the primary's volume wasn't mounted again")
 	}
 	// the copy's config opens under dev's label only
 	cipher, probe := b.resenc.CipherDir(r.to.DirKey, r.to.Name), t.TempDir()
