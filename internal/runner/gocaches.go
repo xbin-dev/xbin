@@ -18,7 +18,7 @@ package runner
 // every package of its modules would be compiled again at another. Such a
 // tile is built exactly as it was, with its own caches alone, which have it
 // all: until they are of no more use, when they were deleted or were made with
-// another Go than now (modulesPlace).
+// another Go than now (modulesPlace, anothergo.go).
 
 import (
 	"crypto/sha256"

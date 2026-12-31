@@ -350,6 +350,31 @@ func TestBuildWorkGoLine(t *testing.T) {
 	}
 }
 
+// A go.work without the settings of a hand-managed root one is otherwise the
+// same; one that has none is as it was.
+func TestWithoutGodebug(t *testing.T) {
+	root := t.TempDir()
+	wsFiles(t, root, map[string]string{"apps/b/go.mod": "module b\n"})
+	b := Build{Tile: "apps/b", Own: []Module{wsModule(root, "apps/b")}, SDK: "/sdk", Root: &RootWork{Toolchain: "go1.27.5"}}
+	want := BuildWork(b).GoWork
+	if got := WithoutGodebug(want); string(got) != string(want) {
+		t.Errorf("without any:\n%s", got)
+	}
+	b.Root.Godebug = []string{"tls10server=1", "http2client=0"}
+	with := BuildWork(b).GoWork
+	if got := WithoutGodebug(with); !strings.Contains(string(with), "tls10server=1") || string(got) != string(want) {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestGoReleaseLess(t *testing.T) {
+	for _, c := range [][2]string{{"go1.26.3", "go1.27.5"}, {"go1.27.5", "go1.27.10"}, {"go1.27rc2", "go1.27.0"}} {
+		if !GoReleaseLess(c[0], c[1]) || GoReleaseLess(c[1], c[0]) || GoReleaseLess(c[0], c[0]) {
+			t.Errorf("%s and %s", c[0], c[1])
+		}
+	}
+}
+
 // covers D166 — the go command's "no required module provides package" and
 // "package … is not in std" get a line that says what to add under the
 // build's own workspace — naming module paths and versions only, never

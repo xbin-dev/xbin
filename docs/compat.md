@@ -1890,6 +1890,13 @@ a tile's. The line it prints still names the file, now by its whole path, and
 [maintenance.md](/docs/maintenance.md) §Go builds of tiles. Under `--isolate`;
 without it nothing changed.
 
+- **A newer Go comes with a release**, and most servers build tiles with that
+  one. A tile whose code hasn't changed never stops working for it: one that the
+  newer Go doesn't build goes on with the program that it has, until its code
+  changes ([elements.md](/docs/elements.md) §Runtimes & backend lifecycle,
+  Another Go). The `go` lines of the SDK, the examples, the builtin tiles and the
+  templates say how old a builder's Go may be. They rise only for a module that
+  needs it.
 - **Nothing to do for an upgrade.** Each Go tile is built once more at its first
   start, as after every upgrade, and what it read is written down then. A tile
   with a link in its code is built at every start, as before, and so is every

@@ -907,7 +907,9 @@ names, are compiled once for the server:
   cache from before is built as before, with its own caches at their own paths
   (`modules.json` beside them), or an upgrade would compile the modules of every
   tile again; it moves when another Go builds.
-  `TestSharedGoKeepsAnOldTilesCache` watches over that.
+  `TestSharedGoKeepsAnOldTilesCache` watches over that. An xbind before this wrote
+  nothing down about the Go it built with: the tile's last program says it
+  (`anothergo.go`).
 - **A tile whose go.mod files require SQLite's modules and nothing else** reads
   them from here and has no copies of its own. So a version of SQLite is never
   removed: when a later xbind names another one, tiles with the one before go on

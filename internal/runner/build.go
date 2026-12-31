@@ -246,6 +246,11 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			return &BuildError{Output: "go toolchain: " + err.Error()}
 		}
 		g.place, placed = placeOf(g.gocache, id)
+		if own, _ := goCaches(r.Root, c.Path); !placed && g.place.At == "" && g.gocache == own {
+			if _, _, another := r.anotherGo(c.Path); another { // what an xbind before had compiled is of no use
+				g.place.At = modulesPath
+			}
+		}
 		g.caches.constant = g.place.At != ""
 		anew = !placed && g.caches.constant
 	}
@@ -296,8 +301,11 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	defer buildRoom(anew && (g.caches.library == "" || len(needs) > 0 && !g.caches.sources))() // heavy: what no cache has yet
 	for {
 		out, err := r.goBuildOnce(c, entry, g, began)
-		if err == nil || !r.withLess(c, &g, out) {
-			return err
+		switch {
+		case err == nil:
+			return nil
+		case !r.withLess(c, &g, out):
+			return r.orAsItWas(c, entry, g, err)
 		}
 	}
 }
@@ -620,7 +628,9 @@ func hostToolchain() (toolchain, error) {
 		}
 		if !within(gobin, tcVal.goroot) {
 			tcErr = fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tcVal.goroot)
+			return
 		}
+		sayWhichGo(tcVal)
 	})
 	return tcVal, tcErr
 }

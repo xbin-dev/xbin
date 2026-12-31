@@ -2474,6 +2474,19 @@ Lifecycle facts that matter when writing backends:
   the next start. Every start runs `go build` where the operator says so
   (`XBIN_GO_BUILD=always`, [config.md](/docs/config.md)) or has set
   something for Go itself (`GOFLAGS` and the like).
+- **Another Go.** Your backend is built with the server's Go: the one in
+  xbin's base image, Go 1.27.5 in this version, unless the server has its own in
+  `/usr/local/go`. When an upgrade brings a newer one, each Go tile is built
+  with it at its next start, once, and all of it is compiled anew. Your
+  `go.mod`'s `go` line stays as it is: it says how old a Go may be, and
+  what the language means in your code. Now and then code that nobody touched
+  doesn't build with the newer Go, mostly because of a module that is made
+  for the one before. Such a tile goes on with the program it has, and its
+  log says so and why. Once its code changes, the build fails with the
+  compiler's words, and a line that says which Go the last build was made
+  with; a newer version of the module that they name is the usual remedy
+  (`go get <module>@latest`). What each Go changed:
+  [changes/2026-12-31-go-1-27.md](/docs/changes/2026-12-31-go-1-27.md).
 - **People see it build** (D196): while a backend is built and then while
   it starts (spawned, not yet healthy), the shell's window for the tile
   says so in its title bar — *Compiling…* (a Go build; *Preparing…* for
