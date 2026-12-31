@@ -72,8 +72,9 @@ func TestTogetherSavedWhileItIsBuilt(t *testing.T) {
 	eachWait(t, func(t *testing.T, kind string) {
 		g := newTogRig(t, "a", "b")
 		g.up("a", "b")
-		_, open := g.park(kind + " b")
+		reached, open := g.park(kind + " b")
 		run := g.change(false, "a", "b")
+		reached() // or the next gate would stop this version of b
 		g.waits(kind, "a")
 		again, build := g.park("build b")
 		g.r.Changed(g.cs["b"])
