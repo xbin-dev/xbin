@@ -1165,7 +1165,10 @@ above it:
    runner's `partAdmission.mu`, then a state's, then its own). Nothing that can
    take long is done under one of these: no file of a tile, no child process,
    nobody's connection. One lock for the whole workspace that is held over a
-   file is a queue of all tiles as soon as the drive is slow.
+   file is a queue of all tiles as soon as the drive is slow. (Where this isn't
+   so yet: what a pinned tile declares is asked under some of them, and that
+   unpacks its checkpoint if its tree is gone from `.xbin/deploy`; the records of
+   people and the list of backup keys are each read and written under one lock.)
 
 **Each wait has an end.** Who is waited for may be stuck in the kernel, or be a
 laptop that was closed in the middle of an upload.
