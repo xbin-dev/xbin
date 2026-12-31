@@ -464,9 +464,12 @@ preflight_user() {
 }
 
 # ---- Dependencies ---------------------------------------------------------
+# path_go: the version of the `go` on PATH, its own: in a checkout, whose go.mod
+# may ask for a newer one, it would fetch that and name it.
+path_go() { GOTOOLCHAIN=local go env GOVERSION 2>/dev/null | sed 's/^go//'; }
 go_ok() { # true if a `go` >= $GO_MIN is on PATH
   have go || return 1
-  local v; v=$(go env GOVERSION 2>/dev/null | sed 's/^go//') || return 1
+  local v; v=$(path_go) || return 1
   [ -n "$v" ] || return 1
   printf '%s\n%s\n' "$GO_MIN" "$v" | sort -V -C
 }
@@ -479,7 +482,7 @@ older_go() {
   if [ -n "$v" ] && ! printf '%s\n%s\n' "$GO_MIN" "$v" | sort -V -C; then printf '%s' "$v"; fi
 }
 install_go() {
-  go_ok && { ok "Go $(go env GOVERSION | sed 's/^go//') already satisfies >= $GO_MIN"; return; }
+  go_ok && { ok "Go $(path_go) already satisfies >= $GO_MIN"; return; }
   local arch; arch=$(go_arch)
   info "installing Go ${GO_VERSION} to $GO_PREFIX/go"
   # beside the one that is there: a running xbind builds tiles with that until
@@ -1418,7 +1421,7 @@ build_plan() {
   # Toolchain.
   if [ "$BUILD_FROM_SOURCE" = 1 ]; then
     if [ "$MODE" = system ]; then
-      if go_ok; then inplace "Go $(go env GOVERSION 2>/dev/null | sed 's/^go//') ≥ $GO_MIN"
+      if go_ok; then inplace "Go $(path_go) ≥ $GO_MIN"
       else plan install_go "install Go $GO_VERSION to $GO_PREFIX/go"; fi
       if have podman || have docker; then
         plan ensure_engine "use container build engine: $(have podman && echo podman || echo docker)"
@@ -1428,7 +1431,7 @@ build_plan() {
     else
       # user mode: distro tools were verified in preflight; only Go may install.
       inplace "distro tools verified (no root needed from here on)"
-      if go_ok; then inplace "Go $(go env GOVERSION 2>/dev/null | sed 's/^go//') ≥ $GO_MIN"
+      if go_ok; then inplace "Go $(path_go) ≥ $GO_MIN"
       else plan install_go "install Go $GO_VERSION to $GO_PREFIX/go (no root: user-dir tarball)"; fi
       plan ensure_engine "use container build engine: rootless $(have podman && echo podman || echo docker)"
     fi

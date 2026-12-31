@@ -520,6 +520,19 @@ test("Go: an older one of the server's own is kept and named", () => {
   assert.equal((fn('install_unit').match(/older_go/g) || []).length, 1, 'install_unit says it');
 });
 
+// The go command fetches the one that a checkout's go.mod asks for, and says that
+// one's version: a server's own would pass for new, and stay.
+test("Go: what is on PATH is judged by itself, in a checkout too", () => {
+  const at = join(dir, 'go-path');
+  mkdirSync(at, { recursive: true });
+  const ok = (own) => {
+    writeFileSync(join(at, 'go'), `#!/bin/sh\n[ "$GOTOOLCHAIN" = local ] && echo go${own} || echo go999.0.0\n`, { mode: 0o755 });
+    return sh(`${assign('GO_MIN')}\n${fn('path_go')}\n${fn('go_ok')}\ngo_ok && echo ok || echo older`, { PATH: `${at}:${process.env.PATH}` }).out;
+  };
+  assert.equal(ok('1.26.3'), 'older\n');
+  assert.equal(ok('998.0.0-X:nodwarf5'), 'ok\n');
+});
+
 // A build from source replaces an older Go, while xbind still builds tiles with
 // it: at one go, and only once the new one is there whole.
 test('Go: a download that breaks off leaves the one that is there', () => {
