@@ -905,7 +905,7 @@ programs use of Go's library, and SQLite's packages in the version
   log and xbind's say so. One that has none is built whatever is free. A server
   with 1 GB whose tiles use SQLite stood still for ten minutes and more at its
   first start with another Go, too busy for an ssh session; now all are there
-  after one to two, the small ones built with that Go and those with SQLite not.
+  after two to five, the small ones built with that Go and those with SQLite not.
 - **As many builds run at once as the memory holds** (`buildRoom`): one for each
   512 MB and two for each processor at most; one that has modules to compile that
   no cache has takes the room of three. A build that takes longer than three
@@ -2870,11 +2870,11 @@ go.dev has a newer one than the pins. The change, in this order:
    with one and 1 GB, each with 20 small tiles and 5 with SQLite that the release
    before has built, upgraded with the new bundle, and all tiles asked at once
    when xbind is back. Each must answer, and the kernel must have ended nothing
-   (`dmesg`). On 2026-12-31 the last one answered after 49 to 65 s with 2 GB (24
-   with the Go unchanged), and after 97 s (22) with 1 GB, where those with SQLite
-   go on as they were. It is 80 to 120 s of processor time: on a host that was busy
-   with other things it took up to seven minutes. Then restart xbind while the tiles
-   are being built: it must be back in seconds, and go on where it was.
+   (`dmesg`). On 2026-12-31, on a host that was busy with other things, the last one
+   answered after 49 to 418 s with 2 GB (32 with the Go unchanged), and after 97 to
+   306 s with 1 GB (17 to 30), where those with SQLite go on as they were. So on
+   such a host compare with the release before side by side. Then restart xbind while
+   the tiles are being built: it must be back in seconds, and go on where it was.
 6. **Changelog**, and a migration note when a setting is gone or a module that
    people use doesn't build.
 
