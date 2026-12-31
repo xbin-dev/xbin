@@ -74,6 +74,8 @@ type gocryptfs struct {
 	helpOnce                     sync.Once
 	single, stopFD, events, undo bool
 
+	keeps bool // an undo log for SQLite's files, where it can (undoEnv)
+
 	heard func(Event) // what a volume's gocryptfs says of its files goes here (events.go)
 }
 

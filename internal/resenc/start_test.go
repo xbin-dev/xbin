@@ -131,13 +131,13 @@ func TestWhatAVolumesGocryptfsGets(t *testing.T) {
 		{xbinFlags, true, false, 64, "-q -passfile /dev/stdin -xbin-single-tenant -xbin-stop-fd 3 -xbin-event-fd 4", "as it was"},
 		{xbinFlags, false, true, 64, "-q -passfile /dev/stdin -ro -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
 		{"-xbin-event-fd", false, false, 64, "-q -passfile /dev/stdin -xbin-event-fd 3", "16"},
-		{undoFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
-		{"off " + undoFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-no-undo -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
-		{"off " + xbinFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{undoFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-no-undo -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{"on " + undoFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{"on " + xbinFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
 	} {
 		runtime.GOMAXPROCS(c.has)
-		flags, off := strings.CutPrefix(c.flags, "off ")
-		t.Setenv("XBIN_VOLUME_UNDO", map[bool]string{false: "", true: "off"}[off])
+		flags, on := strings.CutPrefix(c.flags, "on ")
+		t.Setenv(undoEnv, map[bool]string{false: "", true: "on"}[on])
 		m, runs := standIn(t, flags, "exit 0")
 		if _, err := real(m).start(View{ScopeKey: "apps~x", Name: "db", Cipher: "/c", Dir: "/m", Password: "pw", SingleTenant: c.singleTenant, ReadOnly: c.readOnly}, soon()); err != nil {
 			t.Fatal(err)

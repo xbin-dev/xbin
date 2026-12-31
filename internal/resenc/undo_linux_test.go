@@ -5,6 +5,7 @@ package resenc
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,7 @@ func newKillable(t *testing.T) *killable {
 	if !real(m).undo {
 		t.Skipf("%s keeps no undo log (hack/gocryptfs-patches/0010) — skipping", real(m).bin)
 	}
+	real(m).keeps = true
 	v := &killable{T: t, m: m, heard: heard, cipher: absPath(m.CipherDir("apps~x", "db")), log: databaseLog()}
 	v.undo = filepath.Join(v.cipher, undoFile)
 	v.last = int64(len(v.log)) / 4096
@@ -145,20 +147,20 @@ func (v *killable) isMended(what, mnt string) {
 
 // A gocryptfs that is killed leaves its undo log for SQLite's files. The next
 // mount of the volume puts back a block that was being written then, and xbind is
-// told; a proper unmount leaves no such log. With XBIN_VOLUME_UNDO=off none is
+// told; a proper unmount leaves no such log. Where it isn't switched on none is
 // kept, and one that is there is still used.
 func TestKilledVolumeIsMended(t *testing.T) {
 	v := newKillable(t)
 	mnt, pid := v.mount()
-	for _, off := range []string{"", "off"} {
+	for _, keeps := range []bool{true, false} {
 		v.use(mnt)
 		if !v.there() {
 			t.Fatal("no undo log while a database is used")
 		}
 		v.killAndTear(pid)
-		t.Setenv("XBIN_VOLUME_UNDO", off)
+		real(v.m).keeps = keeps
 		mnt, pid = v.mount()
-		v.isMended("XBIN_VOLUME_UNDO="+off, mnt)
+		v.isMended(fmt.Sprintf("the next one keeps one: %v", keeps), mnt)
 	}
 	v.use(mnt)
 	if v.there() {
@@ -166,7 +168,7 @@ func TestKilledVolumeIsMended(t *testing.T) {
 	}
 	v.unmount()
 
-	t.Setenv("XBIN_VOLUME_UNDO", "")
+	real(v.m).keeps = true
 	mnt, _ = v.mount()
 	v.use(mnt)
 	v.unmount()
@@ -182,6 +184,7 @@ func TestKilledVolumeIsMended(t *testing.T) {
 func TestHeldViewEndsCleanly(t *testing.T) {
 	t.Parallel()
 	m, root := stopFDManager(t)
+	real(m).keeps = true
 	if !real(m).undo {
 		t.Skipf("%s keeps no undo log (hack/gocryptfs-patches/0010) — skipping", real(m).bin)
 	}

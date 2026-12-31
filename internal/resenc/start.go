@@ -27,8 +27,8 @@ func (g *gocryptfs) start(v View, end time.Time) (first int, err error) {
 	if v.SingleTenant {
 		args = append(args, singleTenantFlag)
 	}
-	if g.undo && os.Getenv("XBIN_VOLUME_UNDO") == "off" {
-		args = append(args, "-xbin-no-undo") // (docs/resources.md, Encryption at rest)
+	if g.undo && !g.keeps {
+		args = append(args, "-xbin-no-undo") // (one that is there is still used)
 	}
 	var files []*os.File
 	hand := func(flag string, f *os.File) {
@@ -66,6 +66,12 @@ func (g *gocryptfs) start(v View, end time.Time) (first int, err error) {
 }
 
 const singleTenantFlag = "-xbin-single-tenant"
+
+// undoEnv, when it is "on", has each volume's gocryptfs keep an undo log for
+// SQLite's files (docs/resources.md, Encryption at rest). It is off by itself in
+// the first release that has it: a fault in it would cost a database that
+// nothing else had harmed. The homes ask for the same (internal/homestore).
+const undoEnv = "XBIN_VOLUME_UNDO"
 
 // environ is the environment of a gocryptfs started with args: xbind's, but
 // not xbind's own settings. The vault's passphrase may be among them, and

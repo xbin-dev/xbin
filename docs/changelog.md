@@ -102,26 +102,22 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 **Files and databases**
 
-- **A power cut no longer costs a SQLite database what was committed** ([resources.md](/docs/resources.md) §Encryption at
-  rest). A volume is encrypted in blocks of 4 KB, and one that was half written when the power went, or when the volume's
-  gocryptfs was killed, can't be read at all. SQLite is made for garbled bytes there, not for an I/O error: of the
-  states that a cut can leave of ordinary commits with a rollback journal more than half didn't open again, and with a
-  write-ahead log one in two. Now xbin's gocryptfs reads such a block as empty where SQLite then puts it right by itself.
-  And before it writes again into a block of a journal or a log that was synced, it keeps the old bytes in an undo log in
-  the volume; the next mount puts them back. Databases in tiles' volumes and in people's encrypted homes have what
-  SQLite promises for any disk, with `journal_mode` DELETE, TRUNCATE, PERSIST and WAL, `synchronous` FULL, EXTRA and
-  NORMAL, and pages of 4,096 bytes (SQLite's default) or more. With smaller pages a database may still answer with an I/O
-  error after a cut.
-
-  **What it costs:** with WAL and `synchronous=FULL` one more sync for each commit, so a commit takes about twice as
-  long; databases in one volume that commit at the same time share it. With WAL and NORMAL none until a checkpoint; with
-  a rollback journal and FULL, SQLite's default, none, unless a transaction is larger than SQLite's cache; with NORMAL
-  one. All other files pay nothing. `XBIN_VOLUME_UNDO=off` ([config.md](/docs/config.md)) switches it off.
-
-  Nothing to do. If a volume can't be mounted because its undo log can't be used, its tile is held and xbind's log says
-  what to do. Going back to an earlier release works: it passes over the undo log, a file `gocryptfs.xbin-undo` in the
-  volume's ciphertext folder. If you bring part of a volume's ciphertext (`data/resources-enc/…`) back from a backup, stop
-  the tile first: it was never safe under a running one.
+- **A power cut costs a SQLite database less** ([resources.md](/docs/resources.md) §Encryption at rest). A volume is
+  encrypted in blocks of 4 KB, and one that was half written when the power went, or when the volume's gocryptfs was
+  killed, can't be read at all. SQLite is made for garbled bytes there, not for an I/O error: of the states that a cut can
+  leave of ordinary commits with SQLite's own settings more than half didn't open again. All of them do now: xbin's
+  gocryptfs reads such a block as empty where SQLite then puts it right by itself. A page in which nothing was stored is no
+  error any more either: the database was whole, and still a copy of the file, SQLite's backup and `VACUUM` failed ("database
+  disk image is malformed"). Databases in people's encrypted homes have the same. Nothing to do.
+- **New, and off unless you switch it on: an undo log for SQLite's files.** A write-ahead log (`journal_mode=WAL`), and a
+  transaction larger than SQLite's cache, go on in the middle of such a block, and a cut in that moment still takes what
+  was in it before: of the states that a cut can leave of a database with a write-ahead log, one in two doesn't open. With
+  `XBIN_VOLUME_UNDO=on` ([config.md](/docs/config.md)) the volumes' gocryptfs keeps the old bytes of such a block until the
+  new ones are safe, and the next mount puts them back. Then a database has what SQLite promises for any disk, with pages of
+  4,096 bytes (SQLite's default) or more. With WAL and `synchronous=FULL` a commit takes about twice as long; with `NORMAL`,
+  and with SQLite's own settings, next to nothing more. It is off in this release because it is new and stands in the way of
+  every write to a database; try it on a server whose data you have elsewhere. Going back to an earlier release works: it
+  passes over the undo log, a file `gocryptfs.xbin-undo` in the volume's ciphertext folder.
 - **Fixed: a file that was emptied and written anew could be lost.** When a program opened a file of a tile's volume or of
   a person's home with `O_TRUNC`, or cut it by its name, while another program read it, now and then nobody could read the
   file any more, for good, in every version up to v0.3.111. `> file` in a shell and most languages' "write this file" go
@@ -132,9 +128,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **A full disk no longer damages files in encrypted volumes.** On btrfs a write that ended for want of room could leave a
   block that nobody could read any more, in any file, and SQLite databases in use didn't open again when there was room.
   (On ext4 and XFS the room is asked for first.) Now what was there before stays, and everything goes on when there is
-  room; xbind's log says when something waits for that. Make room before you stop xbind then. If a database has to be put
-  right after a cut and the disk is full, its volume is mounted when there is room, and until then the tile is held and
-  says why.
+  room; xbind's log says when something waits for that. Make room before you stop xbind then.
 - **A folder that was made just before a power cut is there with what was synced in it.** It was gone with everything in
   it, which for a new tile was all it had. A tile whose volume, or a folder whose key, was half made at that moment starts
   and works again; both stayed broken for good. Any gocryptfs still reads the volumes.

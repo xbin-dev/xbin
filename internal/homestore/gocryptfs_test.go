@@ -48,7 +48,7 @@ func TestCheckGocryptfs(t *testing.T) {
 }
 
 // A gocryptfs that keeps an undo log for SQLite's files is asked to finish it
-// when a home ends, and told to keep none where the operator wants that; one that
+// when a home ends, and told to keep none unless the operator wants one; one that
 // knows nothing of it is neither.
 func TestVolumeUndo(t *testing.T) {
 	const flags = `echo "      --xbin-fuse-fd    Serve an inherited FUSE fd"`
@@ -57,9 +57,10 @@ func TestVolumeUndo(t *testing.T) {
 		finishes, noUndo bool
 	}{
 		{flags, "", false, false},
-		{flags, "off", false, false},
-		{flags + `; echo "      --xbin-no-undo    Keep no undo log"`, "", true, false},
+		{flags, "on", false, false},
+		{flags + `; echo "      --xbin-no-undo    Keep no undo log"`, "", true, true},
 		{flags + `; echo "      --xbin-no-undo    Keep no undo log"`, "off", true, true},
+		{flags + `; echo "      --xbin-no-undo    Keep no undo log"`, "on", true, false},
 	} {
 		t.Setenv("XBIN_VOLUME_UNDO", c.env)
 		s, f := newTestStore(t, func(o *Options) { o.Gocryptfs = fakeBin(t, c.script) })

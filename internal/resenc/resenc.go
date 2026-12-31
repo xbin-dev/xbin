@@ -91,7 +91,7 @@ type Manager struct {
 // is none; derive is the barrier's DeriveKey, which refuses while the vault
 // is sealed.
 func New(root, bin string, derive func(string) ([]byte, error)) *Manager {
-	g := &gocryptfs{root: root, bin: bin}
+	g := &gocryptfs{root: root, bin: bin, keeps: os.Getenv(undoEnv) == "on"}
 	m := NewOn(root, g, derive)
 	m.available = bin != ""
 	g.heard = func(e Event) {

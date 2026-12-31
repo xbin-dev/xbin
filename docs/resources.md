@@ -173,46 +173,46 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   added to a file can take the lines in the same block with it, synced or
   not, and reading them is an I/O error (`EIO`) where a plain file would
   have garbled bytes at most. The same when a volume's gocryptfs is killed.
-- **A SQLite database survives that** as it does in a plain directory, if its
-  pages have 4,096 bytes, SQLite's default, or more. SQLite is made for
-  garbled bytes in what it wrote last and not for an error, so xbin's
+- **A SQLite database survives that with SQLite's own settings**
+  (`journal_mode=DELETE`, `synchronous=FULL`, pages of 4,096 bytes). SQLite is
+  made for garbled bytes in what it wrote last and not for an error, so xbin's
   gocryptfs reads such a block as zeros wherever SQLite then puts it right by
   itself or has no use for it: the beginning of a rollback journal, the first
   page of a database with its journal or log beside it, a free page of a
-  database, and a `-shm` file. And before it writes again into a block of a
-  journal or a log that was synced, it keeps the old bytes in an *undo log*;
-  the next mount puts them back where the block can't be read. So you have
-  what SQLite promises for any disk. With `synchronous=FULL` each transaction
-  that was told as done is there (with `journal_mode=DELETE`, the default,
-  the very last one only with `EXTRA`). With `NORMAL` a power cut may take
-  the last ones, and breaks nothing. Smaller pages share a block, and such a
-  database may still end in an I/O error (`PRAGMA journal_mode=DELETE; PRAGMA
+  database, and a `-shm` file. Two things that doesn't cover: a write-ahead log
+  (`journal_mode=WAL`), and a transaction larger than SQLite's cache (2 MB if you
+  set nothing). SQLite adds to those in the middle of a block. If the power goes in
+  that moment, or the volume's gocryptfs is killed, the block can't be read any
+  more, and the database may answer with an I/O error from then on. So may one with
+  smaller pages, which share a block (`PRAGMA journal_mode=DELETE; PRAGMA
   page_size=4096; VACUUM;` makes them larger). With `synchronous=OFF`, or
   `journal_mode=MEMORY` or `OFF`, a power cut can break a database anywhere.
-- **What that costs.** With `journal_mode=WAL` and `synchronous=FULL` one more
-  sync for each commit, so a commit takes about twice as long; databases in one
-  volume that commit at the same time share it. With `NORMAL` it costs none
-  until the next checkpoint, only some processor time. With a rollback journal
-  and `FULL` none, unless a transaction is larger than SQLite's cache; with
-  `NORMAL` one for each commit. No other file pays anything. For many small
-  commits a second `journal_mode=WAL` with `synchronous=NORMAL` is by far the
-  fastest, here as anywhere. `XBIN_VOLUME_UNDO=off` in xbind's environment
-  ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
-  homes, from xbind's next start.
-- **A journal that SQLite uses again** (`journal_mode=PERSIST`, or a rollback
-  journal with `locking_mode=EXCLUSIVE`) stays as long as its largest
-  transaction made it, as on any disk. xbin's gocryptfs takes away what is in
-  it each time SQLite ends or begins it, so that nothing of the last
-  transaction is in the way after a power cut, and leaves a hole there: the
-  file reads as zeros behind what the present transaction has written, and
-  takes no room for them. `PRAGMA journal_size_limit` cuts it as ever.
+- **The undo log covers those two as well. It is new, and off unless you switch it
+  on**: `XBIN_VOLUME_UNDO=on` in xbind's environment ([config.md](/docs/config.md)),
+  for all volumes and homes, from xbind's next start. Before gocryptfs writes
+  again into a block of a journal or a log that was synced, it keeps the old bytes
+  in a file of its own; the next mount puts them back where the block can't be
+  read. A database with pages of 4,096 bytes or more then has what SQLite promises
+  for any disk. With `synchronous=FULL` each transaction that was told as done is
+  there (with `journal_mode=DELETE` the very last one only with `EXTRA`). With
+  `NORMAL` a power cut may take the last ones, and breaks nothing. With WAL and
+  `FULL` it costs one more sync for each commit, so a commit takes about twice as
+  long; databases in one volume that commit at the same time share it. With `NORMAL`
+  it costs none until the next checkpoint. With a rollback journal and `FULL` none,
+  unless a transaction is larger than SQLite's cache; with `NORMAL` one for each
+  commit. No other file pays anything.
+  With it a journal that SQLite uses again (`journal_mode=PERSIST`, or a rollback
+  journal with `locking_mode=EXCLUSIVE`) is emptied each time SQLite ends or begins
+  it, so that nothing of the last transaction is in the way after a power cut. It
+  stays as long as it was and reads as zeros behind what the present transaction has
+  written.
 - **On a full disk** a write fails ("no space left on device", SQLite's
   "database or disk is full"), and what was there before stays as it was. Where
   the file system has no room even to put that back (btrfs), gocryptfs keeps it
   in memory and does it within seconds of there being room; until then nothing
   more can be written to that file. xbind's log says so. Make room before you
-  stop xbind then: a database is put right from the undo log at the next mount,
-  but in any other file the block that waited can't be read any more.
+  stop xbind then: the block that waited can't be read any more at the next mount
+  (but for a database whose undo log is switched on).
 - **When a file can't be read.** The program that reads it gets `EIO`, and
   xbind's log says which tile, resource, file and block it was, once for each
   file while xbind runs. It may be a block that was written only half, or that
@@ -233,10 +233,10 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
 - **What is gocryptfs's own in a volume's ciphertext folder**
   (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the volume's
   key, wrapped by the vault's; `gocryptfs.diriv`, in each folder, 16 bytes
-  the names in it are encrypted with; and `gocryptfs.xbin-undo`, the undo
-  log, a megabyte or so at most and encrypted like the files it is for. It is
-  there while the volume is mounted and has a database in use, and a proper
-  unmount removes it. All else there is what your code stored, under encrypted
+  the names in it are encrypted with; and, where it is switched on,
+  `gocryptfs.xbin-undo`, the undo log, a megabyte or so at most and encrypted like
+  the files it is for. It is there while the volume is mounted and has a database in
+  use, and a proper unmount removes it. All else there is what your code stored, under encrypted
   names (for a name of more than 175 bytes two files,
   `gocryptfs.longname.…`). A gocryptfs that doesn't know the last one
   passes over it, says `could not decrypt entry "gocryptfs.xbin-undo"`, and

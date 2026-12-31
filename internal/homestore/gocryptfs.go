@@ -75,5 +75,5 @@ func gocryptfsFlags(bin string) (string, error) {
 func (s *Store) volume(cipher string, key *os.File) *sandbox.HoldVolume {
 	undo := s.undoes.Load()
 	return &sandbox.HoldVolume{Cipher: cipher, Bin: s.o.Gocryptfs, Key: key,
-		Finishes: undo, NoUndo: undo && os.Getenv("XBIN_VOLUME_UNDO") == "off"} // (docs/isolation.md, Your home and what the host sees)
+		Finishes: undo, NoUndo: undo && os.Getenv("XBIN_VOLUME_UNDO") != "on"} // (docs/isolation.md, Your home and what the host sees)
 }

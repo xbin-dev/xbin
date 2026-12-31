@@ -815,10 +815,10 @@ trust.
 - **After a power cut** what was `fsync`ed is there, as in a tile's volume;
   [resources.md](resources.md) §Encryption at rest says what is left of a
   file that was being written, and how SQLite databases are kept whole. When
-  the last of your sessions has ended, xbind has your home's gocryptfs finish
-  what it keeps for that (its undo log), and waits two seconds for it at most.
-  If that log is still there and can't be used when you start the next session,
-  the session doesn't start and says why; the next try may work.
+  the last of your sessions has ended, xbind has your home's gocryptfs end by
+  itself, with its undo log where that is switched on, and waits two seconds for
+  it at most. If such a log is still there and can't be used when you start the
+  next session, the session doesn't start and says why; the next try may work.
   A file that can't be read is an I/O error to the program that reads it.
   Nothing else says so: the alert there is for tiles' volumes, not for homes.
 - **`make dev` / `--dev`:** the vault is unlocked with xbin's built-in
