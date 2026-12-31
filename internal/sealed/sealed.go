@@ -28,8 +28,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -421,7 +423,10 @@ func Open(specs []Spec, o Options) (*Set, error) {
 	}
 	s.opts = o
 	if err := s.Materialize(o.Workspace); err != nil {
-		return nil, err
+		// No reason to keep the whole workspace down: a new release's first start
+		// on a full drive. Pages come from the running binary, and each start of a
+		// component's backend writes its tree again, or says why it can't (Verify).
+		slog.Error("sealed: a system component's files can't be written; its backend starts once they can", "err", err)
 	}
 	var man BuildManifest
 	var manErr error
@@ -486,26 +491,38 @@ func Dir(ws, name string) string { return filepath.Join(ws, ".xbin", "sealed", n
 // A tree already there is checked file by file against the rendered one and
 // rewritten when it differs, so what is served and run is the running
 // binary's code even after the directory was tampered with or half-written.
-func (s *Set) Materialize(ws string) error {
+// An error: a tree couldn't be written. Its component is there all the same.
+func (s *Set) Materialize(ws string) (err error) {
 	for _, c := range s.comps {
 		base := Dir(ws, c.Name)
 		dir := filepath.Join(base, c.ID())
+		others := func() {
+			ents, _ := os.ReadDir(base)
+			for _, e := range ents {
+				if old := filepath.Join(base, e.Name()); old != dir {
+					_ = os.RemoveAll(old) // an earlier release's tree, or a stale temp dir
+				}
+			}
+		}
 		if c.treeAt = treeStamp(dir); !intact(dir, c.Files) {
 			c.treeAt = ""
-			if err := writeTree(base, dir, c.Files); err != nil {
-				return fmt.Errorf("sealed component %s: %w", c.Path, err)
+			werr := putTree(base, dir, c.Files)
+			if werr != nil { // a full drive: the earlier release's is as large
+				others()
+				werr = putTree(base, dir, c.Files)
+			}
+			if werr != nil {
+				err = errors.Join(err, fmt.Errorf("sealed component %s: %w", c.Path, werr))
 			}
 		}
 		c.Dir = dir
-		ents, _ := os.ReadDir(base)
-		for _, e := range ents {
-			if old := filepath.Join(base, e.Name()); old != dir {
-				_ = os.RemoveAll(old) // an earlier release's tree, or a stale temp dir
-			}
-		}
+		others()
 	}
-	return nil
+	return err
 }
+
+// putTree is writeTree, a variable for the tests.
+var putTree = writeTree
 
 // intact reports whether dir holds exactly files.
 func intact(dir string, files map[string][]byte) bool {
