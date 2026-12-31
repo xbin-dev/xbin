@@ -148,6 +148,11 @@ func (b *Broker) holdScopeForDelete(scope, tile string) (release func()) {
 	w.moving[tile]++
 	w.mu.Unlock()
 	w.mountMu.Unlock()
+	if t := b.nsTab(); scope != "" { // main's data has no other flag here; the others' have (holdNS)
+		t.mu.Lock()
+		t.begun[nsOf(scope, util.MainDeployment)]++
+		t.mu.Unlock()
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {

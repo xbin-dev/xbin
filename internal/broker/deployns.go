@@ -109,6 +109,7 @@ func nowStamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 type nsTable struct {
 	mu    sync.Mutex
 	held  map[nsID]string // the act holding it
+	begun map[nsID]int    // how many acts that change it have begun so far (actsOn)
 	gates map[nsID]*sync.RWMutex
 }
 
@@ -118,7 +119,7 @@ func (b *Broker) nsTab() *nsTable {
 	if t, ok := nsTables.Load(b.Reg.Root); ok {
 		return t.(*nsTable)
 	}
-	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, gates: map[nsID]*sync.RWMutex{}})
+	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}})
 	return t.(*nsTable)
 }
 
@@ -143,7 +144,28 @@ func (b *Broker) holdNS(id nsID, act string) (release func(), err error) {
 		return nil, nsBusy(id.dep, other)
 	}
 	t.held[id] = act
+	if act != nsCopied && act != nsSweeping {
+		t.begun[id]++
+	}
 	return func() { t.mu.Lock(); delete(t.held, id); t.mu.Unlock() }, nil
+}
+
+// actsOn counts the acts so far that change id's data; while one is under way
+// that is the error. Who looks at data that he doesn't have (is there a volume
+// at all?) asks before and after: with the same number twice, none came
+// between.
+func (b *Broker) actsOn(id nsID) (int, error) {
+	t := b.nsTab()
+	t.mu.Lock()
+	n, act := t.begun[id], t.held[id]
+	t.mu.Unlock()
+	switch {
+	case act != "" && act != nsCopied && act != nsSweeping:
+		return n, nsBusy(id.dep, act)
+	case b.scopeHeldForDelete(id.scope):
+		return n, errScopeHeldForDelete
+	}
+	return n, nil
 }
 
 // busyAct is the act holding id; the sweep's brief hold keeps nothing off.

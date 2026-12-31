@@ -38,26 +38,42 @@ type archiveVolume struct {
 var archivePrefixes = map[string]string{"sqlite": backup.SQLitePrefix, "filesystem": backup.FSPrefix, "blob": backup.BlobPrefix}
 
 // holdData has every volume mounted that an archive of id's data takes in,
-// until drop. One that was never made holds nothing and is left out; one of
-// which that can't be said is an error, like one that can't be mounted.
-func (b *Broker) holdData(id nsID, declared map[string]registry.Resource) (_ *archiveData, err error) {
-	if act := b.busyAct(id); act != "" && act != nsCopied {
-		return nil, nsBusy(id.dep, act) // half emptied, half written: the next backup takes it
-	}
-	d := &archiveData{id: id, declared: declared}
-	defer func() {
-		if err != nil {
-			d.drop()
+// until drop. While an act changes that data it is the act's error: it is half
+// emptied, half written, and the next backup takes it.
+func (b *Broker) holdData(id nsID, declared map[string]registry.Resource) (*archiveData, error) {
+	for {
+		acts, busy := b.actsOn(id)
+		if busy != nil {
+			return nil, busy
 		}
-	}()
-	for _, name := range slices.Sorted(maps.Keys(declared)) {
-		typ := declared[name].Type
+		d := &archiveData{id: id, declared: declared}
+		err := b.holdVolumes(d)
+		// An act that began meanwhile had the volumes for itself before we were
+		// counted, and we may have looked for one while it was at its work. One
+		// that begins from here on finds us.
+		now, busy := b.actsOn(id)
+		if err == nil && busy == nil && now == acts {
+			return d, nil
+		}
+		d.drop()
+		if busy != nil || now == acts {
+			return nil, cmp.Or(busy, err)
+		}
+	}
+}
+
+// holdVolumes has d's volumes mounted. One that was never made holds nothing
+// and is left out; one of which that can't be said is an error, like one that
+// can't be mounted.
+func (b *Broker) holdVolumes(d *archiveData) error {
+	for _, name := range slices.Sorted(maps.Keys(d.declared)) {
+		typ := d.declared[name].Type
 		if !fileBackedType(typ) {
 			continue
 		}
-		k, err := b.resKeysIn(resTarget{Scope: id.scope, Name: name}, id.dep, id.pkey)
+		k, err := b.resKeysIn(resTarget{Scope: d.id.scope, Name: name}, d.id.dep, d.id.pkey)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		made, err := b.resenc.Made(k.DirKey, k.Name)
 		if err == nil && !made {
@@ -65,14 +81,14 @@ func (b *Broker) holdData(id nsID, declared map[string]registry.Resource) (_ *ar
 		}
 		v := archiveVolume{prefix: archivePrefixes[typ] + name + "/", what: b.volumeWords(k.volume())}
 		if err == nil {
-			v.held, err = b.actVolume("a backup", k, id.scope, typ, false)
+			v.held, err = b.actVolume("a backup", k, d.id.scope, typ, false)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s can't be mounted to be archived: %w", v.what, b.hostErr(err))
+			return fmt.Errorf("%s can't be mounted to be archived: %w", v.what, b.hostErr(err))
 		}
 		d.vols = append(d.vols, v)
 	}
-	return d, nil
+	return nil
 }
 
 // drop lets the volumes go; one that was mounted for the archive alone is

@@ -375,10 +375,15 @@ func (b *Broker) seedCheckpoint(scope, dep string) string {
 // resource, verifying as it goes (§8.2 steps 2–6); stopped, the primary's
 // deployments stop too, its write gate is held throughout, and nobody has
 // one of its volumes as the copy begins: whoever asks for one from then on
-// is refused by the primary's hold (nsCopied). It answers the bytes copied
-// per resource.
+// is refused by the primary's hold (nsCopied). An online copy holds nobody
+// off: one that began or ended amid a restore of the primary's data has a part
+// of it, and doesn't count. It answers the bytes copied per resource.
 func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]int64, error) {
 	online := pl.facts.Consistency == seedOnline
+	acts, err := b.actsOn(pl.src)
+	if err != nil {
+		return nil, failAt("the start", err)
+	}
 	for _, ref := range pl.facts.Stops {
 		if i := strings.LastIndexByte(ref, '+'); stop != nil && i > 0 {
 			stop(ref[:i], ref[i+1:])
@@ -430,6 +435,9 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]
 			return sizes, failAt("copying "+r.name+" ("+r.typ+")", err)
 		}
 		sizes[r.name] = n
+	}
+	if now, err := b.actsOn(pl.src); err != nil || now != acts {
+		return sizes, failAt("the end", cmp.Or(err, fmt.Errorf("%s's data was replaced while it was copied", pl.src.dep)))
 	}
 	return sizes, nil
 }

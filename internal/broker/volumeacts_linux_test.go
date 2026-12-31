@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +170,10 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 	}
 	if data, code, err := b.extractMember(bkTile, "latest", backup.UnreadableName); err != nil || code != 200 || !strings.Contains(string(data), `"data/fs/files/mail/box"`) {
 		t.Errorf("the list by itself: %d %v %s", code, err, data)
+	}
+
+	if out, err := b.BackupDeploymentData(bkTile, util.MainDeployment, false); err != nil || !slices.Equal(out.Unreadable, []string{"apps/cal: " + lacks}) {
+		t.Errorf("a backup of main as a deployment answers %+v %v", out, err)
 	}
 
 	w = zeroDataCall(t, b.apiRestore, "POST", "", `{"component":"`+bkTile+`","version":"latest","confirm":"erase data"}`, admin)

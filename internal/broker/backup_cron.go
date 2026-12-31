@@ -406,17 +406,22 @@ func (b *Broker) BackupDeploymentData(tile, dep string, dryRun bool) (deployment
 		return deployments.BackupAnswer{OK: "true", Deployment: dep}, nil
 	}
 	var v string
+	keys := []string{archiveKey(tile, dep)}
 	if dep == util.MainDeployment {
 		v, err = b.doBackup(tile)
+		keys = append(keys, dataArchiveKey(tile))
 	} else {
 		release := b.holdBackups(tile)
 		v, err = b.putDeploymentArchive(c, provider, dep)
 		release()
 	}
 	if err != nil {
+		if errors.As(err, new(*deployments.Error)) {
+			return deployments.BackupAnswer{}, err // an act has the data
+		}
 		return deployments.BackupAnswer{}, nsErr(http.StatusBadGateway, "", err.Error())
 	}
-	return deployments.BackupAnswer{OK: "true", Deployment: dep, Version: v, Unreadable: b.lacking(tile, archiveKey(tile, dep))}, nil
+	return deployments.BackupAnswer{OK: "true", Deployment: dep, Version: v, Unreadable: b.lacking(tile, keys...)}, nil
 }
 
 // DeploymentBackupList is GET /deployments/backups' answer: the archiver's

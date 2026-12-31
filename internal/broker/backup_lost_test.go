@@ -108,7 +108,7 @@ func TestWhatABackupLacksIsAnAlert(t *testing.T) {
 	if got := alertsOf(t, b, "backup-incomplete"); !slices.Equal(got, want) {
 		t.Errorf("alerts %q, want %q", got, want)
 	}
-	if got := b.lacking(bkTile, ""); !slices.Equal(got, []string{"apps/cal: files/mail/inbox.db, block 17"}) {
+	if got := b.lacking(bkTile); !slices.Equal(got, []string{"apps/cal: files/mail/inbox.db, block 17"}) {
 		t.Errorf("the answer says %q", got)
 	}
 	alice := archivedPartition{pkey: "p123", user: "alice"}

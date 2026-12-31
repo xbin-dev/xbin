@@ -18,6 +18,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/backup"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
@@ -508,14 +509,18 @@ func (b *Broker) apiBackupNow(w http.ResponseWriter, r *http.Request) {
 	version, _, parts, err := b.backupTileWith(body.Component, false)
 	release()
 	if err != nil {
-		server.WriteError(w, http.StatusBadGateway, err.Error())
+		code := http.StatusBadGateway
+		if no := (*deployments.Error)(nil); errors.As(err, &no) {
+			code = no.Status // an act has the data: 409
+		}
+		server.WriteError(w, code, err.Error())
 		return
 	}
 	out := map[string]any{"ok": "true", "version": version}
 	if parts.any() {
 		out["partitions"] = parts
 	}
-	if lacks := b.lacking(body.Component, ""); len(lacks) > 0 {
+	if lacks := b.lacking(body.Component); len(lacks) > 0 {
 		out["unreadable"] = lacks
 	}
 	server.WriteJSON(w, http.StatusOK, out)

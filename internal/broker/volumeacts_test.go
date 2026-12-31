@@ -7,6 +7,7 @@ package broker
 // a view was. The same on the real program: volumeacts_linux_test.go.
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"errors"
@@ -30,6 +31,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
+	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -270,6 +272,66 @@ func TestAnArchiveNeedsAllItsVolumes(t *testing.T) {
 	}
 }
 
+// An act that begins while a backup gets its volumes has them for itself before
+// the backup is counted, and is at its work when the backup goes on: what it
+// would archive is half emptied, half written. The backup looks once more.
+func TestABackupLooksForAnActAfterItsVolumes(t *testing.T) {
+	f := newActFx(t)
+	var release func()
+	f.b.resenc.OnStep(func(step string) {
+		if release == nil {
+			var err error
+			if release, err = f.b.holdNS(nsOf(fxCalendar, "dev"), nsRestoring); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	_, err := f.b.BackupDeploymentData(fxCalendar, "dev", false)
+	if err == nil || err.Error() != "dev's data is being restored" || len(f.arch.puts) > 0 {
+		t.Errorf("a backup in the middle of a restore: %v, and the archiver got %v", err, f.arch.puts)
+	}
+	release()
+	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
+		t.Errorf("the next one: %v", err)
+	}
+}
+
+// One that came and went meanwhile leaves no flag, but the backup looked for a
+// volume while it was away: it would be left out as one that was never made.
+func TestABackupBeginsAgainAfterAnAct(t *testing.T) {
+	f := newActFx(t)
+	files := f.key("dev", "files")
+	cipher, away := f.b.resenc.CipherDir(files.DirKey, files.Name), filepath.Join(f.root, "away")
+	var release func()
+	uses := 0
+	f.b.resenc.OnStep(func(step string) {
+		if step != "use: counted" {
+			return
+		}
+		var err error
+		switch uses++; uses { // db is asked for, then files is looked for, then pics is asked for
+		case 1:
+			if release, err = f.b.holdNS(nsOf(fxCalendar, "dev"), nsRestoring); err == nil {
+				err = os.Rename(cipher, away)
+			}
+		case 2:
+			err = os.Rename(away, cipher)
+			release()
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
+		t.Fatal(err)
+	}
+	for name := range calVolumes {
+		if got := f.inArchive(archiveKey(fxCalendar, "dev"), name); got != full("dev", name) {
+			t.Errorf("the archive holds %q of %s", got, name)
+		}
+	}
+}
+
 // slowArchiver is an archiver that has read n bytes of an upload when it calls
 // at, and goes on when that returns.
 type slowArchiver struct {
@@ -395,6 +457,32 @@ func TestAStoppedSeedIsAlone(t *testing.T) {
 			t.Errorf("dev's files after a seed that touched nothing: %q", got)
 		}
 	})
+}
+
+// An online copy holds nobody off its source: a restore into it that began as
+// the seed asked for a volume is half written when the seed reads it. The seed
+// ends there, and says so.
+func TestAnOnlineSeedLooksForAnActOnItsSource(t *testing.T) {
+	needTools(t)
+	f := newActFx(t)
+	var release func()
+	f.b.resenc.OnStep(func(step string) {
+		if release == nil && len(f.b.resenc.Holders()) > 0 {
+			var err error
+			if release, err = f.b.holdNS(nsOf(fxCalendar, "main"), nsRestoring); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	facts, err := f.b.SeedDeploymentData(deployPerson(t, f.b, fxAdmin), seedReq(fxCalendar, "dev"), allow, f.stop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-facts.Done
+	release()
+	if m := f.meta(fxCalendar, "dev"); m.State != nsPartial || !strings.Contains(m.Error, "main's data is being restored") {
+		t.Errorf("a seed from data that is being restored: %+v", m)
+	}
 }
 
 // sandboxes is a stand-in for tile sandboxes with a volume mounted: a stop ends
@@ -624,6 +712,110 @@ func TestARestoreEndsTheDownloadsOfTheArchive(t *testing.T) {
 	defer h.Release()
 	if got := filesIn(t, h.Dir); got != "report.pdf=a report" {
 		t.Errorf("the restored volume holds %q", got)
+	}
+}
+
+// A switch of the partition mode looks before the first store goes: with a
+// download under way it is refused, and the tile has everything it had.
+func TestASwitchUnderADownload(t *testing.T) {
+	quickActs(t)
+	noRemount(t)
+	manifest := func(partition string) string {
+		return `{"runtime":"go"` + partition + `,"uses":[{"target":"res:apps/docs/db","role":"writer"},{"target":"res:apps/docs/files","role":"writer"}]}`
+	}
+	f := newSwitchFxWith(t, map[string]string{"apps/docs/xbin.json": manifest("")})
+	b := f.b
+	k := fakeVolumes(t, b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	key, err := b.resKeys(resTarget{Scope: "apps/docs", Name: "files"}, util.MainDeployment)
+	must(t, err)
+	f.kvPut("apps/docs", "db")
+	must(t, b.vaultWrite("apps/docs", map[string]string{"token": "x"}))
+	download := has(t, b, "a download", key, "apps/docs", "filesystem")
+	nsWrite(t, download.Dir, map[string]string{"note.txt": "a note"})
+	bind, err := k.Bind(download.Dir)
+	must(t, err)
+	f.write(map[string]string{"apps/docs/xbin.json": manifest(`,"partition":["user","global"]`)})
+	f.rescan()
+	const body = `{"tile":"apps/docs","act":"switch","from":null,"to":{"user":true,"global":true},"confirm":"apps/docs"}`
+	code, out := f.act(auth.Principal{Owner: true}, body)
+	if want := "apps/docs wasn't switched: apps/docs's files is in use by a download, so nothing was changed. Stop it, or try again when it is done"; code != http.StatusConflict || out["error"] != want {
+		t.Errorf("a switch under a download: %d %v, want 409 %q", code, out, want)
+	}
+	if v, err := b.vaultRead("apps/docs"); err != nil || v["token"] != "x" || !f.bucketHas("res:apps/docs/db") || bind.Write() != nil {
+		t.Errorf("after the refusal: vault %v %v, kv %v, the download writes: %v", v, err, f.bucketHas("res:apps/docs/db"), bind.Write())
+	}
+	if st, _, req := f.state("apps/docs"); st != registry.PartitionPending || req == nil {
+		t.Errorf("the request: %v %+v, want it open", st, req)
+	}
+	bind.Close()
+	download.Release()
+	if code, out = f.act(auth.Principal{Owner: true}, body); code != http.StatusOK {
+		t.Fatalf("the switch afterwards: %d %v", code, out)
+	}
+	if made, err := b.resenc.Made(key.DirKey, key.Name); made || err != nil || f.bucketHas("res:apps/docs/db") {
+		t.Errorf("after the switch: files are there %v (%v), kv %v", made, err, f.bucketHas("res:apps/docs/db"))
+	}
+}
+
+// A backup has one person's volumes mounted at a time, however many there are,
+// and leaves none. It left all of them for ten minutes.
+func TestABackupMountsOnePersonAtATime(t *testing.T) {
+	quickActs(t)
+	f := newPartBk(t)
+	b := f.b
+	f.write(map[string]string{"apps/pk/scope.json": `{"resources":{"docs":{"type":"kv"},"board":{"type":"kv","shared":true},"beat":{"type":"cron"},"feed":{"type":"bus"},"files":{"type":"filesystem"},"pics":{"type":"blob"}}}`})
+	f.rescan()
+	k := fakeVolumes(t, b, b.barrier.DeriveKey)
+	f.fill()
+	people := []string{"alice", "bob"}
+	for i := range 6 {
+		id := fmt.Sprintf("p%d", i)
+		if _, err := b.Users.Upsert(users.User{ID: id, Role: users.RoleUser, Tiles: map[string]string{"apps/*": users.LevelRead}}, "password1"); err != nil {
+			t.Fatal(err)
+		}
+		people = append(people, id)
+		f.kv(partInst(pbTile, id), "docs", "k", id)
+	}
+	for _, id := range people {
+		for name, typ := range map[string]string{"files": "filesystem", "pics": "blob"} {
+			key, err := b.resKeysIn(resTarget{Scope: pbTile, Name: name}, util.MainDeployment, f.pkeyOf(id))
+			must(t, err)
+			h := has(t, b, "the test", key, pbTile, typ)
+			nsWrite(t, h.Dir, map[string]string{"whose": id})
+			h.Release()
+		}
+	}
+	b.resenc.CloseIdle(time.Now().Add(24 * time.Hour))
+	from := len(k.Log())
+	if out := f.backup(); fmt.Sprint(out["partitions"]) != fmt.Sprintf("map[archived:%d]", len(people)) {
+		t.Fatalf("the backup answers %v", out)
+	}
+	up, most := 0, 0
+	for _, l := range k.Log()[from:] {
+		switch what, _, _ := strings.Cut(l, " "); what {
+		case "mount":
+			up++
+			most = max(most, up)
+		case "unmount":
+			up--
+		}
+	}
+	if up != 0 || most != 2 {
+		t.Errorf("%d views were up at once, and %d were left: want one person's 2, and none", most, up)
+	}
+	for _, id := range people {
+		tr := tar.NewReader(bytes.NewReader(f.plain(partitionArchiveKey(pbTile, "main", f.pkeyOf(id)))))
+		got := 0
+		for h, err := tr.Next(); err == nil; h, err = tr.Next() {
+			if strings.HasSuffix(h.Name, "/whose") {
+				if body, _ := io.ReadAll(tr); string(body) == id {
+					got++
+				}
+			}
+		}
+		if got != 2 {
+			t.Errorf("%s's archive has %d of her 2 files", id, got)
+		}
 	}
 }
 

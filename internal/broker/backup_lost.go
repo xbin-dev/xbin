@@ -77,11 +77,11 @@ func (b *Broker) backupTroubles() (out []Alert) {
 	return out
 }
 
-// lacking is what the newest archives of tile lack, in words: the one under
-// key, or all of them ("").
-func (b *Broker) lacking(tile, key string) (out []string) {
+// lacking is what the newest archives of tile lack, in words: those under
+// keys, or all of them.
+func (b *Broker) lacking(tile string, keys ...string) (out []string) {
 	for _, a := range b.backupAlerts.list() {
-		if a.Tile == tile && a.lacks != "" && (key == "" || a.key == key) {
+		if a.Tile == tile && a.lacks != "" && (len(keys) == 0 || slices.Contains(keys, a.key)) {
 			out = append(out, a.lacks)
 		}
 	}
