@@ -546,6 +546,13 @@ func (h *Held) Release() {
 	}
 }
 
+// Over reports whether h was let go.
+func (h *Held) Over() bool {
+	h.m.mu.Lock()
+	defer h.m.mu.Unlock()
+	return !h.vol.holds[h]
+}
+
 // Drop is Release for who needed the volume once, a backup. If nobody else
 // has had it since it was mounted for h, it is unmounted at once and not only
 // when its time is up: the backup of a thousand people has one of their

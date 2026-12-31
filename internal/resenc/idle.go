@@ -51,6 +51,17 @@ func (m *Manager) CloseIdle(now time.Time) []Mount {
 	})
 }
 
+// Expire has a volume that nobody has closed at the next round, however lately
+// it was used: whoever had it was put out because memory is short. If somebody
+// has it, it changes nothing.
+func (m *Manager) Expire(scopeKey, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if vol := m.volumes[scopeKey+"/"+name]; vol != nil && len(vol.holds) == 0 {
+		vol.used = time.Time{}
+	}
+}
+
 // WatchIdle has CloseIdle called every so often until Close: every 30 s, or
 // more often where volumes stay for less than two minutes.
 func (m *Manager) WatchIdle() {
