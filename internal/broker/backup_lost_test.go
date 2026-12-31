@@ -171,7 +171,7 @@ func TestTheListSaysWhichBackupsAreIncomplete(t *testing.T) {
 // A seed, a restore or a reset that failed, or an xbind that was stopped in the
 // middle of one, leaves a part of the data. A backup of that says so and is no
 // whole one: some nights later retention would have deleted the last that is. It
-// is made all the same, because a tile that has main's data alone runs on with it.
+// is made all the same, for the tile's other deployments are in it.
 func TestABackupOfPartialDataSaysSo(t *testing.T) {
 	f := sealFx(t)
 	b := f.b
