@@ -78,7 +78,12 @@ func TestUnreadableFileAlert(t *testing.T) {
 			"A file in a deleted tile can't be read (resource db). A database may be whole all the same.", "a deleted tile"},
 		{resenc.Event{ScopeKey: "apps~calendar", Kind: "empty", Path: "x-journal"}, "", "", "db/x-journal"},
 		{resenc.Event{ScopeKey: "apps~calendar", Kind: "mended", Path: "data/"}, "", "", "db/data/"},
-		{resenc.Event{ScopeKey: "apps~calendar", Kind: "left", Path: "y"}, "", "", "its gocryptfs says: left"},
+		{resenc.Event{ScopeKey: "apps~calendar", Kind: "cut", Path: "x-wal", Block: 5}, "", "", "file=db/x-wal block=5"},
+		{resenc.Event{ScopeKey: "apps~calendar", Kind: "left", Path: "x-wal"}, "", "", "the database may refuse to open"},
+		{resenc.Event{ScopeKey: ns.DirKey, Kind: "cut", Path: "her diary.db-wal"}, "", "", "what was synced is there"},
+		{resenc.Event{ScopeKey: "apps~calendar", Kind: "unprotected"}, "", "", "file=db block=0"},
+		{resenc.Event{ScopeKey: "apps~calendar", Kind: "unprotected", Path: "x-wal"}, "", "", "no undo log"},
+		{resenc.Event{ScopeKey: "apps~calendar", Kind: "turned", Path: "y"}, "", "", "its gocryptfs says: turned"},
 	} {
 		before := len(unreadables(t, b, root))
 		c.e.Name = "db"

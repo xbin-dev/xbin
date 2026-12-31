@@ -53,7 +53,7 @@ type unreadableFile struct {
 func (b *Broker) volumeEvent(e resenc.Event) {
 	owner, tile, named := b.volumeOwner(e.ScopeKey)
 	where := e.Name // the resource
-	if named {
+	if named && e.Path != "" {
 		where += "/" + printable(e.Path)
 	}
 	log := func(msg string) {
@@ -67,7 +67,13 @@ func (b *Broker) volumeEvent(e resenc.Event) {
 	case "empty":
 		log("a block that can't be read reads as empty; SQLite puts it right")
 	case "mended":
-		log("a name that was lost, or a folder's names, are back")
+		log("what a power cut or a kill had left half written is whole again")
+	case "cut":
+		log("a power cut or a kill stopped a write to a database's log or journal, and the file ends before it; what was synced is there")
+	case "left":
+		log("a power cut or a kill stopped a write to a database's log or journal, and the file is left as it is; the database may refuse to open")
+	case "unprotected":
+		log("its databases have no undo log now (a full disk?): a power cut may damage one that is being written")
 	default: // of a later gocryptfs
 		log("its gocryptfs says: " + printable(e.Kind))
 	}
