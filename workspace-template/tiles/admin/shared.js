@@ -185,8 +185,7 @@ export function fmtDur(s) {
 // true when the state was sent; throws on refusal. Every state that stops
 // the tile asks first, in the shell's words (its tile menu and popover ask
 // the same); enabling doesn't. Re-enabling an offloaded tile restores it:
-// what the restore couldn't bring back (a sealed backup's erased or missing
-// data) is said.
+// what the restore couldn't bring back is said (notRestored).
 export async function setLifecycle(path, state) {
   const ask = {
     disabled: `Disable ${path}? It stops now and leaves everyone's screens; it is enabled again here. Its terminals and agent sessions keep working.`,
@@ -197,8 +196,15 @@ export async function setLifecycle(path, state) {
   }[state];
   if (ask && !confirm(ask)) return false;
   const d = await api('/lifecycle', jbody({ component: path, state }, 'POST'));
-  if (d?.dataErased || d?.dataMissing) alert(`${path}: ${d.dataErased || d.dataMissing}`);
+  if (notRestored(d)) alert(`${path}: ${notRestored(d)}`);
   return true;
+}
+
+// notRestored is what a restore's answer says it couldn't bring back: a sealed
+// backup's erased or missing data, what couldn't be read when it was made. ''
+// when everything is back.
+export function notRestored(d) {
+  return d?.dataErased || d?.dataMissing || (d?.unreadable ? `the backup lacks what couldn't be read when it was made: ${d.unreadable}` : '');
 }
 
 // WithFilter(Base): the list-view filter primitive (views scale to 1000s of
@@ -324,7 +330,8 @@ export function agoCoarse(unixSec) {
 // (kind llm-setup) is drawn as the setup card — what it offers, Set up…
 // (the LLM tab) and dismiss, which ends it for the workspace. Phone
 // notifications off while phones are registered (kind push-off, D396) links
-// workspace → xbin app, where the switch is ("turn on…").
+// workspace → xbin app, where the switch is ("turn on…"), and one about
+// backups (backup-keys, -failed, -incomplete) the Backup tab ("backups…").
 export function alertBar(alerts, done) {
   if (!alerts?.length) return nothing;
   const dismiss = (a) => api(a.dismiss, { method: 'POST' }).then(() => done(), (e) => done(e));
@@ -340,6 +347,7 @@ export function alertBar(alerts, done) {
       ${a.action?.tile ? html`<a class="link al-x" data-raise href=${`#limits/${a.action.tile}`} @click=${(ev) => go(ev, `limits/${a.action.tile}`)}>raise…</a>` : nothing}
       ${a.kind === 'llm-quota' || a.kind === 'llm' ? html`<a class="link al-x" data-llm-quotas href="#llm" @click=${(ev) => go(ev, 'llm')}>${a.kind === 'llm' ? 'prices…' : 'quotas…'}</a>` : nothing}
       ${a.kind === 'push-off' ? html`<a class="link al-x" data-push-on href="#nativeapp" @click=${(ev) => go(ev, 'nativeapp')}>turn on…</a>` : nothing}
+      ${a.kind?.startsWith('backup-') ? html`<a class="link al-x" data-backups href="#backup" @click=${(ev) => go(ev, 'backup')}>backups…</a>` : nothing}
       ${a.dismiss ? html`<button class="act quiet ${a.action?.tile ? '' : 'al-x'}" @click=${() => dismiss(a)}>Dismiss</button>` : nothing}</div>`))}
   </div>`;
 }

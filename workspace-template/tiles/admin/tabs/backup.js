@@ -10,7 +10,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
-import { fmtBytes, setLifecycle, WithRouter } from '../shared.js';
+import { fmtBytes, notRestored, setLifecycle, WithRouter } from '../shared.js';
 
 export class BxAdminBackup extends WithRouter(LitElement) {
   static properties = {
@@ -103,7 +103,9 @@ export class BxAdminBackup extends WithRouter(LitElement) {
       // a partitioned tile: each person's partition gets an archive of its own (docs/partitions.md §Backups);
       // said after the versions' load, whose own error can't cover it
       const p = r?.partitions;
-      if (p?.failed?.length || p?.skipped) this._fail(`${comp}: ${[...(p.failed || []).map((f) => `a person's partition wasn't archived — ${f}`), p.skipped].filter(Boolean).join('; ')}`);
+      const lacks = [...(p?.failed || []).map((f) => `a person's partition wasn't archived — ${f}`), p?.skipped,
+        r?.unreadable?.length && `backed up without what can't be read: ${r.unreadable.join('; ')}`].filter(Boolean);
+      if (lacks.length) this._fail(`${comp}: ${lacks.join('; ')}`);
       else if (p?.archived) this._emit('bx-admin-notice', `${comp} backed up, with ${p.archived} ${p.archived === 1 ? "person's partition" : "people's partitions"} in archives of their own`);
     } catch (e) { this._fail(e); }
     finally { this._busy = null; }
@@ -128,7 +130,7 @@ export class BxAdminBackup extends WithRouter(LitElement) {
     this._busy = comp;
     try {
       const d = await api('/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ component: comp, version }) });
-      if (d?.dataErased || d?.dataMissing) this._emit('bx-admin-notice', `${comp}: ${d.dataErased || d.dataMissing}`);
+      if (notRestored(d)) this._emit('bx-admin-notice', `${comp}: ${notRestored(d)}`);
       this._emit('bx-admin-refresh');
       await this.load();
     } catch (e) { this._fail(e); }
