@@ -93,6 +93,12 @@ pub struct Event {
     pub path: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub alpn: String,
+    #[serde(
+        rename = "keyExchange",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub key_exchange: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub reachable: bool,
     #[serde(rename = "rttMs", default, skip_serializing_if = "zero_i64")]
@@ -105,7 +111,8 @@ pub struct Event {
     pub fatal: bool,
 }
 
-/// One live connection in a status event (every field always present).
+/// One live connection in a status event (keyExchange aside, every field is
+/// always present).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnInfo {
     pub endpoint: String,
@@ -113,6 +120,12 @@ pub struct ConnInfo {
     pub path: String,
     #[serde(rename = "rttMs")]
     pub rtt_ms: i64,
+    #[serde(
+        rename = "keyExchange",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub key_exchange: String,
 }
 
 impl Event {
@@ -243,11 +256,12 @@ pub(crate) mod tests {
     #[test]
     fn event_lines() {
         let v = vectors();
-        let conn = |n, path: &str, rtt| ConnInfo {
+        let conn = |n, path: &str, rtt, kx: &str| ConnInfo {
             endpoint: ID.into(),
             conn: n,
             path: path.into(),
             rtt_ms: rtt,
+            key_exchange: kx.into(),
         };
         let want = vec![
             Event {
@@ -264,7 +278,10 @@ pub(crate) mod tests {
             Event {
                 home_relay: "https://relay.example.com/".into(),
                 relay_connected: true,
-                conns: vec![conn(3, "direct", 12), conn(4, "relay", 0)],
+                conns: vec![
+                    conn(3, "direct", 12, "X25519MLKEM768"),
+                    conn(4, "relay", 0, ""),
+                ],
                 ..Event::new("status")
             },
             Event::new("status"),
@@ -274,6 +291,7 @@ pub(crate) mod tests {
                 open: true,
                 path: "relay".into(),
                 alpn: "xbin/tunnel/1".into(),
+                key_exchange: "X25519MLKEM768".into(),
                 ..Event::new("conn")
             },
             Event {

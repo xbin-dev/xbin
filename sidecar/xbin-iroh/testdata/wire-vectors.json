@@ -31,9 +31,9 @@
   "events": [
     "{\"t\":\"ready\",\"endpointId\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"ticket\":\"endpointabc\",\"homeRelay\":\"https://relay.example.com/\",\"version\":\"0.1.0\"}",
     "{\"t\":\"ack\",\"seq\":7}",
-    "{\"t\":\"status\",\"homeRelay\":\"https://relay.example.com/\",\"relayConnected\":true,\"conns\":[{\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":3,\"path\":\"direct\",\"rttMs\":12},{\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":4,\"path\":\"relay\",\"rttMs\":0}]}",
+    "{\"t\":\"status\",\"homeRelay\":\"https://relay.example.com/\",\"relayConnected\":true,\"conns\":[{\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":3,\"path\":\"direct\",\"rttMs\":12,\"keyExchange\":\"X25519MLKEM768\"},{\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":4,\"path\":\"relay\",\"rttMs\":0}]}",
     "{\"t\":\"status\"}",
-    "{\"t\":\"conn\",\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":3,\"open\":true,\"path\":\"relay\",\"alpn\":\"xbin/tunnel/1\"}",
+    "{\"t\":\"conn\",\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":3,\"open\":true,\"path\":\"relay\",\"alpn\":\"xbin/tunnel/1\",\"keyExchange\":\"X25519MLKEM768\"}",
     "{\"t\":\"conn\",\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"conn\":3}",
     "{\"t\":\"reject\",\"endpoint\":\"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\",\"alpn\":\"xbin/pair/1\"}",
     "{\"t\":\"selftest\",\"path\":\"relay\",\"reachable\":true,\"rttMs\":40}",

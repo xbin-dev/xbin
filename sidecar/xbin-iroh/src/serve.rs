@@ -19,6 +19,7 @@ use iroh::{
     Watcher,
 };
 use iroh_tickets::{endpoint::EndpointTicket, Ticket};
+use noq::crypto::rustls::HandshakeData;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
@@ -28,7 +29,7 @@ use crate::factory::Factory;
 use crate::header::{self, ALPN_PAIR_NAME, ALPN_SELFTEST_NAME, ALPN_TUNNEL_NAME};
 use crate::hooks::{Gate, Hook, Policy, REFUSED};
 
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+iroh1.4.1");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+iroh1.7.0");
 
 /// How long a stream may wait for room in xbind's factory queue.
 const HANDOFF: Duration = Duration::from_secs(5);
@@ -161,6 +162,18 @@ fn path_of(conn: &Connection) -> (String, i64) {
     }
 }
 
+/// The TLS key exchange a connection negotiated, by its IANA name:
+/// "X25519MLKEM768", post-quantum, with everybody who knows it; "X25519" with
+/// an app from before IrohLib 2.0.0.
+fn key_exchange(conn: &Connection) -> String {
+    conn.handshake_data()
+        .and_then(|d| d.downcast::<HandshakeData>().ok())
+        .and_then(|d| d.negotiated_key_exchange_group)
+        .and_then(|g| g.as_str())
+        .unwrap_or_default()
+        .into()
+}
+
 impl Server {
     /// The address the ticket and the selftest dial: the home relay only
     /// (a relay-only ticket stays short and private), or with relays
@@ -212,6 +225,7 @@ impl Server {
                     conn: *n,
                     path,
                     rtt_ms,
+                    key_exchange: key_exchange(&l.conn),
                 }
             })
             .collect();
@@ -312,6 +326,7 @@ impl Server {
             open: true,
             path,
             alpn,
+            key_exchange: key_exchange(&conn),
             ..Event::new("conn")
         });
         let hdr = header::encode(code, remote.as_bytes(), serial);
@@ -709,6 +724,60 @@ mod tests {
         s.set_nonblocking(false).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         s
+    }
+
+    /// VERSION is written by hand: it names the iroh Cargo.toml pins.
+    #[test]
+    fn version_names_the_pinned_iroh() {
+        let pin = include_str!("../Cargo.toml")
+            .lines()
+            .find_map(|l| l.strip_prefix("iroh = { version = \"=")?.split('"').next())
+            .expect("Cargo.toml pins iroh exactly");
+        assert!(
+            VERSION.ends_with(&format!("+iroh{pin}")),
+            "{VERSION}, {pin}"
+        );
+    }
+
+    /// An app of today and this sidecar agree on the post-quantum hybrid;
+    /// nothing says so when they don't, so this does (a build with `tls-ring`
+    /// alone, a new iroh with other defaults). An app from before, whose iroh
+    /// offers what rustls' ring provider does, still gets in.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn key_exchange_of_new_and_old_apps() {
+        for (old_app, want) in [(false, "X25519MLKEM768"), (true, "X25519")] {
+            let mut b = builder(&Relay {
+                mode: "disabled".into(),
+                ..Default::default()
+            })
+            .unwrap();
+            if old_app {
+                b = b.crypto_provider(Arc::new(rustls::crypto::ring::default_provider()));
+            }
+            let app = b.bind().await.unwrap();
+            let (xbind, child) = seqpacket();
+            let factory = Arc::new(unsafe { Factory::from_raw(child) }.unwrap());
+            let (events, mut rx) = Events::new();
+            let srv = bind(
+                &init(&SecretKey::generate(), &[app.id()], false),
+                factory,
+                events,
+            )
+            .await
+            .unwrap();
+            tokio::spawn(srv.clone().accept_loop());
+            let conn = app
+                .connect(srv.dial_addr(), ALPN_TUNNEL_NAME)
+                .await
+                .unwrap();
+            assert_eq!(key_exchange(&conn), want, "the app's side");
+            // xbind's side hears it, when the connection opens and in a status
+            let ev = rx.recv().await.unwrap();
+            assert_eq!((ev.t.as_str(), ev.open), ("conn", true));
+            assert_eq!(ev.key_exchange, want);
+            assert_eq!(srv.status().conns[0].key_exchange, want);
+            unsafe { drop(std::os::fd::OwnedFd::from_raw_fd(xbind)) };
+        }
     }
 
     /// The hook and the splice end to end on loopback, with xbind's side

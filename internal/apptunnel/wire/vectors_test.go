@@ -77,9 +77,9 @@ func buildVectors(t *testing.T) vectors {
 	v.Events = []string{
 		line(Event{T: "ready", EndpointID: id, Ticket: "endpointabc", HomeRelay: "https://relay.example.com/", Version: "0.1.0"}),
 		line(Event{T: "ack", Seq: 7}),
-		line(Event{T: "status", HomeRelay: "https://relay.example.com/", RelayConnected: true, Conns: []ConnInfo{{Endpoint: id, Conn: 3, Path: "direct", RTTMs: 12}, {Endpoint: id, Conn: 4, Path: "relay"}}}),
+		line(Event{T: "status", HomeRelay: "https://relay.example.com/", RelayConnected: true, Conns: []ConnInfo{{Endpoint: id, Conn: 3, Path: "direct", RTTMs: 12, KeyExchange: PostQuantum}, {Endpoint: id, Conn: 4, Path: "relay"}}}),
 		line(Event{T: "status"}),
-		line(Event{T: "conn", Endpoint: id, Conn: 3, Open: true, Path: "relay", ALPN: ALPNTunnelName}),
+		line(Event{T: "conn", Endpoint: id, Conn: 3, Open: true, Path: "relay", ALPN: ALPNTunnelName, KeyExchange: PostQuantum}),
 		line(Event{T: "conn", Endpoint: id, Conn: 3}),
 		line(Event{T: "reject", Endpoint: id, ALPN: ALPNPairName}),
 		line(Event{T: "selftest", Reachable: true, Path: "relay", RTTMs: 40}),

@@ -10,9 +10,9 @@ all-features = false
 
 [advisories]
 yanked = "deny"
-# An unmaintained notice deep in iroh's graph (paste, via netwatch's
-# netlink crates: RUSTSEC-2024-0436) is iroh's to replace; one on a crate
-# this sidecar depends on directly still fails.
+# An unmaintained notice deep in iroh's graph is iroh's to replace (it had
+# paste, RUSTSEC-2024-0436, until 1.7; there is none now); one on a crate this
+# sidecar depends on directly still fails.
 unmaintained = "workspace"
 ignore = []
 

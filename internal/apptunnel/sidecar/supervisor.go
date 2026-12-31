@@ -467,7 +467,11 @@ func (s *Supervisor) onEvent(p *proc, ev wire.Event, mode string) {
 	case "conn":
 		s.st.Conns = slices.DeleteFunc(s.st.Conns, func(c wire.ConnInfo) bool { return c.Conn == ev.Conn })
 		if ev.Open {
-			s.st.Conns = append(s.st.Conns, wire.ConnInfo{Endpoint: ev.Endpoint, Conn: ev.Conn, Path: ev.Path})
+			s.st.Conns = append(s.st.Conns, wire.ConnInfo{Endpoint: ev.Endpoint, Conn: ev.Conn, Path: ev.Path, KeyExchange: ev.KeyExchange})
+			if ev.KeyExchange != "" && ev.KeyExchange != wire.PostQuantum {
+				// the app needs an update; these lines tell when the last one has it
+				s.log.Info("iroh sidecar: a connection without the post-quantum key exchange (an older app)", "endpoint", ev.Endpoint, "keyExchange", ev.KeyExchange)
+			}
 		}
 	case "reject":
 		s.log.Info("iroh sidecar refused a connection", "endpoint", ev.Endpoint, "alpn", ev.ALPN)

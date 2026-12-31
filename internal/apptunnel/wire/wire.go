@@ -141,7 +141,8 @@ type Command struct {
 //   - "ack": Seq (an allow list is in force)
 //   - "status": HomeRelay, RelayConnected, Conns — on "status", and whenever
 //     the home relay or its connection changes
-//   - "conn": Endpoint, Conn, Open (a connection opened or closed), Path, ALPN
+//   - "conn": Endpoint, Conn, Open (a connection opened or closed), Path,
+//     ALPN, KeyExchange
 //   - "reject": Endpoint, ALPN (refused by the after-handshake hook;
 //     rate-limited: one per endpoint and ALPN a minute, 20 a minute in all)
 //   - "selftest": Reachable, Path, RTTMs, Error (a throwaway endpoint dialed
@@ -163,6 +164,7 @@ type Event struct {
 	Open           bool       `json:"open,omitempty"`
 	Path           string     `json:"path,omitempty"` // "direct" | "relay"
 	ALPN           string     `json:"alpn,omitempty"`
+	KeyExchange    string     `json:"keyExchange,omitempty"` // as ConnInfo's
 	Reachable      bool       `json:"reachable,omitempty"`
 	RTTMs          int        `json:"rttMs,omitempty"`
 	Error          string     `json:"error,omitempty"`
@@ -176,4 +178,13 @@ type ConnInfo struct {
 	Conn     uint64 `json:"conn"`
 	Path     string `json:"path"`
 	RTTMs    int    `json:"rttMs"`
+	// KeyExchange is what iroh's TLS made the connection's keys with:
+	// PostQuantum, or "X25519" with an app from before it. Empty when the
+	// sidecar doesn't say (one from before, a test's fake).
+	KeyExchange string `json:"keyExchange,omitempty"`
 }
+
+// PostQuantum is the key exchange of a connection that stays closed to
+// somebody who records it today and has a quantum computer later: X25519 and
+// ML-KEM-768 together (RFC 10024).
+const PostQuantum = "X25519MLKEM768"
