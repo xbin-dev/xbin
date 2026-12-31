@@ -93,6 +93,7 @@ func environ(args []string) []string {
 
 // volumeProcs is how many processors a volume's gocryptfs runs on at most. Go
 // keeps some memory for each: a small volume's gocryptfs holds 10.6 MB with
-// 192, 5.5 with 16 and 4.6 with 4. But with 4 a volume, or a home, that eight
-// or more programs use at once is half as fast.
+// 192, 5.5 with 16 and 4.6 with 4. But with 4 a volume that eight or more
+// programs use at once is half as fast. (A home that 32 use takes 1.4 times as
+// long.)
 const volumeProcs = 16
