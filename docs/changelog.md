@@ -33,6 +33,43 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   What runs in a Docker container with its default settings runs without all three. New:
   `refusedNext` in `GET /api/xbin/runtime` while a tile uses one, the alert kind `refused-next`.
 
+- **BREAKING: a tile's encrypted files are mounted only while something uses them**
+  ([changes/2026-12-30-volumes-close-when-idle.md](changes/2026-12-30-volumes-close-when-idle.md)). Every `filesystem`,
+  `sqlite` and `blob` resource is an encrypted volume, and all of `main`'s were mounted as long as the vault was open:
+  a gocryptfs process each, with the volume's key in it, and one of the FUSE mounts a server allows. A volume is mounted
+  by its first use now (a backend or a tile sandbox that starts, a call of the blob API, a backup), stays for as long as
+  that takes, a slow download too, and goes five minutes after its last one, or an hour after for a volume made before
+  v0.3.107. A workspace with fifty tiles that have two each had a hundred of these processes from the unseal on, which
+  its restart waited for; it has those of the tiles in use. Nothing changes for tiles, frontends, `bx` and the API: the
+  first request to a tile that stood still takes about a twentieth of a second longer. **Only a script on the server that
+  reads tiles' files from `.xbin/resenc/` has to change**: most of the time there is no folder there now.
+  `XBIN_VOLUME_IDLE` sets another time, or `off`. Nothing on disk is different.
+
+- **BREAKING for a tile with a volume that doesn't mount: a backup has all of its data, or it fails**
+  ([changes/2026-12-30-backups-have-all-the-data.md](changes/2026-12-30-backups-have-all-the-data.md)). A backup read the
+  volumes that were mounted, and left out one whose mount had failed: it said ok, a restore of it brought the resource
+  back empty, and retention deleted the older ones that had the files. Every volume is mounted before anything is sent
+  now; one that can't be fails the backup and is named. Where that is an old resource that nobody uses, take it out of
+  the tile's `scope.json`. An archive that is cut short isn't kept, whatever the archiver answered. Back every tile up
+  once with this version.
+
+- **An offloaded tile isn't backed up any more.** Its backup schedule went on after the offload and archived what was left
+  here, an empty tile, as the newest version. Enabling the tile restored that one, and after as many nights as the schedule
+  keeps backups the one that was the tile had been deleted: the tile came back without its code and its data. A schedule
+  passes it over now, and `POST /backup` answers 409. Before you enable a tile that was offloaded with an older version,
+  look at its versions
+  ([changes/2026-12-30-backups-have-all-the-data.md](changes/2026-12-30-backups-have-all-the-data.md) says how).
+
+- **Tiles are built with Go 1.27.5, and always with the newest from now on**
+  ([changes/2026-12-31-go-1-27.md](changes/2026-12-31-go-1-27.md)). It was 1.26.3, whose
+  library has known holes, and a tile's program contains what it uses of that. After the
+  upgrade each Go tile is built once more at its first start, which compiles it whole: with 25
+  tiles open that takes about a minute on a server with two processors and 2 GB, more where they are busy.
+  Terminals have Go 1.27.5 as well.
+  Your `go.mod`'s `go` line stays as it is. What differs for a tile that says 1.21 or 1.24:
+  a request for several ranges of one file gets the whole file, and the words of
+  `encoding/json`'s errors can be others.
+
 - **A backend holds little while it does little**
   ([changes/2026-12-30-small-backends.md](changes/2026-12-30-small-backends.md)). A small Go
   backend held 4.6 to 6.4 MB of its own on four processors and 15 on 192; it holds 1.6 now, one
@@ -63,6 +100,71 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `bx partition limits`, `bx doctor` and the admin console's Partitions view say it in these terms
   (`bx builtin update` for the console).
 
+**Files and databases**
+
+- **A power cut no longer costs a SQLite database what was committed** ([resources.md](/docs/resources.md) §Encryption at
+  rest). A volume is encrypted in blocks of 4 KB, and one that was half written when the power went, or when the volume's
+  gocryptfs was killed, can't be read at all. SQLite is made for garbled bytes there, not for an I/O error: of the
+  states that a cut can leave of ordinary commits with a rollback journal more than half didn't open again, and with a
+  write-ahead log one in two. Now xbin's gocryptfs reads such a block as empty where SQLite then puts it right by itself.
+  And before it writes again into a block of a journal or a log that was synced, it keeps the old bytes in an undo log in
+  the volume; the next mount puts them back. Databases in tiles' volumes and in people's encrypted homes have what
+  SQLite promises for any disk, with `journal_mode` DELETE, TRUNCATE, PERSIST and WAL, `synchronous` FULL, EXTRA and
+  NORMAL, and pages of 4,096 bytes (SQLite's default) or more. With smaller pages a database may still answer with an I/O
+  error after a cut.
+
+  **What it costs:** with WAL and `synchronous=FULL` one more sync for each commit, so a commit takes about twice as
+  long; databases in one volume that commit at the same time share it. With WAL and NORMAL none until a checkpoint; with
+  a rollback journal and FULL, SQLite's default, none, unless a transaction is larger than SQLite's cache; with NORMAL
+  one. All other files pay nothing. `XBIN_VOLUME_UNDO=off` ([config.md](/docs/config.md)) switches it off.
+
+  Nothing to do. If a volume can't be mounted because its undo log can't be used, its tile is held and xbind's log says
+  what to do. Going back to an earlier release works: it passes over the undo log, a file `gocryptfs.xbin-undo` in the
+  volume's ciphertext folder. If you bring part of a volume's ciphertext (`data/resources-enc/…`) back from a backup, stop
+  the tile first: it was never safe under a running one.
+- **Fixed: a file that was emptied and written anew could be lost.** When a program opened a file of a tile's volume or of
+  a person's home with `O_TRUNC`, or cut it by its name, while another program read it, now and then nobody could read the
+  file any more, for good, in every version up to v0.3.111. `> file` in a shell and most languages' "write this file" go
+  that way. It took no power cut: 64 of 122,560 files in a test that does nothing else, none of 162,901 now. The same
+  happened every time to a file that a program was writing from front to back while it was cut by its name to some length,
+  as Go's `os.Truncate` and Python's `os.truncate` do. A file that was hit before stays unreadable, and the alert below
+  names it when somebody reads it.
+- **A full disk no longer damages files in encrypted volumes.** On btrfs a write that ended for want of room could leave a
+  block that nobody could read any more, in any file, and SQLite databases in use didn't open again when there was room.
+  (On ext4 and XFS the room is asked for first.) Now what was there before stays, and everything goes on when there is
+  room; xbind's log says when something waits for that. Make room before you stop xbind then. If a database has to be put
+  right after a cut and the disk is full, its volume is mounted when there is room, and until then the tile is held and
+  says why.
+- **A folder that was made just before a power cut is there with what was synced in it.** It was gone with everything in
+  it, which for a new tile was all it had. A tile whose volume, or a folder whose key, was half made at that moment starts
+  and works again; both stayed broken for good. Any gocryptfs still reads the volumes.
+- **Admins hear of files that can't be read, and of volumes that can't be mounted.** A block that was half written when the
+  power went, or that has changed on the disk since, or that the disk itself refuses to read, was an I/O error for the
+  program that read it and a number in the system's log. Now xbind's log says which tile, resource, file and block it was,
+  once for each file while xbind runs, and admins get one alert for each volume with such files: how many, and the first
+  three by name. It stays until one of them dismisses it (`GET /alerts`, kind `unreadable-file`;
+  `POST /unreadable-files/dismiss`). A volume that can't be mounted, because it has lost its `gocryptfs.conf` or the server
+  refuses, is an alert too (kind `unmountable-volume`; one for each cause, with the volumes it concerns), until a mount of
+  it works or its tile doesn't declare the resource any more. Of a person's partition both say whose it is and which resource, never a file. The first takes the gocryptfs
+  that comes with this release: with another in `XBIN_GOCRYPTFS` nobody is told, as before.
+- **An encrypted volume takes a fraction of the memory it took.** On four processors a volume's gocryptfs held 14 to 17 MB
+  after a little work and 34 after a large file, on 192 it was 45 and 74, and most of it stayed. It is 4 to 6 MB now, and 7
+  to 9 right after a large file, on any server. Files are read and written as fast as before, by one program or by many at
+  once. People's encrypted homes have the same. Volumes of tiles with `cap:containers` are as they were: they move large
+  files.
+- **A volume no longer stands still for a minute.** Go 1.26 and 1.27 can stop a whole program for up to 60 s when it
+  collects garbage just as a thread goes to wait for the kernel. A volume did that about once in ten thousand mounts, at the
+  mount or later, and every program that touched it waited. A second is the most now.
+- **Fixed: a folder that was moved onto an empty one with a very long name was in no list any more**, in a tile's volume or
+  a home, with a name of more than 175 bytes. It was still there and opened by its name, but `ls` and backups didn't see it.
+  Such a folder is in the list again once anything asks for it by its name.
+- **A filesystem or database that a tile declares and never used takes no room any more**, and shows as 0 bytes. It was made
+  at the next save (406 bytes).
+- **After some time on an older release xbind's log no longer warns of every database** ("the database may refuse to
+  open"), only of one whose log or journal really can't be read.
+
+**Tiles**
+
 - **A Go tile that nothing changed for starts without a build**
   ([elements.md](elements.md) → Runtimes & backend lifecycle). Every start of a Go backend ran
   `go build`, only to learn that there was nothing to do. xbind now writes down what a build
@@ -74,22 +176,158 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   every upgrade. `XBIN_GO_BUILD=always` has every start build, and so does a setting of the
   operator's own for Go (`GOFLAGS`, `GOAMD64`, `GOARM64`, `GOEXPERIMENT`, a `GOTOOLCHAIN`). Under
   `--isolate`; without it nothing changed.
-
 - **A new Go tile is built in less than a second, with SQLite too**
   ([isolation.md](isolation.md) → Confined tool runs, [resources.md](resources.md)). The first
   build of each tile compiled Go's own library, and SQLite's packages with it: 20 to 40 s of
   processor time and up to 440 MB on the drive for every tile. xbind has both compiled once
   for the whole server now, and builds read them without being able to write them. It compiles
-  Go's library in the background, 20 s after the first start of this version: half a minute of
-  processor time at the lowest priority, 170 MB under `.xbin/cache/go-shared/`, no network. SQLite
-  follows once a tile uses it, in the version that is compiled for all: **`modernc.org/sqlite`
-  v1.60.1**. The first tile that takes that version has it compiled for itself, as before; every
+  what programs use of Go's library in the background, soon after the first start of this version: some
+  twenty seconds of processor time at the lowest priority, 115 MB under `.xbin/cache/go-shared/`, no
+  network. SQLite follows once a tile uses it, in the version that is compiled for all:
+  **`modernc.org/sqlite` v1.60.1**. The first tile that takes that version waits until that is done; every
   new one after it downloads and compiles nothing of it. That is 350 MB more, once for the server;
   the sources come from the host's Go module cache or your `GOPROXY`. Any other version works as
   before, for that tile alone. Tiles from before are built as they were, with the caches they
   have. In a new tile's stack traces a downloaded module is at `/run/gomod/…`. Operators:
   [maintenance.md](maintenance.md) → Go builds of tiles; `XBIN_GO_CACHE=own` switches it off.
+- **A tile that a newer Go doesn't build goes on as it was** ([elements.md](elements.md) →
+  Runtimes & backend lifecycle, Another Go). That happens to code nobody has touched: a module
+  uses something that Go no longer has (Tailscale's `tsnet` from v1.88 to v1.98), or a
+  `//go:debug` line asks for a setting that is gone (`tls10server`, `tlsrsakex`,
+  `asynctimerchan` and four others). xbind runs the program of the last build then, and the
+  tile's log says so and why. Once the tile's code changes the build has to succeed, and
+  its error names the Go that made the last one. A server that is short of memory lets a tile
+  whose modules would have to be compiled anew go on in the same way, until a start finds
+  enough: SQLite takes 700 MB.
+- **A tile whose files can't be mounted says so when it is used, and works once the cause is gone.** Until now it took a
+  saved file or a restart of xbind, also after the disk, the AppArmor rule or the limit of mounts was mended. The backend
+  isn't marked failed. An older version that serves goes on, the reason stands beside it (`bx status`), and xbind tries
+  again by itself after 10 s, 1 min, 5 min and then every 5 minutes. Where none serves, each request tries, and so does a
+  save, a grant or a deploy; a backend with `alwaysOn` is tried by xbind itself, and its status says why it doesn't run and
+  when the next try is ([elements.md](/docs/elements.md)). Unsealing the vault and saving a file mount nothing any more; at
+  the unseal xbind tries one mount of its own, so that a server that allows none says it in the log at once.
+- **A blob volume that can't be mounted no longer keeps its tile from running**, and neither does another scope's volume:
+  only the calls for those blobs answer 503. And a blob volume whose folder can't be read is never answered as empty; that
+  is a 503, too.
+- **Granting or revoking `cap:containers`, or an org's policy that takes it away, loses nothing any more.** It stops every
+  backend of the tile's scope that has a `filesystem` resource and starts it again with that mounted in the new way, a
+  moment later, and stops the tile sandboxes that mount one (state kept). They went on before, and lost what they wrote: the
+  tile itself for some seconds, another tile of the scope until its next start. Requests that come in that moment wait.
+- **Two VMs never run on the same files.** A save that gave a tile in a VM one more file or database could start the new VM
+  beside the old one, and so could switching `vm` on or off, a stop a moment before, or a person who came back while their
+  instance was being stopped; each had its own idea of what is in the database.
+- **A stop also ends the version that a save had replaced just before** (a disable, a reset, a restore, a deploy of other
+  data, the vault's seal). That one went on for up to forty seconds, also after the seal, and wrote into data that was
+  being replaced. It has the five seconds now that every version has which is stopped, where it had thirty: a program that
+  takes longer than that to save when it is told to end loses the rest, as it always did when it was stopped. And it is told
+  once: a disable during a save sent a second SIGTERM, which many programs take for "at once".
+- **A backend whose files go from under it is replaced within a minute.** The process that decrypts them can be ended under
+  a running backend, as the kernel does when memory is short; from then on every read and write failed, until somebody saved
+  the tile or restarted it. A new version of the same code has them mounted anew and takes over as after a save.
+- **An `xbin.json` that is saved while an earlier save is still being built counts.** The next version was built from the
+  new code with the old manifest, so it had no new resource, entry or VM until something was saved again. Coding agents,
+  which write the code and then the manifest, ran into it each time.
+- **What went wrong once no longer keeps a tile down after a stop.** If the newest version hadn't started and an older one
+  served, sealing the vault, a reset, a restore or a disable left that old error as the answer to every request until
+  somebody saved; and so did a deploy or a restart that met a reset. The next request starts what the tile's record names.
+  And a backend that is stopped while a save of its tile is being built stays down. A deployment that is held says why; it
+  said "is not enabled".
+- **A tile sandbox that mounts a resource of its tile starts whether or not the tile's backend runs.** It answered "isn't
+  mounted yet" until it did. If the resource can't be mounted, the answer says why.
+- Tiles without a `scope.json` of their own that use a file or database of the workspace: such a tile starts again when its
+  primary is another deployment than `main`. The start was refused ("would bind main's data"), though the documentation says
+  that the primary has it.
+- Several tiles that change together: where memory is short they take over one after the other. If one of them was disabled
+  or deleted just as its turn came, none of the others was started any more until somebody opened it. The turn goes on.
 
+**Acts on a tile's data, and backups**
+
+- **A reset, a restore, a seed, a partition switch and a tile's delete touch nothing while somebody has the data.** They took
+  the files away by force from a download, a backup or a tile sandbox that was still at them after ten seconds, or stopped
+  halfway with a path of the server in the error; with an upload whose client had stopped sending, or a backup whose
+  archiver hung, they never ended, and a tile that was being backed up couldn't be deleted. Now who is at the data gets ten
+  seconds and is cut off before anything goes: a download ends short, an upload is answered 503 ("cut off, and nothing was
+  written …") and leaves the old file, a backup and an online seed fail and say why. A sandbox or a backend that doesn't end
+  is named, 409: "db of apps/crm's deployment dev is in use by sandbox s1, so nothing was changed. Stop it, or try again
+  when it is done". A reset, a restore and a seed of `main`'s data stop the tile sandboxes that have it mounted, state kept.
+- **A seed no longer stops the primary's writes.** An online seed waited for every upload to the primary's data to end, and
+  while it waited every other write was answered 503; with an upload that had stalled that lasted until xbind was started
+  again. It holds up only the kv writes themselves now, for a moment.
+- **A stopped seed is a copy of one moment.** Another tile of the scope that was asked meanwhile could start on the primary's
+  files while they were copied, and lose them. It answers "a data operation … is under way" for that time.
+- **A damaged block no longer costs a tile its backups.** One block that doesn't decrypt failed every backup of its tile. It
+  is zeros in the archive now. A kv value that doesn't decrypt is left out (the archive used to end at it, without a word).
+  The backup's answer says which file and block (`unreadable`), the lists of versions mark such a backup (`incomplete`), and
+  so does the restore, before a person says yes to it and after, also of a single file (the header `X-XBin-Unreadable`); of a
+  person's partition an admin hears the resource alone. While all the backups that a schedule keeps lack something, it also
+  keeps the newest one that has everything.
+- **A backup of data that was left partial no longer takes the place of the last whole one.** A restore, a reset or a seed
+  that fails, or an xbind that is stopped in the middle of it, leaves a part of the data (state `partial`). The nightly backup
+  archived that part as if it were everything, and after as many nights as the schedule keeps backups the last whole one was
+  deleted, in every version so far. Such a backup is made still, says so (`unreadable`: "part of the data, which was left
+  partial"; `incomplete` in the lists), and the last whole one stays.
+- **A scheduled backup that fails is an alert to admins** until one works (`/alerts` kind `backup-failed`); it was a line in
+  the log. So is one to an archiver that takes nothing any more: after an hour the backup is given up. A scheduled backup
+  that comes during a reset, a restore or a seed of the data begins again when that is over, and is an alert, too, once such
+  acts have kept it away for ten minutes. The console's alerts about backups lead to its Backup tab.
+- **A deleted tile's recovery archive goes on past what can't be read**, and its last entry, `UNREADABLE.txt`, says what that
+  is; one damaged block ended the download. A volume or a kv file that nothing opens any more is named there and in
+  `README.txt`, and the rest is in the archive; where no volume can be mounted at that moment, the download says so before it
+  starts. Two downloads of a deleted tile at once both get all of it. A restore of the tile ends a download of its archive
+  that is under way, as a wipe does.
+- **A backup of a tile with many people mounts one person's files at a time** and leaves none mounted. By its end everybody's
+  were, with a process each, which could reach the server's limit of mounts.
+- `bx backup`, `bx backups` and `bx restore` say what isn't in a backup or couldn't be brought back; `bx restore` said
+  "restored" of a sealed backup whose data was erased or missing.
+
+**The vault and the server**
+
+- **A sealed vault is sealed.** A version of a tile that was just replaced, or a copy of a tile's data under way, kept its own
+  access to the volume and wrote on decrypted for half a minute and more after the vault was said to be sealed. The view
+  through which a deleted tile's volume is downloaded ends with the seal, too. Sealing is quicker as a rule, because the
+  backends that have files stop all at once, and always comes to an end: a backend whose process is stuck, because the disk
+  or the encrypted folder doesn't answer, kept it from being sealed for good. Where something doesn't let go the seal takes
+  five seconds longer, and fifteen where a gocryptfs itself hangs. The same goes for disabling such a tile, and for xbind's
+  own stop.
+- **After a crash of xbind its next start ends the gocryptfs processes that were left of the tiles' volumes.** They went on
+  running, with the volumes' keys in memory, also while the vault was sealed, until each volume was mounted again.
+- **A volume whose gocryptfs has died is mounted again at its next use.** Everything of that tile answered "Transport endpoint
+  is not connected" until xbind was restarted.
+- **Files that a program wrote to a volume's folder while the volume wasn't mounted no longer keep the tile held.** They are
+  moved to `.xbin/resenc-left/`, unencrypted as they are, and xbind's log names them. They go when the volume's data go:
+  with a reset, a restore, or a wipe of the tile or of a person's data.
+- **At the server's limit of FUSE mounts** (`mount_max`) xbind closes volumes that nobody has, the longest unused first, and
+  mounts the one that is asked for. Volumes are mounted side by side: on two processors those of fifty tiles were there after
+  2 to 3 s here, one after the other it was 9 to 15.
+- When xbind has to end a gocryptfs while something uses its volume, it lets it finish the write it is at. Being killed in the
+  middle of one could leave a block of a file that can never be read again. A mount that takes longer than a minute is ended
+  and says so (three minutes for one that has something to put right after a power cut). On a machine without the `logger`
+  program, mounts no longer hang.
+- **A person's home ends cleanly.** When the last session on an encrypted home has ended, its gocryptfs is asked to finish
+  what it is at and ends by itself, in milliseconds as a rule and two seconds at most. It was killed each time.
+- **The volumes' gocryptfs no longer get xbind's settings.** Where the vault's passphrase is one of them
+  (`XBIN_VAULT_PASSPHRASE`), it was in the environment of each volume's gocryptfs and of its logger too: two programs more for
+  each tile and person that had it. It is still in xbind's own environment, where root and other programs of xbind's user on
+  the host can read it as they always could; what runs in a sandbox can't.
+- A request to a tile with files no longer reads the server's table of mounts: 0.9 to 1.4 ms here with 70 mounts on a busy
+  server, and 44 ms with twenty thousand; 2 µs now.
+
+**Speed and size**
+
+- **A server gets through the first start after an update of Go.** Every tile compiled Go's
+  library for itself at the same time: with 2 GB of memory none of 25 tiles came up, with
+  4 GB half of them stayed down with `signal: killed`. The library is compiled for all
+  first now and the builds wait for it, SQLite too where a tile uses the version that is
+  compiled for all. As many builds run at once as the memory holds, which every upgrade that
+  brings another SDK gains from. And a restart of xbind while tiles are being built takes a
+  few seconds: the builds end with it, and begin again once it is back.
+- **A small server gets through the upgrade's first minutes** ([maintenance.md](maintenance.md) → Go builds of
+  tiles). Three things that came together there are apart now. Go's library, which xbind compiles once for all
+  tiles, waits until no tile has been built for 20 seconds where less than 1.5 GB of memory are free, and stops when a
+  tile's build begins. As many passwords are hashed at once as the processors have work for: six people who signed
+  in at the same moment had xbind hold 500 MB for four minutes. And a workspace starts with a full drive: the files
+  of the workspace agent (20 MB) take the place of the last release's, and where even that isn't enough only that one
+  waits for room, not the whole workspace.
 - calls: **a call from tile to tile, and every kv, blob and bus call, costs the same in a
   workspace of a thousand tiles as in one of three.** xbind went through all grants at each call
   between tiles and copied the list of all scopes several times at each resource call: with 1,000
@@ -121,14 +359,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   xbind stopped in the middle of it, or while a tile was away that came back later. xbind knows a
   deleted account's data by the account's id and number now, and marks it when it next looks, at
   its first start with this version too.
-
 - **A server has room for more than a thousand encrypted volumes** ([resources.md](resources.md) §Encryption
   at rest). Each volume of a tile is a FUSE mount, and a server allows a user that isn't root 1,000 of them
   unless `/etc/fuse.conf` says more: the next tile with files didn't start, and only xbind's log said why. The
   system installer adds `mount_max = 20000` at the end of the file now, at an upgrade too, unless a higher
   number or `-1` (no limit) is there. A user install can't write the file and prints the command for root. A
   tile that is held for this says "the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf".
-
 - **How near the server is to its ends** (`GET /api/xbin/capacity`, for administrators;
   [protocol/runtime.md](protocol/runtime.md) §The server's figures). People's instances and how often there was
   no room for one, backends, encrypted volumes, FUSE mounts, requests in a minute and the memory the backends
@@ -138,17 +374,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   doctor` has a line for each figure that is at 80 % of its limit now, which counts as a problem, so it ends
   with 1 on such a server; a warning that doesn't count for one that was in the last thirty days; and one line
   for the others. The history begins with this version.
-
-- **The installer works on openSUSE.** It stopped where the system has no `/etc/modules-load.d`, and it wrote
-  `user_allow_other` into `/etc/fuse.conf`, where openSUSE's `fusermount3` reads `/etc/fuse3.conf`: container
-  tiles' stores could not be mounted. Run it again there.
-
+- **xbind holds no thread for each backend that runs.** It had one, and Go ends a program at
+  10,000 of them. A request to a person's instance no longer looks through everybody's either.
 - **`/ws/events`: nothing is lost at the moment the socket opens.** A client is subscribed before
   its handshake is answered. It was after, so what was published in between never reached it. Open
   the socket first, then read what you show ([protocol/events.md](protocol/events.md)).
 
-- **xbind holds no thread for each backend that runs.** It had one, and Go ends a program at
-  10,000 of them. A request to a person's instance no longer looks through everybody's either.
+**Installing and operating**
+
+- **The installer ends once all that it wrote is on the drive**, after it has started xbind. A server whose power
+  went in the half minute after an upgrade came back with programs of no bytes.
+- **The installer works on openSUSE.** It stopped where the system has no `/etc/modules-load.d`, and it wrote
+  `user_allow_other` into `/etc/fuse.conf`, where openSUSE's `fusermount3` reads `/etc/fuse3.conf`: container
+  tiles' stores could not be mounted. Run it again there.
+- Operators: xbind's log says which Go builds tiles. A server with an older one of its own in
+  `/usr/local/go` keeps it, and the installer and the log say so; tiles whose `go.mod` asks for
+  a newer one are built with the base image's. A `GOTOOLCHAIN` in xbind's environment that names
+  a release goes on deciding. A build from source replaces an older Go only once the new one is
+  there whole.
 
 ## 2026-12-30
 
