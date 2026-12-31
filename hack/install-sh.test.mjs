@@ -213,6 +213,15 @@ aa_fuse_plan; aa_fuse_warn`);
   assert.equal(readFileSync(local, 'utf8'), block('/srv/ws/.xbin/resenc'));
 });
 
+test('all that a run wrote is on the drive before it ends, and nobody waits for it: after the start', () => {
+  const run = (sync) => sh(`${['run_plan', 'to_drive'].map(fn).join('\n')}
+info() { :; }; sync() { echo "sync $*"; ${sync}; }; PREFIX=/opt/xbin
+install_files() { echo files; }; start_service() { echo started; }
+STEPS=("install_files::swap the files" "start_service::start the unit"); run_plan`).out.split('\n').map((l) => l.trim()).filter(Boolean);
+  assert.deepEqual(run('return 0'), ['files', 'started', 'sync -f /opt/xbin']);
+  assert.deepEqual(run('[ $# = 0 ]'), ['files', 'started', 'sync -f /opt/xbin', 'sync'], 'a sync that knows no -f');
+});
+
 test('the VM policy: xbind\'s field names, terminals on, backends and tiles only on KVM', () => {
   const policyGo = readFileSync(join(repo, 'internal/vm/policy.go'), 'utf8');
   for (const b of ['true', 'false']) {
@@ -499,13 +508,4 @@ test('fuse.conf: the development setup takes the same functions', () => {
   assert.equal(execFileSync('sed', ['-n', cut[1], join(repo, 'deploy/install.sh')], { encoding: 'utf8' }).trimEnd(), fuseLib);
   assert.match(dev, /fuse_conf_lacks/);
   assert.match(dev, /setup_fuse_conf/);
-});
-
-test('all that a run wrote is on the drive before it ends, and nobody waits for it: after the start', () => {
-  const run = (sync) => sh(`${['run_plan', 'to_drive'].map(fn).join('\n')}
-info() { :; }; sync() { echo "sync $*"; ${sync}; }; PREFIX=/opt/xbin
-install_files() { echo files; }; start_service() { echo started; }
-STEPS=("install_files::swap the files" "start_service::start the unit"); run_plan`).out.split('\n').map((l) => l.trim()).filter(Boolean);
-  assert.deepEqual(run('return 0'), ['files', 'started', 'sync -f /opt/xbin']);
-  assert.deepEqual(run('[ $# = 0 ]'), ['files', 'started', 'sync -f /opt/xbin', 'sync'], 'a sync that knows no -f');
 });
