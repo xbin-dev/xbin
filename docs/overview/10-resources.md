@@ -94,7 +94,7 @@ Where the bytes actually live (`<scope-key>` is the scope path with `/`→`~`,
 | State | On disk |
 |---|---|
 | file-backed ciphertext (`filesystem`/`sqlite`/`blob`) | `data/resources-enc/<scope-key>/<name>/` |
-| their decrypted views (runtime only) | `.xbin/resenc/<scope-key>/<name>/` (gocryptfs mounts) |
+| their decrypted views (while in use, and for five minutes after) | `.xbin/resenc/<scope-key>/<name>/` (gocryptfs mounts) |
 | kv (values encrypted per bucket) | `data/kv.db` |
 | cron job registry | `data/cron-jobs.json` |
 | per-element vaults | `data/vault/<comp-key>.json` |
@@ -253,14 +253,18 @@ Resource state is **always encrypted — there is no plaintext resource path**
   `data/resources-enc/…`, decrypted view mounted at `.xbin/resenc/…` and
   bound into the sandbox. The gocryptfs password is an HKDF subkey derived
   in memory from the DEK; **the key never enters the sandbox** (VD-2) — the
-  backend just sees a normal rw directory.
+  backend just sees a normal rw directory. A volume is mounted by whoever
+  first uses it, a start or a blob request, and unmounted once nobody has for
+  a few minutes; neither a boot, an unseal nor a save mounts one.
 
 If encryption *cannot* run — vault sealed, no barrier, or no gocryptfs
 binary — the resource is **unavailable, never silently plaintext**: kv/blob
 calls return 503, and a component that `uses` an affected resource is
 **held** (`EncryptionHold` composes into the runner's spawn gate alongside
 lifecycle state, so no spawn path can start it). Everything resumes on
-unseal; stale mounts from a crashed daemon are lazily recovered at boot.
+unseal; what a crashed daemon left mounted ends at the next boot. That gate
+mounts nothing: a volume that can't be mounted is found out by the start that
+needs it, which is refused with the reason, and tried again by the next request.
 Per-label subkeys mean a leaked per-resource key never crosses resources.
 Backups read the decrypted data and **seal every archive** under a backup
 key the vault's data key wraps, so archivers hold ciphertext only, and

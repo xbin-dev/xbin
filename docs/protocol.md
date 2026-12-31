@@ -668,7 +668,7 @@ a time, sub-paths traversal-stripped. The native runtime document
                       A deployment beyond main keeps its data under
                       resources-enc/.deployments/<scope>/<name>/ (kv.db,
                       fs/<resource>/; mounted at .xbin/resenc/.deployments/
-                      …), its vault at vault/.deployments/<tile-key>/
+                      … while in use), its vault at vault/.deployments/<tile-key>/
                       <name>.json and its prefs at prefs/<user>/
                       .deployments/<tile-key>/<name>.json; main's stay
                       where they always were (backup unit; gitignored)

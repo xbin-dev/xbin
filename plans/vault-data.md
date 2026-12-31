@@ -108,11 +108,13 @@ today's plain bind.
 With tile data encrypted, a **sealed vault can't read any of it**. So:
 
 - `Broker.EncryptionHold(comp)` (composed into `runner.ShouldRun`) **holds** any
-  component that uses a stateful resource while the vault is sealed, and holds a
-  `filesystem/sqlite/blob` user until its mount is up. Held = won't spawn (like
-  `disabled`), so no half-broken backends.
-- **Unseal** (`UnsealOrInit`) → `MountEncrypted` mounts every file resource
-  (init/migrate as needed); held components then start lazily on next request.
+  component that uses a stateful resource while the vault is sealed. Held =
+  won't spawn (like `disabled`), so no half-broken backends. It only answers: a
+  volume is mounted by the start that needs it (`HoldVolumes`,
+  `internal/broker/volumes.go`), which is refused, with the reason, where it
+  can't be.
+- **Unseal** (`UnsealOrInit`) mounts nothing. Held components start lazily on
+  next request, and mount what they get.
 - **Seal** (`apiVaultSeal`) → `SealResources` stops components that depend on
   encrypted resources (releasing their binds), then `UnmountAll`.
 - `kv`/`blob` API calls while sealed return **503**.

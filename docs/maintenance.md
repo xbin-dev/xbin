@@ -1063,6 +1063,16 @@ there is one rule, and it is for everybody who touches a view:
   the ciphertext) shuts everybody else out (`Manager.Exclude`), and touches
   the ciphertext only when that has answered.
 
+In the broker one function says which volumes a version of a tile gets
+(`volumesOf`, `volumes.go`): its env names their folders, `HoldVolumes` has them
+for the runner and `HoldResourceMount` one for a tile sandbox, and what is bound
+is what these answer. A blob request has its volume until its answer is out
+(`blobVolume`). Whether a tile may start (`holdReasonOf`) is asked at every
+request, so it only answers: a mount, a wait or a look into a view there would
+stand in the way of all of them. A change of how volumes are mounted
+(`cap:containers`) stops whoever has them the old way and starts the backends
+again (`volumemode.go`).
+
 Somebody who breaks it shows up later, at a tile that loses its writes. That
 is why xbind says it as soon as it can be seen: an error in the log, "a volume
 that was unmounted is still in use by somebody xbind doesn't count", with the

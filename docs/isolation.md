@@ -537,9 +537,9 @@ whichever stands at its path.
 
 For ADMIN terminals the masks hide the secrets' *contents*; the mount table
 may still hint at their *existence*. The workspace's per-resource encrypted
-stores are each a gocryptfs mount under `.xbin/resenc/…` named after the
-owning tile. The admin view's read-only workspace bind is **recursive**, so
-those submounts are cloned into the terminal; the `.xbin` mask then shadows
+stores are each a gocryptfs mount under `.xbin/resenc/…`, while in use, named
+after the owning tile. The admin view's read-only workspace bind is
+**recursive**, so those submounts are cloned into the terminal; the `.xbin` mask then shadows
 them (their contents are unreadable), and on current kernels they drop out of
 the terminal's `/proc/self/mountinfo` as well — but that shadow-hiding isn't
 guaranteed across kernels, so treat the resource *names* as potentially

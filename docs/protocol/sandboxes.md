@@ -390,7 +390,8 @@ the reason in `stateDetail`:
 - the vault sealed ("the vault was sealed…"), for every sandbox with a
   resource mounted, before the decrypted views go; its next start answers
   503 until the vault is unsealed. A `cap:containers` change of the scope
-  (its resources remount) stops the scope's mounted sandboxes too;
+  (its resources are mounted in another way then) stops the scope's mounted
+  sandboxes too;
 - the disk (below).
 
 `diskBytes` is measured — a namespace sandbox's upper and snapshots at

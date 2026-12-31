@@ -1002,10 +1002,11 @@ slot of a new kind** that the manager declares and an approver binds:
     superblock and its daemon alive, and serve plaintext after the seal. The
     stops are synced; `stateDetail` says "the vault was sealed". Their next
     start answers 503 until the vault is unsealed.
-  - **A single-tenant flip.** The `cap:containers` remount path
-    (`grantRestart` → `MountEncrypted`) first stops, the same way, the
-    running sandboxes whose mounts are in that tile's scope, since their
-    binds hold the old view.
+  - **A single-tenant flip.** A change of `cap:containers`
+    (`internal/broker/volumemode.go`) stops, the same way, the running
+    sandboxes whose mounts are in that tile's scope, with the backends that
+    have its filesystems mounted the old way, since their binds hold the old
+    view.
   - **Grant changes and deleted resources.** A `res:` grant approve or revoke
     (`grantRestart`), a registry rescan (a manifest's `uses` or `resources`
     changed, a resource deleted) and a `users` event (a ceiling change) fire

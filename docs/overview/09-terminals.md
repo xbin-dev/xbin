@@ -164,8 +164,8 @@ implies `read` so it can't legitimately happen.
 
 > **Known limitation.** The read-only workspace bind is *recursive* (the only
 > option in a rootless userns — the kernel locks every inherited mount), so the
-> per-resource gocryptfs (`resenc`) submounts are carried in. The `.xbin` mask
-> shadows their *contents*; their *names* may still appear in the terminal's
+> gocryptfs (`resenc`) submounts of the resources in use are carried in. The
+> `.xbin` mask shadows their *contents*; their *names* may still appear in the terminal's
 > `/proc/self/mountinfo`. Benign — a terminal can already `ls` every tile — and
 > unfixable in place; truly hiding them needs resource storage outside the
 > workspace tree (`/docs/isolation.md`).
