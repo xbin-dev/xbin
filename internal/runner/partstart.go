@@ -71,7 +71,7 @@ func (r *Runner) partBegin(s *state, v *registry.Component) (*registry.Component
 	pv := partitionView(v, s.pt.part, s.pt.pkey)
 	// before it has a place: a place is kept for some seconds, and all who waited
 	// for the script longer would start together once it is done
-	if err := r.setupFirst(pv); err != nil {
+	if err := r.setupFirst(s, pv); err != nil {
 		return nil, err
 	}
 	s.pt.leave = r.startPlace(s.comp)

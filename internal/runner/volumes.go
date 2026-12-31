@@ -167,7 +167,7 @@ type way struct {
 func (r *Runner) makeWay(s *state, v *registry.Component, cause string, waits func()) (w way, err error) {
 	// its setup script can take minutes, and whoever wants a volume meanwhile
 	// would wait for it
-	if err := r.setupFirst(v); err != nil {
+	if err := r.setupFirst(s, v); err != nil {
 		return w, err
 	}
 	before, wait := r.live.of(s.key()), modeWait

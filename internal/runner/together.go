@@ -579,7 +579,7 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 		}
 		return turnOver, nil
 	}
-	if err := r.setupFirst(v); err != nil {
+	if err := r.setupFirst(s, v); err != nil {
 		return turnOver, err
 	}
 	s.mu.Lock()

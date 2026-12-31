@@ -73,20 +73,9 @@ func (r *Runner) setupHash(setup string) string {
 // setup change, surfaced through the normal build events. A layer it builds
 // then collects the tile's unreferenced ones (collectEnvLayers).
 func (r *Runner) ensureEnvLayer(c *registry.Component) (string, error) {
-	return r.buildEnvLayer(c, r.envLayers(c.Path), func(built string) {
+	return r.buildEnvLayer(c, r.envLayers(c.Path), r.emitSetupStart, func(built string) {
 		r.collectEnvLayers(c, built)
 	})
-}
-
-// setupFirst returns once the setup script of view v has run, if it has one,
-// which can take minutes: before v's version has a turn, a place or a volume
-// that others may wait for. Its start finds the layer made.
-func (r *Runner) setupFirst(v *registry.Component) error {
-	if !r.Isolate || !sandboxable(v.Manifest.Runtime) {
-		return nil
-	}
-	_, err := r.ensureEnvLayer(v)
-	return err
 }
 
 // collectEnvLayers collects c's tile's env layers once built was built:
@@ -105,17 +94,17 @@ func (r *Runner) collectEnvLayers(c *registry.Component, built string) {
 	r.gcEnvLayers(c, r.envKeep(c, built, trees...))
 }
 
-// buildEnvLayer is ensureEnvLayer beneath layers, with gc called on the
-// layer's hash once one was built. The run's output goes to the log of the
+// buildEnvLayer is ensureEnvLayer beneath layers, with say called before a
+// script runs and gc on the layer's hash once one was built. The run's output goes to the log of the
 // view's deployment (07-runtime §9), and a non-primary deployment's run
 // waits for its turn of the build limiter (buildTurn).
-func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(built string)) (string, error) {
+func (r *Runner) buildEnvLayer(c *registry.Component, layers string, say func(*registry.Component), gc func(built string)) (string, error) {
 	dir := r.envLayerDirIn(c, layers)
 	if dir == "" {
 		return "", nil
 	}
 	upper := filepath.Join(dir, "upper")
-	if _, err := os.Stat(filepath.Join(dir, ".ok")); err == nil {
+	if layerDone(dir) {
 		return upper, nil // already built for this setup hash
 	}
 	// Deployments with the same setup share its layer: one builds it while
@@ -123,7 +112,7 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 	mu := layerLock(dir)
 	mu.Lock()
 	defer mu.Unlock()
-	if _, err := os.Stat(filepath.Join(dir, ".ok")); err == nil {
+	if layerDone(dir) {
 		return upper, nil // built while this one waited
 	}
 
@@ -137,11 +126,26 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 		return "", err
 	}
 
-	r.emitSetupStart(c)
+	say(c)
 
-	spec := r.envSetupSpec(c, upper, work)
 	release := buildTurn(c)
 	defer release()
+	if err := r.runSetup(c, upper, work); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", err
+	}
+
+	_ = os.WriteFile(filepath.Join(dir, ".ok"), nil, 0o644)
+	gc(filepath.Base(dir))
+	return upper, nil
+}
+
+// runSetup runs c's setup script over upper, in a sandbox of its own.
+func (r *Runner) runSetup(c *registry.Component, upper, work string) error {
+	if e := r.engine; e != nil && e.setup != nil {
+		return e.setup(c, upper)
+	}
+	spec := r.envSetupSpec(c, upper, work)
 
 	logf, _ := os.OpenFile(r.envSetupLog(c), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 
@@ -150,8 +154,7 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 		if logf != nil {
 			logf.Close()
 		}
-		_ = os.RemoveAll(dir)
-		return "", err
+		return err
 	}
 	if logf != nil {
 		fmt.Fprintf(logf, "--- env setup %s ---\n", c.Path)
@@ -160,8 +163,7 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 	}
 	if err := cmd.Start(); err != nil {
 		h.Cleanup()
-		_ = os.RemoveAll(dir)
-		return "", err
+		return err
 	}
 	if err := h.SetupUserns(); err != nil {
 		fmt.Fprintf(logf, "env setup userns: %v\n", err)
@@ -177,13 +179,9 @@ func (r *Runner) buildEnvLayer(c *registry.Component, layers string, gc func(bui
 	err = endsBy(cmd, setupLimit)
 	h.Cleanup()
 	if err != nil {
-		_ = os.RemoveAll(dir)
-		return "", fmt.Errorf("setup script failed (see the component log): %w", err)
+		return fmt.Errorf("setup script failed (see the component log): %w", err)
 	}
-
-	_ = os.WriteFile(filepath.Join(dir, ".ok"), nil, 0o644)
-	gc(filepath.Base(dir))
-	return upper, nil
+	return nil
 }
 
 // setupLimit is how long a setup script may run. It is for one that hangs, on a

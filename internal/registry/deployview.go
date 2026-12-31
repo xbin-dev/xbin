@@ -163,14 +163,15 @@ func composeManifest(tile, inbound, code Manifest) Manifest {
 		Chrome:   inbound.Chrome,
 		Agent:    inbound.Agent, // what a person's agent may use of the API the primary serves
 		// deployment-level
-		Runtime:  code.Runtime,
-		Entry:    code.Entry,
-		Setup:    code.Setup,
-		AlwaysOn: code.AlwaysOn,
-		VM:       code.VM,
-		Inject:   code.Inject,
-		Native:   code.Native,
-		Mobile:   code.Mobile, // the card runs in the native runtime: the running code's (D348)
+		Runtime:       code.Runtime,
+		Entry:         code.Entry,
+		Setup:         code.Setup,
+		SetupFallback: code.SetupFallback,
+		AlwaysOn:      code.AlwaysOn,
+		VM:            code.VM,
+		Inject:        code.Inject,
+		Native:        code.Native,
+		Mobile:        code.Mobile, // the card runs in the native runtime: the running code's (D348)
 		// what the tile calls itself (D194): its running code's, as its native UI is
 		Title: code.Title,
 		Icon:  code.Icon,
