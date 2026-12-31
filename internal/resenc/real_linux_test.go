@@ -56,29 +56,44 @@ func TestNoSearchThroughAllProcesses(t *testing.T) {
 	m, _ := testManager(t)
 	t.Cleanup(m.Close)
 	realUse(t, m, realDB, "a start").Release()
-	before, tables := searches.Load(), TableReads()
+	tables := TableReads()
 	const n = 8
 	for range n {
 		if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 || m.Mounted("apps~x", "db") {
 			t.Fatalf("closed %v", got)
 		}
+		before, last := searches.Load(), lastPid(t)
 		h := realUse(t, m, realDB, "a start")
+		// it is needed where so many processes began meanwhile, on the whole
+		// machine, that the daemon isn't among the next ones, or where their
+		// numbers began anew
+		if began := lastPid(t) - last; searches.Load() != before && began >= 0 && began < daemonNear {
+			t.Errorf("a mount went through all processes, though only %d began beside it", began)
+		}
 		if len(gocryptfsOn(t, m.CipherDir("apps~x", "db"))) != 1 || h.Err() != nil {
 			t.Fatalf("mounted: %v", h.Err())
 		}
 		h.Release()
 	}
-	// one may be needed: when the numbers of processes begin anew between a
-	// gocryptfs and its daemon
-	if got := searches.Load() - before; got > 1 {
-		t.Errorf("%d mounts and unmounts went through all processes %d times", n, got)
-	}
 	if got := TableReads() - tables; got != 0 {
-		t.Errorf("…and read the table of mounts %d times", got)
+		t.Errorf("%d mounts and unmounts read the table of mounts %d times", n, got)
 	}
 	if m.Lost() != 0 {
 		t.Errorf("Lost() = %d", m.Lost())
 	}
+}
+
+// lastPid is the number of the process that was started last.
+func lastPid(t *testing.T) (pid int) {
+	t.Helper()
+	b, err := os.ReadFile("/proc/loadavg")
+	if f := strings.Fields(string(b)); err == nil && len(f) == 5 {
+		pid, err = strconv.Atoi(f[4])
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pid
 }
 
 // A view whose gocryptfs died is mounted anew at the next use, which today's

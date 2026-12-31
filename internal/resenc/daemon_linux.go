@@ -101,14 +101,19 @@ func own(pid int) bool {
 	return err == nil && os.SameFile(its, mine)
 }
 
+// daemonNear is how many of the numbers after a gocryptfs are looked at for its
+// daemon first.
+const daemonNear = 1000
+
 // daemonAfter finds the daemon of cipher that the gocryptfs with the number
 // first has just forked. It forks it before anything else, and numbers are
 // given out in their order, so it is one of the next few dozen. Only where it
-// isn't, because the numbers began anew, is every process looked at: that
-// takes 68 ms where there are four thousand.
+// isn't, because the numbers began anew or a thousand other processes began
+// meanwhile, is every process looked at: that takes 68 ms where there are four
+// thousand.
 func daemonAfter(first int, cipher string) *daemon {
 	ours := func(c string) bool { return c == cipher }
-	for pid := first + 1; pid < first+1000; pid++ {
+	for pid := first + 1; pid < first+daemonNear; pid++ {
 		if d := daemonOf(pid, ours); d != nil {
 			return d
 		}
