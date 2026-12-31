@@ -77,7 +77,7 @@ func makeEvents(token: String = "tok-1") async -> (WorkspaceEvents, ScriptedSock
 struct NoKeys: DeviceKeyStore {
     func createKey(workspace: String) async throws -> Data { throw SignInError.keyUnavailable("test") }
     func hasKey(workspace: String) async -> Bool { false }
-    func sign(_ message: Data, workspace: String, reason: String) async throws -> Data { throw SignInError.keyUnavailable("test") }
+    func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature { throw SignInError.keyUnavailable("test") }
     func deleteKey(workspace: String) async {}
 }
 

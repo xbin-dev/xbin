@@ -3,8 +3,8 @@ import Foundation
 // Push notifications, the device side (native/spec/push.md; plans/native.md
 // §14): the relay handle, the registration with xbind, keeping it working,
 // and — for the Notification Service Extension — the envelope and payload.
-// The crypto (X25519, HKDF, AES-GCM) is CryptoKit in the app and extension;
-// everything around it is here.
+// The crypto (X25519, X-Wing, HKDF, AES-GCM) is CryptoKit in the app and
+// extension; everything around it is here.
 
 /// `{"v":1,"epk","n","ct"}` — base64url fields, decoded.
 public struct PushEnvelope: Sendable, Equatable {
@@ -33,8 +33,9 @@ public struct PushEnvelope: Sendable, Equatable {
     public var ciphertext: Data { sealed.dropLast(16) }
     public var tag: Data { sealed.suffix(16) }
 
-    /// The HKDF `info` of v1.
+    /// The HKDF `info`: of the X25519 agreement alone, and of a secret before it.
     public static let info = Data("xbin-push-v1".utf8)
+    public static let infoSecret = Data("xbin-push-v2".utf8)
 
     /// HKDF salt: `E || R` (the ephemeral key, then the device's public key).
     public func salt(recipientPublicKey r: Data) -> Data { epk + r }
@@ -256,19 +257,23 @@ public struct PushRegistration: Sendable, Equatable {
     public var kinds: [String]
     public var needsNewHandle: Bool
     public var relayError: String
+    /// The secret its pushes are sealed with beside the X25519 key
+    /// (push.md §1.1; nil: that key alone).
+    public var secretId: String?
 
-    public init(deviceId: String, kinds: [String] = [], needsNewHandle: Bool = false, relayError: String = "") {
+    public init(deviceId: String, kinds: [String] = [], needsNewHandle: Bool = false, relayError: String = "", secretId: String? = nil) {
         self.deviceId = deviceId
         self.kinds = kinds
         self.needsNewHandle = needsNewHandle
         self.relayError = relayError
+        self.secretId = secretId
     }
 
     public init?(json: JSONValue) {
         guard let d = json["deviceId"]?.stringValue, !d.isEmpty else { return nil }
         self.init(deviceId: d, kinds: (json["kinds"]?.arrayValue ?? []).compactMap(\.stringValue),
                   needsNewHandle: json["needsNewHandle"]?.boolValue ?? false,
-                  relayError: json["relayError"]?.stringValue ?? "")
+                  relayError: json["relayError"]?.stringValue ?? "", secretId: json["secretId"]?.stringValue)
     }
 }
 
@@ -402,6 +407,26 @@ public enum PushAPI {
         if !kinds.isEmpty { body["kinds"] = .array(kinds.map(JSONValue.string)) }
         return .json("POST", registrations, .object(body))
     }
+
+    /// The workspace makes secrets to seal with (`features` of ``registrations``).
+    public static let secretFeature = "push-secret/1"
+
+    /// The registrations, and what the workspace is told with every look:
+    /// which secrets this phone holds, by id. It seals with none but those.
+    public static func look(secrets: [String]) -> APIRequest {
+        APIRequest("GET", "\(registrations)?secrets=\(secrets.joined(separator: ","))")
+    }
+
+    /// The registration again, asking for a new secret: `exchange` is the
+    /// phone's half, the answer's (``exchange(_:)``) the workspace's.
+    public static func register(deviceId: String, handle: String, publicKey: String, kinds: [String], exchange: Data) -> APIRequest {
+        var o = (try? JSONValue(parsing: register(deviceId: deviceId, handle: handle, publicKey: publicKey, kinds: kinds).body ?? Data()))?
+            .objectValue ?? [:]
+        o["exchange"] = .string(Base64URL.encode(exchange))
+        return .json("POST", registrations, .object(o))
+    }
+
+    public static func exchange(_ json: JSONValue) -> Data? { json["exchange"]?.stringValue.flatMap(Base64URL.decode) }
 
     public static func unregister(deviceId: String) -> APIRequest {
         APIRequest("DELETE", "\(registrations)/\(URLComponent.encode(deviceId))")

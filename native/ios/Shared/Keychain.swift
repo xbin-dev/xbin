@@ -94,6 +94,9 @@ struct PushKeyring: Codable, Equatable {
         var pushWorkspace: String?
         /// The X25519 private key, raw 32 bytes.
         var privateKey: Data
+        /// What the workspace seals with beside it, newest first (nil: none
+        /// made yet, or written by an app from before).
+        var secrets: [PushSecret]?
         /// The switcher title, for the notification subtitle.
         var title: String?
         /// Where the extension fetches a notification's picture (D438): the
@@ -113,10 +116,11 @@ struct PushKeyring: Codable, Equatable {
         return k
     }
 
-    func save(group: String?) {
-        guard let d = try? JSONEncoder().encode(self) else { return }
-        Keychain.write(d, service: Self.service, account: Self.account, group: group,
-                       accessibility: .afterFirstUnlockThisDevice)
+    @discardableResult
+    func save(group: String?) -> Bool {
+        guard let d = try? JSONEncoder().encode(self) else { return false }
+        return Keychain.write(d, service: Self.service, account: Self.account, group: group,
+                              accessibility: .afterFirstUnlockThisDevice)
     }
 
     subscript(workspace: String) -> Entry? { entries.first { $0.workspace == workspace } }

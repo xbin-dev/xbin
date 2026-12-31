@@ -112,7 +112,7 @@ final class PushHealth {
                 hasStatus[w.id] = false // an older xbind: nothing more to say
             }
         }
-        if let j = try? await w.auth.json(APIRequest("GET", PushAPI.registrations)) { listing[w.id] = PushServerStatus(json: j) }
+        if let j = try? await w.auth.json(PushManager.shared.look(w.id)) { listing[w.id] = PushServerStatus(json: j) }
     }
 
     /// The received record read again (on this phone: no request).

@@ -40,21 +40,54 @@ func hex(_ s: String) -> Data {
             let envJSON = try #require(vec["envelope"])
             let env = try #require(PushEnvelope(json: envJSON))
             let priv = try b64(vec["recipientPrivate"])
-            // (a) opens to exactly the plaintext.
-            let plain = try #require(PushCrypto.open(env, privateKey: priv))
-            #expect(String(decoding: plain, as: UTF8.self) == vec["plaintext"]?.stringValue)
-            // The intermediates: the shared secret's HKDF key.
-            let key = try #require(PushCrypto.derive(priv: .init(rawRepresentation: priv), epk: env.epk))
-            #expect(key.withUnsafeBytes { Data($0) } == (try b64(vec["key"])))
-            #expect(PushCrypto.publicKey(of: priv) == (try b64(vec["recipientPublic"])))
-            // (b) reproduces ct from the ephemeral key and nonce.
             let recipient = try b64(vec["recipientPublic"])
+            let secret = try vec["secret"].map { try b64($0) }
+            // (a) opens to exactly the plaintext: with the secret it was
+            // sealed with among those the phone holds, never without.
+            let former = Data(repeating: 7, count: 32)
+            let plain = try #require(PushCrypto.open(env, privateKey: priv, secrets: [former] + (secret.map { [$0] } ?? [])))
+            #expect(String(decoding: plain, as: UTF8.self) == vec["plaintext"]?.stringValue)
+            #expect((PushCrypto.open(env, privateKey: priv, secrets: [former]) == nil) == (secret != nil))
+            // The intermediates: the agreement, and the HKDF key.
+            let shared = try #require(PushCrypto.agree(priv: .init(rawRepresentation: priv), epk: env.epk))
+            #expect(shared == (try b64(vec["sharedSecret"])))
+            let key = PushCrypto.key(shared, secret: secret, salt: env.salt(recipientPublicKey: recipient))
+            #expect(key.withUnsafeBytes { Data($0) } == (try b64(vec["key"])))
+            #expect(PushCrypto.publicKey(of: priv) == recipient)
+            // (b) reproduces ct from the ephemeral key and nonce.
             let ephemeral = try b64(vec["ephemeralPrivate"])
-            let again = try #require(PushCrypto.seal(plain, to: recipient, ephemeral: ephemeral, nonce: env.nonce))
+            let again = try #require(PushCrypto.seal(plain, to: recipient, secret: secret, ephemeral: ephemeral, nonce: env.nonce))
             #expect(again.sealed == env.sealed && again.epk == env.epk)
             // And the payload is one the app understands.
             #expect(PushPayload(plaintext: plain) != nil)
         }
+    }
+
+    /// (d) the exchange: this phone's half of it, out of the workspace's.
+    @Test func exchange() throws {
+        let v = try #require(try specJSON("push-vectors.json")["exchange"])
+        let x = try PushCrypto.Exchange(seed: b64(v["phonePrivate"]))
+        #expect(x.publicKey == (try b64(v["phonePublic"])) && x.publicKey.count == 1216)
+        let s = try x.secret(from: b64(v["encapsulated"]), at: 5)
+        #expect(s == PushSecret(id: v["id"]?.stringValue ?? "", key: try b64(v["secret"]), made: 5))
+        // One made for another phone's key gives another secret, not an error.
+        #expect(try PushCrypto.Exchange().secret(from: b64(v["encapsulated"]), at: 5).id != s.id)
+        #expect(throws: (any Error).self) { try x.secret(from: Data(count: 1119), at: 5) }
+    }
+
+    /// When the phone makes a secret, and which it keeps.
+    @Test func secrets() {
+        let day = 86400.0, now = 1_790_000_000.0
+        func s(_ id: String, _ made: Double) -> PushSecret { PushSecret(id: id, key: Data(count: 32), made: made) }
+        #expect(PushSecret.wanted([], used: nil, now: now))
+        #expect(PushSecret.wanted([s("a", now)], used: nil, now: now))              // the workspace uses none
+        #expect(PushSecret.wanted([s("a", now)], used: "b", now: now))              // …or one this phone hasn't
+        #expect(!PushSecret.wanted([s("b", now), s("a", now - 6 * day)], used: "a", now: now)) // a former one is as good
+        #expect(PushSecret.wanted([s("a", now - 8 * day)], used: "a", now: now))    // a week old
+        #expect(PushSecret.wanted([s("a", now + 8 * day)], used: "a", now: now))    // the clock was moved
+        var have: [PushSecret] = []
+        for i in 1...6 { have = PushSecret.adding(s("\(i)", now), to: have) }
+        #expect(have.map(\.id) == ["6", "5", "4", "3"])
     }
 
     @Test func refusesEveryInvalidEntry() throws {
@@ -108,6 +141,24 @@ func hex(_ s: String) -> Data {
         #expect(DeviceLogin.isDERSignature(mine) && mine.count != 64)
         #expect(SoftwareDeviceKey.verify(signature: mine, message: msg, publicKeySPKI: key.publicKeySPKI))
         #expect(DeviceLogin.isP256SPKI(SoftwareDeviceKey().publicKeySPKI))
+    }
+
+    /// The second key's part of the vector, and signatures of our own.
+    @Test func secondKeyVector() throws {
+        let file = try JSONValue(parsing: Data(contentsOf: repo.appendingPathComponent(
+            "native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/device-login-v1.json")))
+        let v = try #require(file["mldsa65"])
+        let msg = Data(try #require(file["message"]?.stringValue).utf8)
+        let key = try SoftwareSecondKey(seed: hex(try #require(v["seedHex"]?.stringValue)))
+        let theirs = DeviceSignature.Second(publicKey: try b64(v["publicKey"]), signature: try b64(v["signature"]))
+        #expect(key.key.publicKey.rawRepresentation == theirs.publicKey)
+        #expect(Base64URL.encode(Data(SHA256.hash(data: theirs.publicKey))) == v["digest"]?.stringValue)
+        let ours = try key.sign(msg)
+        for s in [theirs, ours] {
+            #expect(s.publicKey.count == 1952 && s.signature.count == 3309)
+            #expect(SoftwareSecondKey.verify(s, message: msg) && !SoftwareSecondKey.verify(s, message: msg + Data([0])))
+        }
+        #expect(!SoftwareSecondKey.verify(.init(publicKey: try SoftwareSecondKey().sign(msg).publicKey, signature: ours.signature), message: msg))
     }
 }
 

@@ -28,7 +28,7 @@ import Testing
         func hasKey(workspace: String) async -> Bool { true }
         func deleteKey(workspace: String) async {}
 
-        func sign(_ message: Data, workspace: String, reason: String) async throws -> Data {
+        func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature {
             shown.append(workspace)
             for p in up { p.k.resume(throwing: SignInError.cancelled) }
             up = []
@@ -38,7 +38,7 @@ import Testing
                 for w in watchers where shown.count >= w.n { w.k.resume() }
                 watchers.removeAll { shown.count >= $0.n }
             }
-            return Data("sig:".utf8) + message
+            return DeviceSignature(p256: Data("sig:".utf8) + message)
         }
         func answer(_ yes: Bool) {
             for p in up { if yes { p.k.resume() } else { p.k.resume(throwing: SignInError.cancelled) } }

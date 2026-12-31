@@ -27,15 +27,16 @@ mkdir -p "$out/Sources/WidgetCheck"
   cp "$ios/Widgets/$f" "$out/Sources/WidgetCheck/$(printf '%s' "$f" | sed 's|^\./||; s|/|_|g')"
 done
 { echo 'import Foundation'; sed -n '/^struct PushKeyring/,/^}$/p' "$here/Stubs/AppShims/AppShims.swift"; } >"$out/Sources/WidgetCheck/PushKeyringShim.swift"
+cp "$ios/Shared/PushSecret.swift" "$out/Sources/WidgetCheck/"
 
 # The app's push code, with the app-type shims.
 mkdir -p "$out/Sources/AppPushCheck"
-cp "$ios/App/Push/"*.swift "$ios/Widgets/Shared/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" "$ios/Shared/NoticePictures.swift" "$ios/Shared/NoticeFetch.swift" "$here/Stubs/AppShims/AppShims.swift" "$out/Sources/AppPushCheck/"
+cp "$ios/App/Push/"*.swift "$ios/Widgets/Shared/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/PushSecret.swift" "$ios/Shared/NoticeCategories.swift" "$ios/Shared/NoticePictures.swift" "$ios/Shared/NoticeFetch.swift" "$here/Stubs/AppShims/AppShims.swift" "$out/Sources/AppPushCheck/"
 
 # The Notification Service Extension with what project.yml compiles into it
 # (Keychain and the crypto from the shims).
 mkdir -p "$out/Sources/NoticeServiceCheck"
-cp "$ios/NotificationService/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" "$ios/Shared/NoticePictures.swift" "$ios/Shared/NoticeFetch.swift" \
+cp "$ios/NotificationService/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/PushSecret.swift" "$ios/Shared/NoticeCategories.swift" "$ios/Shared/NoticePictures.swift" "$ios/Shared/NoticeFetch.swift" \
   "$ios/Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift" "$out/Sources/NoticeServiceCheck/"
 { printf 'import Foundation\nimport XbinCore\n'; sed -n -e '/^enum Keychain/,/^}$/p' -e '/^struct PushKeyring/,/^}$/p' -e '/^enum PushCrypto/,/^}$/p' "$here/Stubs/AppShims/AppShims.swift"; } >"$out/Sources/NoticeServiceCheck/Shims.swift"
 

@@ -27,6 +27,20 @@ import Testing
         #expect(first.userInfo == ["ws": "Zm9vYmFyYmF6cXV4", "kind": "agent.permission", "link": "agent/s-1a2b"])
     }
 
+    /// The secret of an exchange (push.md §1.1): what the phone says and
+    /// asks, and what the workspace answers.
+    @Test func secrets() throws {
+        #expect(PushAPI.look(secrets: ["b", "a"]).url(on: testOrigin)?.absoluteString == "https://xbin.example.com/api/xbin/devices/push?secrets=b,a")
+        #expect(PushAPI.look(secrets: []).path == "/api/xbin/devices/push?secrets=")
+        let r = PushAPI.register(deviceId: "dev-1", handle: "h", publicKey: "k", kinds: ["agent"], exchange: Data([0xFB, 0xFF]))
+        #expect(body(r) == ["deviceId": "dev-1", "handle": "h", "publicKey": "k", "kinds": ["agent"], "exchange": "-_8"])
+        #expect(PushAPI.exchange(["exchange": "-_8"]) == Data([0xFB, 0xFF]) && PushAPI.exchange(["device": [:]]) == nil)
+        let listed: JSONValue = ["workspace": "w", "devices": [["deviceId": "dev-1", "secretId": "b"], ["deviceId": "dev-2"]]]
+        #expect(PushStatus(json: listed).devices.map(\.secretId) == ["b", nil])
+        #expect(PushServerStatus(json: listed).device("dev-1")?.encryption == "ML-KEM-768 and X25519")
+        #expect(PushServerStatus(json: listed).device("dev-2")?.encryption == "X25519")
+    }
+
     @Test func envelopeAndPayloadAreStrict() {
         let ok: JSONValue = ["v": 1, "epk": .string(Base64URL.encode(Data(count: 32))), "n": .string(Base64URL.encode(Data(count: 12))),
                              "ct": .string(Base64URL.encode(Data(count: 20)))]

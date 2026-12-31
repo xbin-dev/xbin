@@ -43,6 +43,8 @@ actor FakeKeys: DeviceKeyStore {
     private(set) var keys: Set<String> = []
     private(set) var prompts = 0
     var failNext: SignInError?
+    /// The second key's half (nil: a device without one).
+    var second: DeviceSignature.Second?
     let spki = Data(DeviceLogin.p256SPKIPrefix + [0x04] + [UInt8](repeating: 7, count: 64))
 
     func createKey(workspace: String) async throws -> Data {
@@ -52,15 +54,16 @@ actor FakeKeys: DeviceKeyStore {
 
     func hasKey(workspace: String) async -> Bool { keys.contains(workspace) }
 
-    func sign(_ message: Data, workspace: String, reason: String) async throws -> Data {
+    func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature {
         prompts += 1
         if let f = failNext { failNext = nil; throw f }
         guard keys.contains(workspace) else { throw SignInError.keyUnavailable("no key") }
-        return Data("sig:".utf8) + message
+        return DeviceSignature(p256: Data("sig:".utf8) + message, mldsa65: second)
     }
 
     func deleteKey(workspace: String) async { keys.remove(workspace) }
     func setFailNext(_ e: SignInError?) { failNext = e }
+    func setSecond(_ s: DeviceSignature.Second?) { second = s }
     func add(_ ws: String) { keys.insert(ws) }
 }
 

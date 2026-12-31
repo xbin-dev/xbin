@@ -783,9 +783,9 @@ actor SoftwareKeys: DeviceKeyStore {
         return k.publicKeySPKI
     }
     func hasKey(workspace: String) async -> Bool { keys[workspace] != nil }
-    func sign(_ message: Data, workspace: String, reason: String) async throws -> Data {
+    func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature {
         guard let k = keys[workspace] else { throw SignInError.keyUnavailable("no key") }
-        return try k.sign(message)
+        return DeviceSignature(p256: try k.sign(message))
     }
     func deleteKey(workspace: String) async { keys[workspace] = nil }
     var count: Int { keys.count }

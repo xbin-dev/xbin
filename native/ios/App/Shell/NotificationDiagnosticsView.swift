@@ -207,6 +207,7 @@ struct NotificationDiagnosticsView: View {
                 if health.untold(w) > 0 { fact("Dismissed here, not told yet", "\(health.untold(w))", id: "pd-untold") }
                 if let d {
                     fact("Kinds", d.kinds.isEmpty ? "All" : d.kinds.joined(separator: ", "), id: "pd-kinds")
+                    fact("Encryption", d.encryption, id: "pd-encryption")
                     fact("Needs a new handle", PushDiagnosticsWords.yesNo(d.needsNewHandle), id: "pd-needs-handle")
                     fact("Last sent", d.lastSent.map(PushWhen.relative) ?? "Never", id: "pd-last-sent")
                     if !d.lastResult.isEmpty {

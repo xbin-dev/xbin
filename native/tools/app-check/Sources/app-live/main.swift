@@ -128,9 +128,13 @@ struct Transport: APITransport {
     }
 }
 
-/// The simulator's key store: software P-256 keys in memory.
+/// The simulator's key store: software keys in memory, and the second key
+/// beside the P-256 one unless `alone` (an app from before it).
 actor SoftwareKeys: DeviceKeyStore {
     var keys: [String: SoftwareDeviceKey] = [:]
+    let second = try! SoftwareSecondKey()
+    var alone = false
+    func sign(alone a: Bool) { alone = a }
     var prompts = 0
     func createKey(workspace: String) async throws -> Data {
         let k = SoftwareDeviceKey()
@@ -138,10 +142,10 @@ actor SoftwareKeys: DeviceKeyStore {
         return k.publicKeySPKI
     }
     func hasKey(workspace: String) async -> Bool { keys[workspace] != nil }
-    func sign(_ message: Data, workspace: String, reason: String) async throws -> Data {
+    func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature {
         prompts += 1
         guard let k = keys[workspace] else { throw SignInError.keyUnavailable("no key") }
-        return try k.sign(message)
+        return DeviceSignature(p256: try k.sign(message), mldsa65: alone ? nil : try second.sign(message))
     }
     func deleteKey(workspace: String) async { keys[workspace] = nil }
 }
@@ -512,6 +516,19 @@ if let cmd = ProcessInfo.processInfo.environment["APPLIVE_RESTART"], !cmd.isEmpt
 // 5. Devices and push registration.
 let devices = DeviceInfo.list(json: try await auth.json(APIRequest("GET", AppAuthRoute.devices)))
 check(devices.contains { $0.id == record.deviceId && $0.current }, "GET /devices lists this device as current")
+func secondKeyKnown() async throws -> Bool {
+    let list = try await auth.json(APIRequest("GET", AppAuthRoute.devices))
+    return list["devices"]?.arrayValue?.first { $0["id"]?.stringValue == record.deviceId }?["mldsa65"]?.boolValue == true
+}
+if try await secondKeyKnown() {
+    say("  ok   the workspace knows this device's ML-DSA-65 key: its sign-ins had both signatures")
+    await keys.sign(alone: true)
+    _ = try await auth.signIn()
+    check(try await secondKeyKnown(), "signed in with the P-256 key alone, as an app from before the second one")
+    await keys.sign(alone: false)
+} else {
+    say("  …  this xbind is from before the second key: the P-256 signature was enough")
+}
 let pushKey = PushCrypto.newKeyPair()
 let reg = try await auth.send(PushAPI.register(deviceId: record.deviceId!, handle: Base64URL.encode(Data((0..<24).map { UInt8($0) })),
                                                publicKey: Base64URL.encode(pushKey.publicKey), kinds: PushAPI.appKinds))
@@ -524,6 +541,50 @@ let st = PushState(handle: Base64URL.encode(Data((0..<24).map { UInt8($0) })), r
                    pushWorkspace: status.workspace, publicKey: Base64URL.encode(pushKey.publicKey), kinds: PushAPI.appKinds)
 check(PushMaintenance.plan(state: st, apnsToken: "aa", relay: "https://relay.test", publicKey: st.publicKey!, kinds: PushAPI.appKinds,
                            deviceId: record.deviceId!, server: status) == .none, "push maintenance: nothing to do")
+// The secret of an exchange with the workspace, and — with a development
+// relay that spools (APPLIVE_RELAY_SPOOL=<its -spool-dir>, APPLIVE_RELAY=<its
+// address>; push turned on for the workspace there) — a notification sealed
+// with it, through the relay, opened as the extension opens it.
+@MainActor func usedSecret(_ have: [PushSecret]) async throws -> String? {
+    PushStatus(json: try await auth.json(PushAPI.look(secrets: have.map(\.id)))).devices.first { $0.deviceId == record.deviceId }?.secretId
+}
+if PushAPI.features(try await auth.json(PushAPI.look(secrets: []))).contains(PushAPI.secretFeature) {
+    var handle = st.handle!
+    let env = ProcessInfo.processInfo.environment
+    let relay = try env["APPLIVE_RELAY"].map(ServerOrigin.init(string:))
+    if let relay {
+        let r = try await transport.send(PushRelayAPI.newHandle(apnsToken: String(repeating: "ab", count: 32), topic: "dev.xbin.app", production: false), to: relay)
+        handle = PushRelayAPI.handle(from: try r.json())!
+    }
+    func received(_ secrets: [PushSecret]) async throws -> String? {
+        guard let spool = env["APPLIVE_RELAY_SPOOL"] else { return nil }
+        let before = Set(try FileManager.default.contentsOfDirectory(atPath: spool))
+        let r = try await auth.send(APIRequest("POST", PushAPI.test))
+        let new = Set(try FileManager.default.contentsOfDirectory(atPath: spool)).subtracting(before).filter { $0.hasSuffix(".apns") }
+        guard r.status == 202, let file = new.first,
+              let body = try? JSONValue(parsing: Data(contentsOf: URL(fileURLWithPath: spool + "/" + file))),
+              let e = body["xbin"].flatMap(PushEnvelope.init(json:)) else { return "nothing came (\(r.status))" }
+        if PushCrypto.open(e, privateKey: pushKey.privateKey) != nil { return "X25519 alone" }
+        return PushCrypto.open(e, privateKey: pushKey.privateKey, secrets: secrets.map(\.key)) != nil ? "the secret" : "unopened"
+    }
+    func register(_ x: Data?) async throws -> JSONValue {
+        let pub = Base64URL.encode(pushKey.publicKey)
+        return try await auth.json(x.map { PushAPI.register(deviceId: record.deviceId!, handle: handle, publicKey: pub, kinds: PushAPI.appKinds, exchange: $0) }
+            ?? PushAPI.register(deviceId: record.deviceId!, handle: handle, publicKey: pub, kinds: PushAPI.appKinds))
+    }
+    _ = try await register(nil)
+    if relay != nil { check(try await received([]) == "X25519 alone", "a phone without a secret: its notification is sealed to the X25519 key") }
+    let exchange = try PushCrypto.Exchange()
+    let answer = try await register(exchange.publicKey)
+    let secret = try exchange.secret(from: PushAPI.exchange(answer)!, at: 0)
+    if relay != nil { check(try await received([secret]) == "X25519 alone", "the exchange made, the phone not heard of: still so") }
+    check(try await usedSecret([secret]) == secret.id, "the exchange: both sides name the same secret (\(secret.id))")
+    if relay != nil { check(try await received([secret]) == "the secret", "…and the next notification opens with it alone, through the relay") }
+    let old = PushStatus(json: try await auth.json(APIRequest("GET", PushAPI.registrations))).devices.first { $0.deviceId == record.deviceId }
+    check(old != nil && old?.secretId == nil, "an app from before secrets looks: sealed to the X25519 key again")
+} else {
+    say("  …  this xbind is from before the push secret")
+}
 let unreg = try await auth.send(PushAPI.unregister(deviceId: record.deviceId!))
 check(unreg.status == 204 || unreg.status == 200, "DELETE /devices/push/<id> (\(unreg.status))")
 

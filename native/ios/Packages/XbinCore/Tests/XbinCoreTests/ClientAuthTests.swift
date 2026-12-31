@@ -134,6 +134,25 @@ import Testing
         #expect(await keys.prompts == 2)
     }
 
+    /// A device with a second key sends its signature and that key along; one
+    /// without signs in as before, and the diagnostics say which it was.
+    @Test func bothKeysSign() async throws {
+        let keys = FakeKeys()
+        await keys.add(enrolledRecord().id)
+        for second in [DeviceSignature.Second(publicKey: Data([1, 2]), signature: Data([3])), nil] {
+            let s = FakeServer()
+            await deviceLoginRoutes(s)
+            await keys.setSecond(second)
+            let auth = WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: MemorySessionStore(), clientHeader: "x")
+            let lines = Box<[String]>([])
+            await auth.observeSignIns { e in lines.mutate { $0.append(e.logLine) } }
+            _ = try await auth.signIn()
+            let sent = body(try #require(await s.log.last { $0.path == "/login/device" }))
+            #expect(sent["mldsa65"] == (second == nil ? nil : ["publicKey": "AQI", "signature": "Aw"]))
+            #expect(lines.value.contains { $0.contains(second == nil ? "with the P-256 key;" : "with both keys (P-256, ML-DSA-65);") })
+        }
+    }
+
     @Test func signInFailuresAreTyped() async throws {
         let keys = FakeKeys()
         await keys.add(enrolledRecord().id)

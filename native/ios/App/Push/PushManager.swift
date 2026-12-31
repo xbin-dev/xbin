@@ -143,7 +143,8 @@ final class PushManager {
     func deviceID(_ w: WorkspaceModel) -> String { w.record.deviceId ?? "app-" + String(w.id.prefix(18)) }
 
     /// The workspace's X25519 key, made on first use and shared with the
-    /// extension (Keychain group, after-first-unlock).
+    /// extension (Keychain group, after-first-unlock). It stays: an xbind
+    /// from before secrets, or one put back, seals with it alone.
     private func publicKey(for w: WorkspaceModel) -> String {
         var ring = PushKeyring.load(group: keyGroup)
         // where the extension may fetch its notifications' pictures (D438)
@@ -163,6 +164,11 @@ final class PushManager {
         ring.save(group: keyGroup)
         return Base64URL.encode(pair.publicKey)
     }
+
+    /// The registrations on workspace `ws`, asked as this phone always asks:
+    /// with the secrets it holds, for the workspace seals with no other
+    /// (push.md §1.4).
+    func look(_ ws: String) -> APIRequest { PushAPI.look(secrets: (PushKeyring.load(group: keyGroup)[ws]?.secrets ?? []).map(\.id)) }
 
     private func rememberPushWorkspace(_ w: WorkspaceModel, _ pushWS: String) {
         var ring = PushKeyring.load(group: keyGroup)
@@ -233,7 +239,7 @@ final class PushManager {
         let key = publicKey(for: w)
         let dev = deviceID(w)
         var st = state(w.id)
-        let listed = try? await w.auth.json(APIRequest("GET", PushAPI.registrations))
+        let listed = try? await w.auth.json(look(w.id))
         if let listed { w.inbox.pushFeatures = PushAPI.features(listed) }
         if let listed { health.listed(w.id, listed) }
         let server: PushStatus? = listed.map(PushStatus.init(json:))
@@ -248,6 +254,7 @@ final class PushManager {
                 if let s = server, !s.workspace.isEmpty { rememberPushWorkspace(w, s.workspace) }
                 await maintainStart(w, publicKey: key, deviceId: dev, serverHasIt: listed.flatMap { PushAPI.hasPushToStart($0, deviceId: dev) })
                 await maintainAgentStart(w, publicKey: key, deviceId: dev, listed: listed)
+                await maintainSecret(w, publicKey: key, deviceId: dev, listed: listed)
                 return
             case .newHandle:
                 st.handle = try await newHandle(relay, token)
@@ -284,7 +291,9 @@ final class PushManager {
             setState(st, w.id)
             if !status.workspace.isEmpty { rememberPushWorkspace(w, status.workspace) }
             await maintainStart(w, publicKey: key, deviceId: dev, serverHasIt: PushAPI.hasPushToStart(reg, deviceId: dev))
-            await maintainAgentStart(w, publicKey: key, deviceId: dev, listed: try? await w.auth.json(APIRequest("GET", PushAPI.registrations)))
+            let after = try? await w.auth.json(look(w.id))
+            await maintainAgentStart(w, publicKey: key, deviceId: dev, listed: after)
+            await maintainSecret(w, publicKey: key, deviceId: dev, listed: after)
         } catch {
             health.xbindStep(w.id, error: w.describe(error))
         }
@@ -349,6 +358,27 @@ final class PushManager {
         let reg = PushAPI.register(deviceId: dev, handle: handle, publicKey: key, kinds: kinds(w), startHandle: nil, agentStartHandle: start)
         guard (try? await w.auth.json(reg)) != nil else { return }
         setLiveStart(ls, w.id, service: "dev.xbin.liveagentstart")
+    }
+
+    /// The secret `w` seals with beside the X25519 key (push.md §1.1):
+    /// another one when it uses none that this phone holds, and once a week.
+    /// The phone keeps it first; the workspace uses it from the look after,
+    /// and what came before opens with the former ones.
+    private func maintainSecret(_ w: WorkspaceModel, publicKey key: String, deviceId dev: String, listed: JSONValue?) async {
+        guard let listed, PushAPI.features(listed).contains(PushAPI.secretFeature), let handle = state(w.id).handle else { return }
+        let used = PushStatus(json: listed).devices.first { $0.deviceId == dev }?.secretId
+        let now = Date().timeIntervalSince1970
+        guard PushSecret.wanted(PushKeyring.load(group: keyGroup)[w.id]?.secrets ?? [], used: used, now: now),
+              let exchange = try? PushCrypto.Exchange(),
+              let answer = try? await w.auth.json(PushAPI.register(deviceId: dev, handle: handle, publicKey: key, kinds: kinds(w),
+                                                                   exchange: exchange.publicKey)),
+              let theirs = PushAPI.exchange(answer), let secret = try? exchange.secret(from: theirs, at: now) else { return }
+        var ring = PushKeyring.load(group: keyGroup)
+        guard var e = ring[w.id] else { return }
+        e.secrets = PushSecret.adding(secret, to: e.secrets ?? [])
+        ring.upsert(e)
+        guard ring.save(group: keyGroup), let said = try? await w.auth.json(look(w.id)) else { return }
+        PushHealth.shared.listed(w.id, said)
     }
 
     private func liveStart(_ ws: String, service: String) -> LiveStartState {

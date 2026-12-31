@@ -23,7 +23,7 @@ let package = Package(
         .package(path: "../../ios/Packages/XbinCore"),
         .package(path: "../../ios/Packages/XbinTerm"),
         .package(path: "../../ios/Packages/XbinAgent"),
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.9.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.4.0"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.20.0"),
     ],
     targets: [
