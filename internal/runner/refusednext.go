@@ -33,29 +33,51 @@ const (
 // millions of descriptors, and make each slow to read. A var for the tests.
 var refusedNextFor = time.Second
 
+// refusedNextWait is how long anybody waits for a look. A program can make a
+// read of its own maps wait for ever (for a page that a file system of its own
+// doesn't bring, with the lock of its address space held). Then that was the
+// last look, and what was seen before it stands. A var for the tests.
+var refusedNextWait = 3 * time.Second
+
 // refusedNext is what was seen since xbind started: the tiles and what they
 // use, with the start of the backend that was last seen to, or zero once all
 // that run have started since and none does.
 type refusedNext struct {
-	mu   sync.Mutex
-	at   time.Time // when the last look began
-	seen map[tileUse]time.Time
+	mu      sync.Mutex
+	at      time.Time // when the last look began
+	looking bool      // it isn't over yet
+	seen    map[tileUse]time.Time
+	look    func() // in place of lookRefusedNext, for the tests
 }
 
 type tileUse struct{ tile, what string }
 
 // RefusedNext is which tiles use what of it. It looks first when the last look
-// is older than age.
+// is older than age, and waits refusedNextWait at most.
 func (r *Runner) RefusedNext(age time.Duration) map[string][]string {
 	k, now := &r.refused, r.now()
 	k.mu.Lock()
-	due := now.Sub(k.at) >= age
+	due, look := now.Sub(k.at) >= age && !k.looking, k.look
 	if due {
-		k.at = now // (whoever comes meanwhile doesn't wait)
+		k.at, k.looking = now, true // (whoever comes meanwhile doesn't wait)
 	}
 	k.mu.Unlock()
 	if due {
-		r.lookRefusedNext()
+		if look == nil {
+			look = r.lookRefusedNext
+		}
+		over := make(chan struct{})
+		go func() {
+			look()
+			k.mu.Lock()
+			k.looking = false
+			k.mu.Unlock()
+			close(over)
+		}()
+		select {
+		case <-over:
+		case <-time.After(refusedNextWait):
+		}
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()

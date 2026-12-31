@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -156,8 +157,8 @@ func TestRefusedNext(t *testing.T) {
 	for p, runtime := range map[string]string{"ring": "go", "large": "go", "ns": "go", "node": "node", "vm": "go", "host": "go", "net": "go", "containers": "go", "sealed": "go", "late": "go"} {
 		comps = append(comps, &registry.Component{Path: "apps/" + p, Manifest: registry.Manifest{Runtime: runtime}})
 	}
-	defer func(d time.Duration) { refusedNextFor = d }(refusedNextFor)
-	refusedNextFor = time.Hour
+	defer func(d, w time.Duration) { refusedNextFor, refusedNextWait = d, w }(refusedNextFor, refusedNextWait)
+	refusedNextFor, refusedNextWait = time.Hour, time.Hour
 	r, f, _ := newSeamRunner(t, comps...)
 	r.Sandboxes = sbx.New()
 	r.NetCaps = func(c *registry.Component) bool { return c.Path == "apps/net" }
@@ -231,4 +232,40 @@ func TestRefusedNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("another has no backend any more", time.Hour, "")
+}
+
+// A tile that makes a look at it hang keeps nobody waiting: neither the slow
+// tick nor who asks, and no second look is begun beside it.
+func TestRefusedNextLookThatHangs(t *testing.T) {
+	defer func(w time.Duration) { refusedNextWait = w }(refusedNextWait)
+	refusedNextWait = time.Millisecond
+	r, f, _ := newSeamRunner(t, &registry.Component{Path: "apps/x", Manifest: registry.Manifest{Runtime: "go"}})
+	r.refused.saw(tileUse{"apps/x", useRing}, f.now(), 1)
+	looks, end := make(chan struct{}, 9), make(chan struct{})
+	r.refused.look = func() { looks <- struct{}{}; <-end }
+	for i := range 3 {
+		f.advance(time.Second)
+		if got := fmt.Sprint(r.RefusedNext(0)); got != "map[apps/x:[io_uring]]" {
+			t.Errorf("asked %d times while a look hangs: %s, want what was seen before", i+1, got)
+		}
+	}
+	<-looks
+	if len(looks) != 0 {
+		t.Errorf("%d more looks were begun beside the one that hangs", len(looks))
+	}
+	refusedNextWait = time.Hour
+	close(end)
+	for r.refused.busy() {
+		runtime.Gosched()
+	}
+	f.advance(time.Second)
+	if r.RefusedNext(0); len(looks) != 1 {
+		t.Errorf("once it is over, %d looks when somebody asks, want one", len(looks))
+	}
+}
+
+func (k *refusedNext) busy() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.looking
 }
