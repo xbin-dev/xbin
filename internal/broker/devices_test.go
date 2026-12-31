@@ -128,14 +128,32 @@ func (d testDevice) login(h http.Handler, nonce, sig string) (int, map[string]an
 	return caller{}.do(h, "POST", "/login/device", `{"deviceId":"`+d.id+`","nonce":"`+nonce+`","signature":"`+sig+`"}`)
 }
 
-// second is a login's ML-DSA-65 half as the app sends it.
+// second is a login's ML-DSA-65 half as the app sends it: the key, its
+// signature, and the P-256 key's word for it.
 func (d testDevice) second(t *testing.T, k *mldsa.PrivateKey, nonce string) string {
+	t.Helper()
+	return d.secondVouched(t, k, nonce, d.key)
+}
+
+// secondVouched is second with first as the key that vouches (nil: nobody).
+func (d testDevice) secondVouched(t *testing.T, k *mldsa.PrivateKey, nonce string, first *ecdsa.PrivateKey) string {
 	t.Helper()
 	sig, err := k.Sign(nil, auth.DeviceLoginMessage(d.origin, d.id, nonce), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(auth.SecondKey{PublicKey: base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes()), Signature: base64.RawURLEncoding.EncodeToString(sig)})
+	pub := k.PublicKey().Bytes()
+	out := map[string]string{"publicKey": base64.RawURLEncoding.EncodeToString(pub), "signature": base64.RawURLEncoding.EncodeToString(sig)}
+	if first != nil {
+		digest := sha256.Sum256(pub)
+		sum := sha256.Sum256([]byte(string(auth.DeviceLoginMessage(d.origin, d.id, nonce)) + "\nxbin-device-second-key-v1\n" + base64.RawURLEncoding.EncodeToString(digest[:])))
+		proof, err := ecdsa.SignASN1(rand.Reader, first, sum[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		out["proof"] = base64.RawURLEncoding.EncodeToString(proof)
+	}
+	b, _ := json.Marshal(out)
 	return string(b)
 }
 
@@ -193,6 +211,71 @@ func TestDeviceLoginSecondKey(t *testing.T) {
 	foreign, _ := newTestKey(t)
 	if code, _ := dev.loginBoth(h, nonce, testDevice{key: foreign, id: dev.id}.sign(t, dev.origin, nonce), dev.second(t, k2, nonce)); code != http.StatusUnauthorized {
 		t.Fatalf("the second key let a device in without the first: %d", code)
+	}
+}
+
+// Somebody who can change a login on its way (a proxy that ends TLS) sees the
+// message and can sign it with an ML-DSA key of their own, but can't make the
+// device's P-256 key vouch for that key. So their key is never kept as the
+// device's, whether the device had one or not; the login itself goes through,
+// as its P-256 signature is the phone's.
+func TestDeviceLoginSecondKeyPlanted(t *testing.T) {
+	h, srv, b := deviceStack(t)
+	dev := enroll(t, h, caller{cookie: srv.Auth.NewSession("ann", "")})
+	newKey := func() *mldsa.PrivateKey {
+		k, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	theirs, own := newKey(), newKey()
+	foreign, _ := newTestKey(t)
+	vouchedBefore := ""
+	plants := map[string]func(nonce string) string{
+		"their key, no proof":                   func(n string) string { return dev.secondVouched(t, theirs, n, nil) },
+		"their key, vouched by a key of theirs": func(n string) string { return dev.secondVouched(t, theirs, n, foreign) },
+		"their key, the proof of the phone's own key": func(n string) string {
+			var mine, plant map[string]string
+			_ = json.Unmarshal([]byte(dev.second(t, own, n)), &mine)
+			_ = json.Unmarshal([]byte(dev.secondVouched(t, theirs, n, nil)), &plant)
+			plant["proof"] = mine["proof"]
+			b, _ := json.Marshal(plant)
+			return string(b)
+		},
+		"their key, a proof of an earlier login": func(n string) string {
+			var plant map[string]string
+			_ = json.Unmarshal([]byte(dev.secondVouched(t, own, n, nil)), &plant)
+			plant["proof"] = vouchedBefore
+			b, _ := json.Marshal(plant)
+			return string(b)
+		},
+	}
+	for _, had := range []bool{false, true} {
+		want := ""
+		if had { // the phone's own key first, as it sends it
+			nonce := dev.challenge(t, h)
+			mine := dev.second(t, own, nonce)
+			if code, out := dev.loginBoth(h, nonce, dev.sign(t, dev.origin, nonce), mine); code != http.StatusOK {
+				t.Fatalf("both keys: %d %v", code, out)
+			}
+			var m map[string]string
+			_ = json.Unmarshal([]byte(mine), &m)
+			vouchedBefore = m["proof"]
+			if want = b.Users.Devices("ann")[0].MLDSA65; want == "" {
+				t.Fatal("the phone's own second key isn't kept")
+			}
+		}
+		for name, plant := range plants {
+			nonce := dev.challenge(t, h)
+			code, out := dev.loginBoth(h, nonce, dev.sign(t, dev.origin, nonce), plant(nonce))
+			if code != http.StatusOK {
+				t.Fatalf("%s: the phone can't sign in: %d %v", name, code, out)
+			}
+			if got := b.Users.Devices("ann")[0].MLDSA65; got != want {
+				t.Errorf("%s (the device had a second key: %v): a key was planted: keeps %q, want %q", name, had, got, want)
+			}
+		}
 	}
 }
 

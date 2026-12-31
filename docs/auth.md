@@ -1528,7 +1528,10 @@ second key of the same kind, **ML-DSA-65**, made for when P-256 is no longer
 safe enough: it makes that key by itself, signs with both in one Face ID
 prompt, and `GET /api/xbin/devices` says `mldsa65` for a device that does.
 Today the P-256 signature is what counts, so a phone without the second key,
-or with an app from before it, signs in as ever. Device login needs a user
+or with an app from before it, signs in as ever, and sign-in is no safer for
+the second key yet: it is there so that P-256 alone can be refused one day.
+The P-256 key signs for the second one, so nobody else can name a second key
+for your phone. Device login needs a user
 account — the bootstrap owner token has none.
 
 - **Adding a device.** The shell's top bar → its last button → **Settings** → **Devices** →

@@ -387,6 +387,11 @@ func ParseDeviceKey(b64 string) (*ecdsa.PublicKey, string, error) {
 // base64url) over DeviceLoginMessage(origin, deviceID, nonce) with the
 // device's stored public key.
 func VerifyDeviceSignature(publicKeyB64, origin, deviceID, nonce, sigB64 string) bool {
+	return verifyDeviceKey(publicKeyB64, DeviceLoginMessage(origin, deviceID, nonce), sigB64)
+}
+
+// verifyDeviceKey checks the P-256 key's signature over msg.
+func verifyDeviceKey(publicKeyB64 string, msg []byte, sigB64 string) bool {
 	pub, _, err := ParseDeviceKey(publicKeyB64)
 	if err != nil {
 		return false
@@ -395,7 +400,7 @@ func VerifyDeviceSignature(publicKeyB64, origin, deviceID, nonce, sigB64 string)
 	if err != nil || len(sig) == 0 || len(sig) > 128 {
 		return false
 	}
-	digest := sha256.Sum256(DeviceLoginMessage(origin, deviceID, nonce))
+	digest := sha256.Sum256(msg)
 	return ecdsa.VerifyASN1(pub, digest[:], sig)
 }
 
@@ -408,11 +413,31 @@ func VerifyDeviceSignature(publicKeyB64, origin, deviceID, nonce, sigB64 string)
 type SecondKey struct {
 	PublicKey string `json:"publicKey"` // FIPS 204's encoding, 1952 bytes, base64url
 	Signature string `json:"signature"` // 3309 bytes, base64url; an empty context
+	// Proof is the P-256 key's word that this key is the same device's: its
+	// signature (ASN.1 DER, base64url) over SecondKeyMessage. Without it
+	// whoever can change a login on its way (a proxy that ends TLS) could put
+	// a key of their own beside a signature they can't make, and be the
+	// device on the day the second key counts.
+	Proof string `json:"proof"`
+}
+
+// SecondKeyContext begins what SecondKeyMessage adds to the login's message.
+const SecondKeyContext = "xbin-device-second-key-v1"
+
+// SecondKeyMessage is what the P-256 key signs for the second key with this
+// digest (SHA-256 of the key, base64url): the login's message and two lines,
+//
+//	DeviceLoginMessage(origin, deviceID, nonce) + "\nxbin-device-second-key-v1\n" + digest
+//
+// No login message has six lines, so neither signature stands for the other.
+func SecondKeyMessage(origin, deviceID, nonce, digest string) []byte {
+	return append(DeviceLoginMessage(origin, deviceID, nonce), "\n"+SecondKeyContext+"\n"+digest...)
 }
 
 // Verify checks k's signature over DeviceLoginMessage(origin, deviceID,
-// nonce) and returns the key's digest (SHA-256, base64url).
-func (k SecondKey) Verify(origin, deviceID, nonce string) (digest string, err error) {
+// nonce) and that first, the device's P-256 key (as stored), vouches for k;
+// it returns the key's digest (SHA-256, base64url).
+func (k SecondKey) Verify(first, origin, deviceID, nonce string) (digest string, err error) {
 	raw, err := DecodeB64URL(k.PublicKey)
 	if err != nil {
 		return "", err
@@ -429,8 +454,16 @@ func (k SecondKey) Verify(origin, deviceID, nonce string) (digest string, err er
 		return "", err
 	}
 	sum := sha256.Sum256(raw)
-	return base64.RawURLEncoding.EncodeToString(sum[:]), nil
+	digest = base64.RawURLEncoding.EncodeToString(sum[:])
+	if !verifyDeviceKey(first, SecondKeyMessage(origin, deviceID, nonce, digest), k.Proof) {
+		return "", ErrSecondKeyUnvouched
+	}
+	return digest, nil
 }
+
+// ErrSecondKeyUnvouched: the second key signed, but the P-256 key didn't say
+// that it is the device's (SecondKey.Proof).
+var ErrSecondKeyUnvouched = errors.New("the P-256 key doesn't vouch for this key (proof)")
 
 // NormalizeOrigin reduces a URL to the origin form devices sign:
 // lowercase scheme://host, the port only when it is not the scheme's

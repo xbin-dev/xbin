@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -87,7 +88,7 @@ func TestDeviceLoginSecondKeyVector(t *testing.T) {
 	}
 	var v struct {
 		Origin, DeviceID, Nonce, Message string
-		MLDSA65                          struct{ SeedHex, PublicKey, Signature, Digest string }
+		MLDSA65                          struct{ SeedHex, PublicKey, Signature, Digest, ProofMessage, Proof string }
 	}
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
@@ -101,10 +102,13 @@ func TestDeviceLoginSecondKeyVector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := SecondKey{PublicKey: base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes()), Signature: base64.RawURLEncoding.EncodeToString(sig)}
-	digest, err := second.Verify(vecOrigin, vecDevice, vecNonce)
+	second := SecondKey{PublicKey: base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes()), Signature: base64.RawURLEncoding.EncodeToString(sig), Proof: v.MLDSA65.Proof}
+	digest, err := second.Verify(vecPubKey, vecOrigin, vecDevice, vecNonce)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := string(SecondKeyMessage(vecOrigin, vecDevice, vecNonce, digest)); got != v.MLDSA65.ProofMessage || got != v.Message+"\nxbin-device-second-key-v1\n"+v.MLDSA65.Digest {
+		t.Fatalf("the message the P-256 key signs for the second key: %q", got)
 	}
 	if v.MLDSA65.PublicKey != second.PublicKey || v.MLDSA65.Signature != second.Signature || v.MLDSA65.Digest != digest {
 		b, _ := json.MarshalIndent(map[string]string{"seedHex": v.MLDSA65.SeedHex, "publicKey": second.PublicKey, "signature": second.Signature, "digest": digest}, "  ", "  ")
@@ -115,17 +119,39 @@ func TestDeviceLoginSecondKeyVector(t *testing.T) {
 		"device": {vecOrigin, "dev-ffffffffffffffffffffffff", vecNonce},
 		"nonce":  {vecOrigin, vecDevice, vecNonce[:len(vecNonce)-1] + "B"},
 	} {
-		if _, err := second.Verify(c[0], c[1], c[2]); err == nil {
+		if _, err := second.Verify(vecPubKey, c[0], c[1], c[2]); err == nil {
 			t.Errorf("another %s: verified", name)
 		}
 	}
 	for name, k := range map[string]SecondKey{
-		"no key": {Signature: second.Signature}, "no signature": {PublicKey: second.PublicKey},
-		"a P-256 key": {PublicKey: vecPubKey, Signature: vecSig}, "a P-256 signature": {PublicKey: second.PublicKey, Signature: vecSig},
+		"no key": {Signature: second.Signature, Proof: second.Proof}, "no signature": {PublicKey: second.PublicKey, Proof: second.Proof},
+		"a P-256 key":       {PublicKey: vecPubKey, Signature: vecSig, Proof: second.Proof},
+		"a P-256 signature": {PublicKey: second.PublicKey, Signature: vecSig, Proof: second.Proof},
 	} {
-		if _, err := k.Verify(vecOrigin, vecDevice, vecNonce); err == nil {
+		if _, err := k.Verify(vecPubKey, vecOrigin, vecDevice, vecNonce); err == nil {
 			t.Errorf("%s: verified", name)
 		}
+	}
+	// The first key's word: without it, or with the login's own signature in
+	// its place, or under another P-256 key, the second key isn't the device's.
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(&other.PublicKey)
+	for name, c := range map[string]struct{ first, proof string }{
+		"no proof":                  {vecPubKey, ""},
+		"the login's signature":     {vecPubKey, vecSig},
+		"another device's P-256":    {base64.RawURLEncoding.EncodeToString(der), second.Proof},
+		"a proof that isn't base64": {vecPubKey, "!"},
+	} {
+		k := second
+		k.Proof = c.proof
+		if _, err := k.Verify(c.first, vecOrigin, vecDevice, vecNonce); !errors.Is(err, ErrSecondKeyUnvouched) {
+			t.Errorf("%s: %v, want ErrSecondKeyUnvouched", name, err)
+		}
+	}
+	// …and the proof is no login: the P-256 key's word for a second key
+	// never lets anybody in.
+	if VerifyDeviceSignature(vecPubKey, vecOrigin, vecDevice, vecNonce, second.Proof) {
+		t.Error("the proof verified as a login's signature")
 	}
 }
 

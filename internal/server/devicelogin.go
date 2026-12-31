@@ -403,7 +403,9 @@ func (s *Server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 // has let in: the digest to keep for the device, and what the audit line says
 // it was signed with. Nothing here refuses a login, for a phone may have lost
 // that key or run an app from before it; refusing P-256 alone needs a date.
-// What comes without it from a device that has it is said in the log.
+// A second key is taken only on the word of the first (SecondKey.Proof), so
+// nobody on the way puts one in. What comes without it from a device that
+// has it is said in the log.
 func secondKey(d users.Device, nonce string, k *auth.SecondKey) (digest, keys string) {
 	if k == nil {
 		if d.MLDSA65 != "" {
@@ -411,9 +413,9 @@ func secondKey(d users.Device, nonce string, k *auth.SecondKey) (digest, keys st
 		}
 		return d.MLDSA65, "p256"
 	}
-	digest, err := k.Verify(d.Origin, d.ID, nonce)
+	digest, err := k.Verify(d.PublicKey, d.Origin, d.ID, nonce)
 	if err != nil {
-		slog.Warn("device login: the second key's signature doesn't verify", "device", d.ID, "err", err)
+		slog.Warn("device login: the second key isn't taken", "device", d.ID, "err", err)
 		return d.MLDSA65, "p256"
 	}
 	if d.MLDSA65 != "" && digest != d.MLDSA65 {
