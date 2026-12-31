@@ -956,7 +956,7 @@ func TestASweepLeavesAVolumeSomebodyHas(t *testing.T) {
 }
 
 // A seal in the middle of a blob seed: the copy ends with an error, and not one
-// file lands in plain on the disk where the view was (crit-vol-races, 9).
+// file lands in plain on the disk where the view was.
 func TestASealUnderABlobSeed(t *testing.T) {
 	f := newActFx(t)
 	r := seedRes{name: "pics", typ: "blob", from: f.key("main", "pics"), to: f.key("dev", "pics")}
