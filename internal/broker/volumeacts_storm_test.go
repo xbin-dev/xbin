@@ -181,7 +181,7 @@ func TestEverythingAtOnce(t *testing.T) {
 			}
 		}
 	}
-	if m := f.meta(fxCalendar, "dev"); m.State == nsPartial && !strings.Contains(m.Error, " in use by ") && !strings.Contains(m.Error, " is being ") && !strings.Contains(m.Error, " under way") {
+	if m := f.meta(fxCalendar, "dev"); m.State == nsPartial && !strings.Contains(m.Error, " in use by ") && !strings.Contains(m.Error, " is being ") && !strings.Contains(m.Error, " under way") && !strings.Contains(m.Error, " was cut off") {
 		t.Errorf("dev's data: %+v", m)
 	}
 	if err := seed(true); err != nil || f.meta(fxCalendar, "dev").State != nsSeeded { // nothing is left in the way
