@@ -2862,15 +2862,16 @@ go.dev has a newer one than the pins. The change, in this order:
 4. **Check**: `make check`, `make tile-check`, the same on the oldest Go that the
    tiles promise (`GOTOOLCHAIN=go1.26.0 hack/tile-check.sh`), the integration
    suites `runner`, `test` and `isolated`, `GOCRYPTFS_LOCAL=1 make gocryptfs`.
-5. **Measure the first start after an upgrade**, where every tile is compiled
-   anew: a virtual server with two processors and 2 GB, with 20 small tiles and 5
-   with SQLite that the release before has built, upgraded with the new bundle, and
-   all tiles asked at once when xbind is back. Each must answer, and the kernel
-   must have ended nothing (`dmesg`). On 2026-12-31, on a busy host: the last one
-   answered after 109 s (24 with the Go unchanged), and after 69 s (14) with four
-   processors and 4 GB; with five versions of SQLite after 165 and 128 s. Then
-   restart xbind while the tiles are being built: it must be back in seconds, and
-   go on where it was.
+5. **For a new minor version, measure the first start after an upgrade**, where
+   every tile is compiled anew: virtual servers with two processors and 2 GB, and
+   with one and 1 GB, each with 20 small tiles and 5 with SQLite that the release
+   before has built, upgraded with the new bundle, and all tiles asked at once
+   when xbind is back. Each must answer, and the kernel must have ended nothing
+   (`dmesg`). On 2026-12-31, on a busy host, the last one answered after 49 to
+   109 s with 2 GB (24 with the Go unchanged), after 97 s (22) with 1 GB, where
+   those with SQLite go on as they were, and after 69 s (14) with four processors
+   and 4 GB. Then restart xbind while the tiles are being built: it must be back in
+   seconds, and go on where it was.
 6. **Changelog**, and a migration note when a setting is gone or a module that
    people use doesn't build.
 
