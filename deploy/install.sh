@@ -482,9 +482,14 @@ install_go() {
   go_ok && { ok "Go $(go env GOVERSION | sed 's/^go//') already satisfies >= $GO_MIN"; return; }
   local arch; arch=$(go_arch)
   info "installing Go ${GO_VERSION} to $GO_PREFIX/go"
+  # beside the one that is there: a running xbind builds tiles with that until
+  # the new one is whole, and a download that breaks off leaves it as it was
+  rm -rf "$GO_PREFIX/go.new"
+  mkdir -p "$GO_PREFIX/go.new"
+  curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" | tar -C "$GO_PREFIX/go.new" --strip-components=1 -xzf - \
+    || { rm -rf "$GO_PREFIX/go.new"; die "could not download Go ${GO_VERSION} from go.dev; $GO_PREFIX/go is as it was"; }
   rm -rf "$GO_PREFIX/go"
-  mkdir -p "$GO_PREFIX"
-  curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" | tar -C "$GO_PREFIX" -xzf -
+  mv "$GO_PREFIX/go.new" "$GO_PREFIX/go"
   export PATH="$GO_PREFIX/go/bin:$PATH"
   ok "Go $("$GO_PREFIX/go/bin/go" version | awk '{print $3}')"
 }
@@ -1286,7 +1291,7 @@ UNIT
   sc daemon-reload
   ok "unit written to $UNIT_PATH"
   local old; old=$(older_go)
-  [ -z "$old" ] || warn "tiles are built with the Go $old in $GO_PREFIX/go, as before; its library has known holes that this release's $GO_MIN closes. Update it, or remove $GO_PREFIX/go, and they are built with the newer one"
+  [ -z "$old" ] || warn "tiles are built with the Go $old in $GO_PREFIX/go, as before; its library has known holes that this release's $GO_MIN closes. Update it, or remove $GO_PREFIX/go, then restart xbin, and they are built with the newer one"
 }
 # selinux_relabel — SELinux (Fedora/RHEL), where enforcing: mv from /tmp keeps
 # tmp_t on the unit, and the rootfs cp -a preserved /var/tmp contexts —

@@ -519,3 +519,27 @@ test("Go: an older one of the server's own is kept and named", () => {
   assert.equal(older('devel go1.28-abc\n'), '[]\n', 'one that names no release');
   assert.equal((fn('install_unit').match(/older_go/g) || []).length, 1, 'install_unit says it');
 });
+
+// A build from source replaces an older Go, while xbind still builds tiles with
+// it: at one go, and only once the new one is there whole.
+test('Go: a download that breaks off leaves the one that is there', () => {
+  const at = join(dir, 'go-install'), tgz = join(at, 'go.tgz');
+  mkdirSync(join(at, 'bin'), { recursive: true });
+  const tree = (root, version) => sh(`mkdir -p '${root}/go/bin' && echo ${version} > '${root}/go/VERSION' && printf '#!/bin/sh\\necho go version ${version}\\n' > '${root}/go/bin/go' && chmod +x '${root}/go/bin/go'`);
+  tree(join(at, 'new'), 'go9.9.9');
+  sh(`tar -C '${at}/new' -czf '${tgz}' go`);
+  const install = (curl) => {
+    writeFileSync(join(at, 'bin/curl'), `#!/bin/sh\n${curl}\n`, { mode: 0o755 });
+    return sh(`${['info', 'die', 'go_arch', 'install_go'].map(fn).join('\n')}\ngo_ok() { false; }\nGO_VERSION=9.9.9 GO_MIN=9.9.9 GO_PREFIX='${at}/prefix'\ninstall_go`,
+      { PATH: `${at}/bin:${process.env.PATH}` });
+  };
+  const there = () => sh(`cd '${at}/prefix' && echo * && cat go/VERSION`).out;
+  tree(join(at, 'prefix'), 'go1.1.1');
+  const cut = install(`head -c 150 '${tgz}'; exit 18`);
+  assert.notEqual(cut.code, 0);
+  assert.match(cut.out, /is as it was/);
+  assert.equal(there(), 'go\ngo1.1.1\n');
+  const whole = install(`cat '${tgz}'`);
+  assert.equal(whole.code, 0, whole.out);
+  assert.equal(there(), 'go\ngo9.9.9\n');
+});
