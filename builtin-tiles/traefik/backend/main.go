@@ -17,14 +17,17 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -316,12 +319,62 @@ func reconcile(ctx context.Context) {
 	}
 }
 
+// awaitTraefik returns once traefik serves the certificates that are there, or
+// ctx ends. As soon as this backend answers, a visitor's connection comes: the
+// one that started the tile, or the next after a change to it. Traefik listens
+// before it has read its routes, and gives a certificate of its own meanwhile,
+// which browsers warn of, or none.
+func awaitTraefik(ctx context.Context) {
+	st.mu.Lock()
+	routes, runs := st.routes, st.traefik != nil
+	st.mu.Unlock()
+	if !runs {
+		return
+	}
+	host := ""
+	for _, c := range readCerts(acmeFile()) {
+		if i := slices.IndexFunc(routes, func(r route) bool { return slices.Contains(c.Hosts, r.Host) }); i >= 0 {
+			host = routes[i].Host
+		}
+	}
+	for ctx.Err() == nil && !serves(host) {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// serves: traefik answers, with host's own certificate where it has one.
+func serves(host string) bool {
+	if host == "" || st.withoutTLS() {
+		c, err := net.DialTimeout("tcp", "127.0.0.1:80", time.Second)
+		if err != nil {
+			return false
+		}
+		return c.Close() == nil
+	}
+	// (whether it is a good one is the visitor's to say, not whether it is served)
+	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", "127.0.0.1:443", &tls.Config{ServerName: host, InsecureSkipVerify: true})
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	return c.ConnectionState().PeerCertificates[0].VerifyHostname(host) == nil
+}
+
+func (s *state) withoutTLS() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.set.NoTLS || s.set.Email == ""
+}
+
 func main() {
 	st.set = loadSettings()
 
+	first, done := context.WithTimeout(context.Background(), 3*time.Second) // (xbind gives a start five)
+	reconcile(first)
+	awaitTraefik(first)
+	done()
 	go func() {
 		ctx := context.Background()
-		reconcile(ctx)
 		for range time.Tick(pollEvery) {
 			reconcile(ctx)
 		}
