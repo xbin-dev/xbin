@@ -431,7 +431,7 @@ func TestAViewForOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sealed := range []bool{false, true} {
-		view, done, err := m.MountView(realDB.Label, cipher, at)
+		done, err := m.MountView(realDB.Label, cipher, at)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -451,9 +451,6 @@ func TestAViewForOne(t *testing.T) {
 			if isMounted(at) || len(gocryptfsOn(t, cipher)) > 0 {
 				t.Error("the seal left it")
 			}
-		}
-		if gone := view.Err() != nil; gone != sealed {
-			t.Errorf("sealed %v: what was read through it counts: %v", sealed, view.Err())
 		}
 		if err := done(); err != nil {
 			t.Error(err)

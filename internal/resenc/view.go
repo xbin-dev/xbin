@@ -16,11 +16,10 @@ import (
 // MountView mounts a read-only decrypted view of the ciphertext directory
 // cipher — a held volume, xbind's own — at mount (made here; xbind's own, in
 // the holding area, where no sandbox looks), with resID's key, which is
-// <scopeKey>/<name> of the volume it was. done takes it down again; before
-// that the hold's Err says whether what was read of it counts (a seal).
-func (m *Manager) MountView(resID, cipher, mount string) (h *Held, done func() error, err error) {
+// <scopeKey>/<name> of the volume it was. done takes it down again.
+func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
 	if _, err := os.Lstat(filepath.Join(cipher, confFile)); err != nil && m.available {
-		return nil, nil, fmt.Errorf("%s holds no volume key: %w", cipher, err)
+		return nil, fmt.Errorf("%s holds no volume key: %w", cipher, err)
 	}
 	at := strings.LastIndexByte(resID, '/')
 	return m.mountAlone(Volume{Label: resID, ScopeKey: resID[:max(at, 0)], Name: resID[at+1:], readOnly: true}, absPath(cipher), absPath(mount))
@@ -34,7 +33,7 @@ func (m *Manager) MountView(resID, cipher, mount string) (h *Held, done func() e
 func (m *Manager) Probe(singleTenant bool) error {
 	enc := absPath(filepath.Join(m.root, ".xbin", "resenc-probe"))
 	defer os.RemoveAll(enc)
-	_, done, err := m.mountAlone(Volume{Label: ".probe", SingleTenant: singleTenant}, enc, absPath(filepath.Join(m.root, ".xbin", "resenc", ".probe")))
+	done, err := m.mountAlone(Volume{Label: ".probe", SingleTenant: singleTenant}, enc, absPath(filepath.Join(m.root, ".xbin", "resenc", ".probe")))
 	if err != nil {
 		return err
 	}
@@ -45,19 +44,19 @@ func (m *Manager) Probe(singleTenant bool) error {
 // is a volume that nobody can ask for: it takes its turn among the others'
 // mounts and is ended by a seal as they are. If done couldn't take it down,
 // the next one at dir does that first.
-func (m *Manager) mountAlone(v Volume, cipher, dir string) (h *Held, done func() error, err error) {
+func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	vol := m.volumes[dir] // under its folder's path, which is no volume's key
 	if vol == nil {
 		vol = &volume{scopeKey: v.ScopeKey, name: v.Name, key: dir, cipher: cipher, dir: dir, work: make(chan struct{}, 1), holds: map[*Held]bool{}}
 	}
-	h = &Held{Dir: dir, m: m, vol: vol, who: "xbind", epoch: m.epoch}
+	h := &Held{Dir: dir, m: m, vol: vol, who: "xbind", epoch: m.epoch}
 	if err = m.refusal(h); err == nil {
 		err = vol.take(0)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	m.volumes[dir], vol.holds[h] = vol, true
 	if vol.view != nil {
@@ -72,10 +71,9 @@ func (m *Manager) mountAlone(v Volume, cipher, dir string) (h *Held, done func()
 			_ = os.Remove(dir)
 			delete(m.volumes, dir)
 		}
-		return nil, nil, err
+		return nil, err
 	}
-	h.view = vol.view
-	return h, func() error {
+	return func() error {
 		h.Release()
 		if err := vol.take(workWait); err != nil {
 			return err
