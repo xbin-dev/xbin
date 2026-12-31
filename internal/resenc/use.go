@@ -509,13 +509,25 @@ func (m *Manager) alone(vol *volume) error {
 }
 
 // uncounted says, once for each, that a gocryptfs serves on although nobody
-// has its view (Lost), and answers who that is.
-func (m *Manager) uncounted(vol *volume, still []*leftover) (by string) {
-	by = "a program that xbind doesn't know"
+// has its view (Lost), and answers what is the matter with vol: who that is, or
+// that its gocryptfs only takes its time to end.
+func (m *Manager) uncounted(vol *volume, still []*leftover) (why string) {
 	for _, l := range still {
+		if !l.server.Used() {
+			if why == "" {
+				why = "the gocryptfs of " + vol.key + " hasn't ended yet"
+			}
+			if !l.said {
+				l.said = true
+				slog.Warn("resource encryption: the gocryptfs of a volume that was unmounted takes long to end, as on a slow disk; the volume's next mount waits for it", "volume", vol.key)
+			}
+			continue
+		}
+		by := "a program that xbind doesn't know"
 		if users := l.server.Users(); len(users) > 0 {
 			by = strings.Join(users, ", ")
 		}
+		why = vol.key + " is still in use by " + by
 		if !l.said {
 			l.said = true
 			m.mu.Lock()
@@ -524,7 +536,7 @@ func (m *Manager) uncounted(vol *volume, still []*leftover) (by string) {
 			slog.Error("resource encryption: a volume that was unmounted is still in use by somebody xbind doesn't count; its next mount ends that", "volume", vol.key, "by", by)
 		}
 	}
-	return by
+	return why
 }
 
 // out runs f with mu free, for who holds it: f takes its time, or calls out.

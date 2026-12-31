@@ -22,5 +22,6 @@ func (*daemon) noteView(string)         {}
 func (*daemon) Alive() bool             { return true }
 func (*daemon) Wait(time.Duration) bool { return true }
 func (*daemon) End() error              { return nil }
+func (*daemon) Used() bool              { return false }
 func (*daemon) Users() []string         { return nil }
 func (*daemon) Forget()                 {}

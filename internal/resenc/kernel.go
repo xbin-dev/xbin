@@ -56,6 +56,10 @@ type Server interface {
 	// End ends it, whoever uses its view: all they have open fails from then
 	// on. An error means that it still runs.
 	End() error
+	// Used says whether anybody can have its view still. One whose view nobody
+	// has only finishes what it has to write, and then ends by itself: on a
+	// slow disk that can take a while. It is true where that can't be said.
+	Used() bool
 	// Users names some of the processes that have its view, for the log. It
 	// takes a second at most, and may find none.
 	Users() []string

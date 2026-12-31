@@ -390,6 +390,49 @@ func TestEndsByItself(t *testing.T) {
 	}
 }
 
+// A gocryptfs that hasn't ended when its volume is mounted again, though nobody
+// has its view any more, finishes what it is at: it is waited for, not killed.
+// (It stands still here, as it does behind a slow disk.)
+func TestASlowEndIsWaitedFor(t *testing.T) {
+	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
+		t.Skip(err)
+	}
+	defer unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0)
+	m, _ := testManager(t)
+	t.Cleanup(m.Close)
+	h := realUse(t, m, realDB, "a start")
+	d := h.view.server.(*daemon)
+	if d.conn == 0 {
+		t.Skip("the kernel's list of FUSE connections isn't there (" + fuseConnections + ")")
+	}
+	if err := syscall.Kill(d.pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	h.Release()
+	defer SetGraces(0, busyGrace)()
+	if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 || m.Lost() != 0 || d.Used() || d.Users() != nil {
+		t.Errorf("closed %v, Lost() = %d, used %v by %v", got, m.Lost(), d.Used(), d.Users())
+	}
+	next := make(chan error, 1)
+	go func() {
+		h, err := m.Use(realDB, "a start", 0, nil)
+		if err == nil {
+			h.Release()
+		}
+		next <- err
+	}()
+	if err := syscall.Kill(d.pid, syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	var how syscall.WaitStatus
+	if _, err := syscall.Wait4(d.pid, &how, 0, nil); err != nil || !how.Exited() {
+		t.Errorf("how it ended: %v, signal %v (%v)", how.ExitStatus(), how.Signal(), err)
+	}
+	if err := <-next; err != nil {
+		t.Error(err)
+	}
+}
+
 // A view goes away in the middle of a walk: who asks afterwards hears it. The
 // archivers' walk alone answered no error, with one of four files in it.
 func TestAViewThatGoesInTheMiddle(t *testing.T) {

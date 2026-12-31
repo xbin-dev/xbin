@@ -127,7 +127,7 @@ func (m *Manager) empty(vol *volume) error {
 	if len(still) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s is still in use by %s, so nothing was touched", vol.key, m.uncounted(vol, still))
+	return fmt.Errorf("%s, so nothing was touched", m.uncounted(vol, still))
 }
 
 // nothingMounted is an error if something is mounted in folders all the same:

@@ -677,6 +677,26 @@ func TestUncounted(t *testing.T) {
 	}
 }
 
+// A gocryptfs that takes its time to end, once nobody has its view, is nobody's
+// use: no error in the log, no count. An act touches nothing before it is gone
+// and says why, and the next mount comes after it.
+func TestASlowEnd(t *testing.T) {
+	t.Cleanup(resenc.SetGraces(0, 0)) // (put back after the Manager's end, which would wait, too)
+	r := newRig(t)
+	r.k.Lingers = time.Hour // longer than anybody waits
+	r.use(db, "apps/x").Release()
+	if got := r.CloseIdle(r.later(time.Hour)); len(got) != 1 || r.Lost() != 0 {
+		t.Errorf("closed %v, Lost() = %d", got, r.Lost())
+	}
+	if _, err := r.Exclude([]string{"apps~x"}, "a reset", 0); err == nil || !strings.Contains(err.Error(), "hasn't ended yet, so nothing was touched") {
+		t.Errorf("an act beside it: %v", err)
+	}
+	r.use(db, "apps/x").Release()
+	if r.Lost() != 0 || r.k.Mounts() != 2 {
+		t.Errorf("the next mount: Lost() = %d after %d mounts", r.Lost(), r.k.Mounts())
+	}
+}
+
 // Whether a volume was ever made: yes, no, or that can't be said, which is an
 // error and never a no.
 func TestMade(t *testing.T) {

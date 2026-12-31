@@ -211,9 +211,10 @@ var killGrace = 10 * time.Second
 // whoever uses the view gets errors, and the gocryptfs finishes the writes it
 // is at and ends by itself, in a few milliseconds. A SIGKILL can come in the
 // middle of a write and leave a block that never decrypts again: 5 files of
-// 40 that were being written to, where this left none.
+// 40 that were being written to, where this left none. One whose view nobody
+// has any more is given the same time.
 func (d *daemon) End() error {
-	if d.Wait(0) || d.abort() && d.Wait(killGrace) {
+	if d.Wait(0) || (d.abort() || !d.Used()) && d.Wait(killGrace) {
 		return nil
 	}
 	if d.fd >= 0 {
@@ -275,6 +276,20 @@ func (d *daemon) connection() *os.File {
 	return dir
 }
 
+// Used implements Server: the kernel ends a connection with the last mount and
+// the last open file of its view.
+func (d *daemon) Used() bool {
+	if d.conn == 0 {
+		return true
+	}
+	dir := d.connection()
+	if dir == nil {
+		return false
+	}
+	_ = dir.Close()
+	return true
+}
+
 // abort has the kernel end d's connection; false where it can't be done.
 func (d *daemon) abort() bool {
 	dir := d.connection()
@@ -298,15 +313,8 @@ func (d *daemon) abort() bool {
 // whoever serves it. It takes a second at most: somebody waits for the volume,
 // and there can be hundreds of namespaces.
 func (d *daemon) Users() (out []string) {
-	if d.dev == 0 {
+	if d.dev == 0 || !d.Used() { // (unused, its number is another mount's by now, and that one's users are not d's)
 		return nil
-	}
-	if d.conn != 0 {
-		c := d.connection()
-		if c == nil {
-			return nil // nobody has it any more: the number is somebody else's mount by now, and he uses that one
-		}
-		_ = c.Close()
 	}
 	pids := processes()
 	slices.SortFunc(pids, func(a, b int) int { return b - a }) // the youngest first
