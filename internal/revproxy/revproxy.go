@@ -37,9 +37,9 @@ var soon = 10 * time.Millisecond
 // backend that takes longer over a short answer has its beginning seen too.
 //
 // Where a backend names no Content-Type, Go's server names one by looking at the
-// body that leaves with the header. The header of a small answer used to leave
-// first, so it had none, and it has none now: it would be text/html for what
-// somebody typed, or text/plain for a stylesheet, which the browser refuses then.
+// body that leaves with the header. A small answer goes without all the same: it
+// would be text/html for what somebody typed, or text/plain for a stylesheet,
+// which the browser refuses then.
 //
 // An answer that breaks off is cut off, after what came of it. Without a byte
 // of an answer the closed connection would read as one the request never

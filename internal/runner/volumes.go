@@ -145,8 +145,8 @@ func (r *Runner) takeVolumes(v *registry.Component, dep string, before []*instan
 // before it. Each guest sees the files through a cache of its own, a
 // database's shared memory above all, and that agrees with nobody else's: not
 // with another guest's, nor with an ordinary process on the host. (Asked of
-// what it has, never of its binds: a volume a save has just added used to say
-// "no files", and two guests ran on the first.)
+// what it has, never of its binds, where a volume that a save has just added
+// isn't.)
 func (r *Runner) apart(v *registry.Component, before []*instance, hold *VolumeHold) bool {
 	return len(before) > 0 && hold != nil && len(hold.Held) > 0 && (r.wantsVM(v) || slices.ContainsFunc(before, r.isVM))
 }

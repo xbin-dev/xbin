@@ -167,8 +167,7 @@ func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 
 // dumpKV reads every key of one kv resource's bucket into {key:
 // base64(value)}. A value that doesn't decrypt is left out, and lost is told its
-// key. (It ended main's dump: the archive lacked every key after it, too, and
-// said nothing. For the others it was the end of the backup.)
+// key.
 func (b *Broker) dumpKV(k resKeys, lost func(key string)) (map[string]string, error) {
 	out := map[string]string{}
 	db, err := b.kvDB(k, false)
