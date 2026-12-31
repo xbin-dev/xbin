@@ -106,7 +106,10 @@ func TestAnActCutsOffWhoNeverLetsGo(t *testing.T) {
 		t.Run(who, func(t *testing.T) {
 			f := newActFx(t)
 			c := begins(t, f.dataServer(calDev), request)
-			comes(t, who, func() bool { return f.b.usesOf(nsOf(fxCalendar, "dev")) == 1 })
+			comes(t, who, func() bool {
+				// (a download that hasn't its volume yet is refused, not cut off)
+				return f.b.usesOf(nsOf(fxCalendar, "dev")) == 1 && (who != "a download" || len(f.b.resenc.Holders()) == 1)
+			})
 			if _, err := f.b.ResetDeploymentData(fxCalendar, "dev", "user:ana", false, false, allow, f.stop); err != nil {
 				t.Fatalf("a reset under %s that never ends: %v", who, err)
 			}
@@ -299,7 +302,6 @@ func TestAnActCutsOffABackup(t *testing.T) {
 	})
 	t.Run("a tile's deletion", func(t *testing.T) {
 		quickActs(t)
-		noRemount(t)
 		f := newDelFx(t)
 		fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
 		must(t, f.b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {

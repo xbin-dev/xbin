@@ -1,7 +1,7 @@
 package broker
 
 // restore_unregistered_test.go — a backup's restore is an act for its scope
-// (actVolumeGate), not a view of the registry: into a path no tile is
+// (scopeRefuses), not a view of the registry: into a path no tile is
 // registered at (a disaster recovery into a fresh workspace, a tile removed
 // long ago) its data mounts, is written and recorded, and the tile stands
 // with it after a rescan; a delete's or a restore's hold of the scope still

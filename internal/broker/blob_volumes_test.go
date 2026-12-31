@@ -339,7 +339,7 @@ func TestOldVolumesAreRecordedAtTheUnseal(t *testing.T) {
 	fx := newBlobFx(t)
 	b := fx.b
 	plant(t, fx, fx.mount(t, "files"))
-	if err := b.recordOnly(fx.keys(t, "db"), "filesystem"); err != nil {
+	if err := b.recordOnly(fx.keys(t, "db"), fxCalendar, "filesystem"); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"files", "pics"} {
@@ -456,10 +456,11 @@ func TestTheUnsealTriesAMount(t *testing.T) {
 	}
 }
 
-// recordOnly writes k's record as typ, whatever it says now.
-func (b *Broker) recordOnly(k resKeys, typ string) error {
+// recordOnly writes the record of k, main's volume of scope, as typ, whatever
+// it says now.
+func (b *Broker) recordOnly(k resKeys, scope, typ string) error {
 	if err := os.Remove(b.volumeTypePath(k)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return b.noteVolumeTypeGated(k, typ)
+	return b.noteVolumeType(k, scope, typ, false)
 }

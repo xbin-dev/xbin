@@ -363,12 +363,8 @@ func (b *Broker) restoreVolume(k resKeys, scope, typ, archivedAs string, fresh b
 	if err != nil {
 		return nil, err
 	}
-	note := b.noteVolumeType
-	if fresh {
-		note = b.restoreNoteVolumeType
-	}
-	if err = note(k, scope, typ); err == nil {
-		err = note(k, scope, archivedAs)
+	if err = b.noteVolumeType(k, scope, typ, fresh); err == nil {
+		err = b.noteVolumeType(k, scope, archivedAs, fresh)
 	}
 	var r *os.Root
 	if err == nil {

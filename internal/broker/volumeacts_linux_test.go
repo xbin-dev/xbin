@@ -134,7 +134,6 @@ func under(members map[string]string, prefix string) map[string]string {
 // the backup from before.
 func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 	quickActs(t)
-	noRemount(t)
 	f := sealFx(t)
 	b := f.b
 	realVolumes(t, b, b.barrier.DeriveKey)
@@ -240,7 +239,6 @@ func TestAPersonsFileIsHersToKnow(t *testing.T) {
 // the volume that nothing opens any more.
 func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	quickActs(t)
-	noRemount(t)
 	f := newWipeFx(t)
 	realVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
 	k, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)

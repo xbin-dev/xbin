@@ -20,16 +20,31 @@ import (
 // moment ago leaves. For tests that look into a view, or put something there.
 func useMain(t *testing.T, b *Broker) {
 	t.Helper()
-	b.eachMainVolume(func(scope, typ string, k resKeys) {
-		h, err := b.resenc.Use(resenc.Volume{Label: k.FSLabel, ScopeKey: k.DirKey, Name: k.Name, SingleTenant: b.resSingleTenant(scope, typ)}, "the test", 0, nil)
-		if err != nil {
-			t.Fatalf("%s: %v", k.FSLabel, err)
-		}
-		defer h.Release()
-		if !b.recordHanded(k, scope, typ) {
-			t.Fatalf("%s: its type can't be recorded", k.FSLabel)
-		}
-	})
+	b.eachMainVolume(func(scope, typ string, k resKeys) { usedAs(t, b, k, scope, typ) })
+}
+
+// usedAs has k's volume, of scope, used once as a resource of type typ: made,
+// recorded and mounted, as what a backend or a request leaves.
+func usedAs(t *testing.T, b *Broker, k resKeys, scope, typ string) {
+	t.Helper()
+	h, err := b.resenc.Use(resenc.Volume{Label: k.FSLabel, ScopeKey: k.DirKey, Name: k.Name, SingleTenant: b.resSingleTenant(scope, typ)}, "the test", 0, nil)
+	if err != nil {
+		t.Fatalf("%s: %v", k.FSLabel, err)
+	}
+	defer h.Release()
+	if !b.recordHanded(k, scope, typ) {
+		t.Fatalf("%s: its type can't be recorded", k.FSLabel)
+	}
+}
+
+// tryStart has k's volume, a filesystem of scope's deployment dep, as a start
+// that needs it does, and lets it go again.
+func tryStart(b *Broker, k resKeys, scope, dep string) error {
+	h, err := b.haveOne(&volumeUse{rt: resTarget{Scope: scope, Name: k.Name}, typ: "filesystem", ns: nsOf(scope, dep), k: k}, "a start", 0)
+	if err == nil {
+		h.Release()
+	}
+	return err
 }
 
 // startOf has the volumes of a version of tile, as its runner takes them for a

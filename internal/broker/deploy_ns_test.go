@@ -460,7 +460,6 @@ func TestJoinSeededNamespaceManagerOnly(t *testing.T) {
 // seed's and restore's halves are their cards'; the plane's are its own.
 func TestDataDryRunCreatesNothing(t *testing.T) {
 	f := newNSFx(t)
-	noRemount(t)
 	b := f.b
 	snapshot := func() []string {
 		var out []string

@@ -211,13 +211,11 @@ func (b *Broker) haveOne(u *volumeUse, who string, wait time.Duration) (*resenc.
 // counted as somebody's (resenc.Use), and what it looks at is set before an
 // act waits for those: one of the two always sees the other.
 func (b *Broker) volumeAdmits(id nsID) error {
-	switch down := b.volumesDown(); {
-	case down != "":
+	if down := b.volumesDown(); down != "" {
 		return errDown(down)
-	case b.scopeHeldForDelete(id.scope):
-		return errScopeHeldForDelete
-	case !b.Reg.HasScope(id.scope):
-		return errScopeGone // asked from a view taken before its tile went
+	}
+	if err := b.scopeRefuses(id.scope, false); err != nil {
+		return err
 	}
 	if act := b.busyAct(id); act != "" {
 		return nsBusy(id.dep, act)

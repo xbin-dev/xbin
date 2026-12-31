@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
@@ -133,6 +134,24 @@ func TestPartitionModeAcrossAKilledDelete(t *testing.T) {
 	}
 }
 
+// A delete waits for the record of a volume's type that is just being written:
+// written later it would lie at a place that the delete has emptied.
+func TestADeleteWaitsForARecord(t *testing.T) {
+	b := newDelFx(t).b
+	b.volTypeMu.Lock() // as noteVolumeType has it, once it has looked whether the tile is being deleted
+	held := make(chan func(), 1)
+	go func() { held <- b.holdScopeForDelete(delTile, delTile) }()
+	select {
+	case <-held:
+		t.Error("the delete goes on beside it")
+	case <-time.After(50 * time.Millisecond):
+	}
+	b.volTypeMu.Unlock()
+	if (<-held)(); b.scopeHeldForDelete(delTile) {
+		t.Error("the hold stays")
+	}
+}
+
 // covers D351 — a hand-out or a mount of the tile's volume from a view taken
 // before its delete (a provisioning pass that listed the scopes, a backend
 // start past its gate), carried out at any step of the delete, after it, or
@@ -148,8 +167,8 @@ func TestVolumeBesideDeleteAndRestore(t *testing.T) {
 	k, err := b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
 	must(t, err)
 	stale := func() {
-		b.recordHanded(k, delTile, "filesystem") // EnvFor's, for a start that passed its gate before
-		_, _ = b.mountVolume(k, delTile, "filesystem")
+		b.recordHanded(k, delTile, "filesystem")
+		_, _ = b.actVolume("the test", k, delTile, "filesystem", false)
 	}
 	besideEveryStep(t, func(s tiledelete.Step) { stale() })
 	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
@@ -167,7 +186,7 @@ func TestVolumeBesideDeleteAndRestore(t *testing.T) {
 	if b.recordHanded(k, delTile, "filesystem") {
 		t.Error("a deleted tile's volume is handed out")
 	}
-	if _, err := b.mountVolume(k, delTile, "filesystem"); err == nil || !strings.Contains(err.Error(), "deleted") {
+	if _, err := b.actVolume("the test", k, delTile, "filesystem", false); err == nil || !strings.Contains(err.Error(), "deleted") {
 		t.Errorf("a deleted tile's volume mounts: %v", err)
 	}
 	besideEveryStep(t, func(s tiledelete.Step) { stale() })

@@ -139,37 +139,14 @@ func (b *Broker) volumeType(k resKeys) string {
 
 // noteVolumeType records that k's volume, of scope, is had as a
 // resource of type typ: a backend's type is kept for good, a blob only when
-// there is no record of this volume. Nothing is recorded for a scope a
-// delete or a restore holds, nor for one no tile declares any more
-// (volumeGate): the record would stand at a deleted tile's place.
-func (b *Broker) noteVolumeType(k resKeys, scope, typ string) error {
-	release, err := b.volumeGate(scope)
-	defer release()
-	if err != nil {
-		return err
-	}
-	return b.noteVolumeTypeGated(k, typ)
-}
-
-// restoreNoteVolumeType is noteVolumeType for a backup's restore of
-// scope's own archive (actVolumeGate): its scope may not be registered yet.
-func (b *Broker) restoreNoteVolumeType(k resKeys, scope, typ string) error {
-	release, err := b.actVolumeGate(scope)
-	defer release()
-	if err != nil {
-		return err
-	}
-	return b.noteVolumeTypeGated(k, typ)
-}
-
-// noteVolumeTypeGated is noteVolumeType inside volumeGate, which the
-// caller holds.
-func (b *Broker) noteVolumeTypeGated(k resKeys, typ string) error {
-	if !fileBackedType(typ) {
-		return nil
-	}
-	b.volTypeMu.Lock()
+// there is no record of this volume. Nothing is recorded where scopeRefuses
+// says no (fresh as there): the record would stand at a deleted tile's place.
+func (b *Broker) noteVolumeType(k resKeys, scope, typ string, fresh bool) error {
+	b.volTypeMu.Lock() // (holdScopeForDelete sets its flag under it)
 	defer b.volTypeMu.Unlock()
+	if err := b.scopeRefuses(scope, fresh); err != nil || !fileBackedType(typ) {
+		return err
+	}
 	switch cur := b.volumeType(k); {
 	case backendBound(cur):
 		return nil // a backend's for good
@@ -193,7 +170,7 @@ func (b *Broker) noteVolumeTypeGated(k resKeys, typ string) error {
 // of type typ (the record only ever moves toward a backend's type); false when
 // that can't be recorded — then nothing may be handed.
 func (b *Broker) recordHanded(k resKeys, scope, typ string) bool {
-	if err := b.noteVolumeType(k, scope, typ); err != nil {
+	if err := b.noteVolumeType(k, scope, typ, false); err != nil {
 		slog.Error("resource volume: what it is handed out as can't be recorded: not handed", "res", k.FSLabel, "type", typ, "err", err)
 		return false
 	}
@@ -211,7 +188,7 @@ func (b *Broker) noteOldVolumes() {
 		if b.volumeType(k) != "" || b.volumeID(k) == "" {
 			return // it has its record, as nearly all have; or it was never made
 		}
-		if err := b.noteVolumeType(k, scope, typ); err != nil {
+		if err := b.noteVolumeType(k, scope, typ, false); err != nil {
 			slog.Error("resource volume: what it is can't be recorded", "res", k.FSLabel, "type", typ, "err", err)
 		}
 	})

@@ -41,35 +41,6 @@ func redeclare(t *testing.T, b *Broker, scopeFile, name, typ string) {
 	}
 }
 
-// covers F2 (sweep 2026-11-27 fix round) — the reviewer's probe: a volume
-// beyond main mounted as a blob, then used as a filesystem resource with it
-// still mounted (ensureVolume's fast path), is recorded as the backend's —
-// a deployment's (.deployments/…/fs) and a person's partition's
-// (.partitions/…/fs) alike.
-func TestEnsureVolumeRecordsWhenMounted(t *testing.T) {
-	b, _ := newNSBroker(t)
-	nsFakeVolumes(t, b)
-	dev, err := b.resKeys(resTarget{Scope: fxCalendar, Name: "devpics"}, "dev")
-	if err != nil {
-		t.Fatal(err)
-	}
-	part, err := b.resKeysIn(resTarget{Scope: fxCalendar, Name: "pics"}, util.MainDeployment, util.PartitionKey("alice", "uid-alice"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, k := range map[string]resKeys{"deployment": dev, "partition": part} {
-		if !b.ensureVolume(k, fxCalendar, "blob") || b.volumeType(k) != "blob" {
-			t.Fatalf("%s: the first mount, as a blob: recorded %q", name, b.volumeType(k))
-		}
-		if !b.ensureVolume(k, fxCalendar, "filesystem") {
-			t.Fatalf("%s: the mounted volume, as a filesystem resource: not ready", name)
-		}
-		if got := b.volumeType(k); got != "filesystem" {
-			t.Errorf("%s volume %s: recorded %q after it was ensured as a filesystem resource while mounted, want filesystem", name, k.DirKey, got)
-		}
-	}
-}
-
 // covers F2 (sweep 2026-11-27 fix round) — every hand-out of a volume to a
 // backend records its type first, mounted long before or just now: a start of
 // main, of a deployment, of a person's partition, and of a tile sandbox. Each

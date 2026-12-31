@@ -31,7 +31,6 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	b, f := newNSBroker(t)
 	nsFakeVolumes(t, b)
 	useMain(t, b)
-	noRemount(t)
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
 	key := func(name, dep, pkey string) resKeys {
 		k, err := b.resKeysIn(resTarget{Scope: fxCalendar, Name: name}, dep, pkey)
@@ -43,9 +42,7 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	mainFiles, mainPics := key("files", util.MainDeployment, ""), key("pics", util.MainDeployment, "")
 	devFiles, devPics := key("files", "dev", ""), key("devpics", "dev", "")
 	for _, k := range []resKeys{devFiles, devPics} {
-		if !b.ensureVolume(k, fxCalendar, map[bool]string{true: "filesystem", false: "blob"}[k == devFiles]) {
-			t.Fatal("fixture: dev's volume didn't mount")
-		}
+		usedAs(t, b, k, fxCalendar, map[bool]string{true: "filesystem", false: "blob"}[k == devFiles])
 	}
 	for _, k := range []resKeys{mainFiles, mainPics, devFiles, devPics} {
 		if !recordExists(t, b, k) {
@@ -73,7 +70,7 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	// a person's partition, dropped whole
 	pkey := util.PartitionKey("alice", "uid-alice")
 	part := key("pics", util.MainDeployment, pkey)
-	if !b.ensureVolume(part, fxCalendar, "blob") || !recordExists(t, b, part) {
+	if usedAs(t, b, part, fxCalendar, "blob"); !recordExists(t, b, part) {
 		t.Fatal("fixture: alice's partition volume")
 	}
 	if err := b.dropPartitionNS(partNS(fxCalendar, util.MainDeployment, pkey), "a removal"); err != nil {
@@ -83,7 +80,7 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 		t.Error("a dropped partition left its volume's record")
 	}
 	// every partition of the scope, removed (a partition mode switch)
-	if !b.ensureVolume(part, fxCalendar, "filesystem") || !recordExists(t, b, part) {
+	if usedAs(t, b, part, fxCalendar, "filesystem"); !recordExists(t, b, part) {
 		t.Fatal("fixture: alice's partition volume, again")
 	}
 	if _, err := b.wipePartitionNamespaces(fxCalendar, false); err != nil {
@@ -122,13 +119,10 @@ func TestVolumeIdentityAfterReinit(t *testing.T) {
 		t.Fatalf("fixture: %s %v %q", old, err, b.volumeID(k))
 	}
 	id := b.volumeID(k)
-	noRemount(t)
 	if err := b.removeVolumes("a restore", []resKeys{k}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.mountVolume(k, fxCalendar, "blob"); err != nil {
-		t.Fatal(err)
-	}
+	usedAs(t, b, k, fxCalendar, "blob")
 	if b.volumeID(k) == id || b.volumeID(k) == "" {
 		t.Fatalf("the volume made again has diriv %q (the old one's %q)", b.volumeID(k), id)
 	}

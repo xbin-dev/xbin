@@ -473,9 +473,7 @@ func TestStartTakesNoVolumeFromTheRunningVersion(t *testing.T) {
 				startOf(t, b, fxCalendar, running, dep, "").Release() // it ran: its volumes were made, and recorded as its
 				b.eachMainVolume(func(scope, typ string, k resKeys) {
 					if kk, err := b.resKeys(resTarget{Scope: scope, Name: k.Name}, dep); err == nil && typ == "blob" && scope == fxCalendar {
-						if !b.ensureVolume(kk, scope, typ) { // …and its blobs were written
-							t.Fatal("fixture: ", kk)
-						}
+						usedAs(t, b, kk, scope, typ) // …and its blobs were written
 					}
 				})
 				for i, c := range changes {
@@ -485,7 +483,7 @@ func TestStartTakesNoVolumeFromTheRunningVersion(t *testing.T) {
 						t.Fatal(err)
 					}
 					if c.had {
-						if err := b.noteVolumeType(k, fxCalendar, "sqlite"); err != nil {
+						if err := b.noteVolumeType(k, fxCalendar, "sqlite", false); err != nil {
 							t.Fatal(err)
 						}
 					}

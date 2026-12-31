@@ -200,7 +200,7 @@ func (b *Broker) seedVolume(k resKeys, scope, typ string) (*resenc.Held, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := b.noteVolumeType(k, scope, typ); err != nil {
+	if err := b.noteVolumeType(k, scope, typ, false); err != nil {
 		h.Release()
 		return nil, err
 	}

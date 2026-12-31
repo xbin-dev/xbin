@@ -938,9 +938,7 @@ func TestDeploymentArchiveNoFollow(t *testing.T) {
 	f := newBkFx(t, true)
 	b := f.b
 	k := f.ns.keys(bkTile, "dev", "files")
-	if !b.ensureVolume(k, bkTile, "filesystem") {
-		t.Fatal("the fake volume didn't mount")
-	}
+	usedAs(t, b, k, bkTile, "filesystem")
 	mount := b.resMount(k, false)
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("s"), 0o644); err != nil {

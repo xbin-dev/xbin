@@ -67,9 +67,8 @@ func (b *Broker) excludeVolumes(act string, folders ...string) (done func(), err
 		end, err = b.resenc.Exclude(folders, act, cutWait)
 	}
 	if err == nil {
-		return sync.OnceFunc(func() { end(); remountMain(b) }), nil
+		return end, nil
 	}
-	remountMain(b)
 	why := b.hostErr(err).Error()
 	if used := (*resenc.InUseError)(nil); errors.As(err, &used) {
 		is := "is"
@@ -129,26 +128,16 @@ func (b *Broker) waitForVolumes(act string, folders ...string) error {
 	return err
 }
 
-// remountMain has main's volumes mounted again after an act that took them
-// down. FOR THE TIME IN BETWEEN: a start of main's still refuses a volume that
-// isn't mounted (fsReady). It goes, with its two calls above, once a start
-// mounts what it uses. (A variable: tests of what an act leaves switch it off.)
-var remountMain = (*Broker).MountEncrypted
-
 // actVolume has k's volume, a resource of scope declared as typ, mounted for
 // who, an act of xbind's own ("a backup"), until it is let go. A view that is
 // up is taken in the mode it is in. fresh: scope may not be registered yet
-// (actVolumeGate), for a restore of the tile that roots it.
+// (scopeRefuses).
 func (b *Broker) actVolume(who string, k resKeys, scope, typ string, fresh bool) (*resenc.Held, error) {
 	if b.resenc == nil {
 		return nil, resenc.ErrNoGocryptfs
 	}
 	v := resenc.Volume{Label: k.FSLabel, ScopeKey: k.DirKey, Name: k.Name, SingleTenant: b.resSingleTenant(scope, typ), AsMounted: true}
-	return b.resenc.Use(v, who, 0, func() error {
-		done, err := b.volumeGateFor(scope, fresh) // a look is enough: a delete sets its flag, then waits for who was counted before
-		done()
-		return err
-	})
+	return b.resenc.Use(v, who, 0, func() error { return b.scopeRefuses(scope, fresh) })
 }
 
 // openTop opens the top folder of a view that is had, for a walk of it.

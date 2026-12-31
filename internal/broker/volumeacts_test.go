@@ -44,14 +44,6 @@ func quickActs(t *testing.T) {
 	t.Cleanup(func() { actWait, cutWait = was, cut })
 }
 
-// noRemount leaves main's volumes as an act leaves them (remountMain).
-func noRemount(t *testing.T) {
-	t.Helper()
-	was := remountMain
-	remountMain = func(*Broker) {}
-	t.Cleanup(func() { remountMain = was })
-}
-
 // has has k's volume, a resource of scope of type typ, mounted for who, until
 // it is let go: a backend, a sandbox, a download.
 func has(t *testing.T, b *Broker, who string, k resKeys, scope, typ string) *resenc.Held {
@@ -76,7 +68,6 @@ var calVolumes = map[string]string{"files": "filesystem", "db": "sqlite", "pics"
 func newActFx(t *testing.T) *actFx {
 	t.Helper()
 	quickActs(t)
-	noRemount(t)
 	b, plane := newNSBroker(t)
 	f := &actFx{seedFx: &seedFx{nsFx: &nsFx{t: t, b: b, root: b.Reg.Root}, plane: plane}, arch: &memArchiver{keys: map[string][]memVersion{}, unseal: unsealWith(b)}}
 	f.k = fakeVolumes(t, b, b.barrier.DeriveKey)
@@ -413,7 +404,7 @@ func TestAStoppedSeedIsAlone(t *testing.T) {
 		seedRun = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
 			if c.Argv[0] == "cp" {
 				for _, dep := range []string{"main", "dev"} {
-					_, err := f.b.mountVolume(f.key(dep, "files"), fxCalendar, "filesystem") // another tile of the scope starts
+					err := tryStart(f.b, f.key(dep, "files"), fxCalendar, dep) // another tile of the scope starts
 					late = append(late, fmt.Sprint(dep, " ", errors.Is(err, resenc.ErrAct)))
 				}
 			}
@@ -672,7 +663,6 @@ func restoreReqOf(tile, dep string) deployments.RestoreRequest {
 func TestADeleteUnderADownload(t *testing.T) {
 	quickActs(t)
 	cutWait = 20 * time.Millisecond
-	noRemount(t)
 	f := newDelFx(t)
 	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
 	key, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
@@ -769,7 +759,6 @@ func downloadHeld(t *testing.T, f *delFx, mark string) (id string, key resKeys, 
 // tar comes to them: the download ends short, never like a whole one.
 func TestASealUnderTheArchiveOfADeletedTile(t *testing.T) {
 	quickActs(t)
-	noRemount(t)
 	f := newWipeFx(t)
 	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
 	_, _, w, ended := downloadHeld(t, f, "Recovery archive of the deleted tile")
@@ -788,7 +777,6 @@ func TestASealUnderTheArchiveOfADeletedTile(t *testing.T) {
 // Where no volume can be mounted now, the download says so before it starts.
 func TestTheArchiveGoesWithoutAVolumeThatNothingOpens(t *testing.T) {
 	quickActs(t)
-	noRemount(t)
 	f := newWipeFx(t)
 	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
 	key, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
@@ -831,7 +819,6 @@ func TestTheArchiveGoesWithoutAVolumeThatNothingOpens(t *testing.T) {
 // one whose client has stopped reading.
 func TestARestoreEndsTheDownloadsOfTheArchive(t *testing.T) {
 	quickActs(t)
-	noRemount(t)
 	f := newWipeFx(t)
 	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
 	id, key, _, ended := downloadHeld(t, f, "a report")
@@ -860,7 +847,6 @@ func TestARestoreEndsTheDownloadsOfTheArchive(t *testing.T) {
 func TestASwitchUnderADownload(t *testing.T) {
 	quickActs(t)
 	cutWait = 20 * time.Millisecond // (this download can't be cut off)
-	noRemount(t)
 	manifest := func(partition string) string {
 		return `{"runtime":"go"` + partition + `,"uses":[{"target":"res:apps/docs/db","role":"writer"},{"target":"res:apps/docs/files","role":"writer"}]}`
 	}
