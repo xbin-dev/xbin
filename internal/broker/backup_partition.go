@@ -32,7 +32,6 @@ package broker
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -45,7 +44,6 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -57,8 +55,8 @@ func partitionArchiveKey(tile, dep, pkey string) string {
 	return partitionArchivePrefix + util.TileKey(tile) + "." + cmp.Or(dep, util.MainDeployment) + "." + pkey
 }
 
-func partitionSeal(tile, dep, pkey string) archiveSeal {
-	return archiveSeal{partitionBackupSubject(tile, cmp.Or(dep, util.MainDeployment), pkey), tile, backup.KindPartition}
+func partitionSeal(tile string, a archivedPartition) archiveSeal {
+	return archiveSeal{partitionBackupSubject(tile, cmp.Or(a.dep, util.MainDeployment), a.pkey), tile, backup.KindPartition}
 }
 
 // archivedPartition is one person's partition of a tile as a backup finds
@@ -170,9 +168,7 @@ func (b *Broker) backupPartitions(c *registry.Component, provider string, sealed
 		}
 		key := partitionArchiveKey(c.Path, a.dep, a.pkey)
 		written = append(written, a.dep+"/"+a.pkey) // a PUT that failed may have stored it all the same
-		if _, err := b.putArchive(provider, key, partitionSeal(c.Path, a.dep, a.pkey), func(bw *backup.Writer) error {
-			return b.writePartitionArchive(bw, c, a)
-		}); err != nil {
+		if err := b.putPartitionArchive(c, provider, key, a); err != nil {
 			out.Failed = append(out.Failed, a.whose()+": "+err.Error())
 			slog.Warn("backup: a person's partition isn't archived", "tile", c.Path, "deployment", a.dep, "partition", a.pkey, "err", err)
 			continue
@@ -181,6 +177,23 @@ func (b *Broker) backupPartitions(c *registry.Component, provider string, sealed
 	}
 	b.notePartitionArchives(provider, c.Path, written) // retention finds them once the partition is gone (backup_partition_index.go)
 	return out
+}
+
+// putPartitionArchive archives partition a of c under key: its namespace's
+// volumes are mounted for that long only, unless its instance has them.
+func (b *Broker) putPartitionArchive(c *registry.Component, provider, key string, a archivedPartition) error {
+	var data *archiveData
+	if a.ns {
+		var err error
+		if data, err = b.holdData(partNS(c.Scope, a.dep, a.pkey), b.partitionResources(c.Scope, a.dep)); err != nil {
+			return err
+		}
+		defer data.drop()
+	}
+	_, err := b.putArchive(provider, key, partitionSeal(c.Path, a), func(bw *backup.Writer) error {
+		return b.writePartitionArchive(bw, c, a, data)
+	})
+	return err
 }
 
 // partitionResources are the resources a person's partition keeps in its
@@ -201,95 +214,25 @@ func (b *Broker) partitionResources(scope, dep string) map[string]registry.Resou
 }
 
 // writePartitionArchive streams partition a of tile c: a schema-3 manifest
-// naming whose it is, its namespace's data (when c roots its scope), then
-// its records. A namespace an act holds (a reset, a restore, a removal)
-// fails it: the next backup takes it.
-func (b *Broker) writePartitionArchive(bw *backup.Writer, c *registry.Component, a archivedPartition) error {
-	if b.vaultSealed() {
-		return errVaultSealed
-	}
-	id := partNS(c.Scope, a.dep, a.pkey)
-	var declared map[string]registry.Resource
-	if a.ns {
-		if act := b.busyAct(id); act != "" {
-			return nsBusy(a.dep, act)
-		}
-		declared = b.partitionResources(c.Scope, a.dep)
-	}
+// naming whose it is, its namespace's data (when c roots its scope; else data
+// is nil), as a deployment archive lays data out, then its records.
+func (b *Broker) writePartitionArchive(bw *backup.Writer, c *registry.Component, a archivedPartition, data *archiveData) error {
 	m := backup.Manifest{Schema: backup.SchemaSplit, Kind: backup.KindPartition, Component: c.Path, Scope: c.Scope,
 		ScopeRoot: c.Scope == c.Path, Resources: map[string]string{}, XBinVersion: b.Version,
 		Created: time.Now().UTC().Format(time.RFC3339), Includes: []string{"partition"},
 		Partition: &backup.PartitionRef{ID: a.pkey, User: a.user, UID: a.uid, Deployment: a.dep}, SealedData: b.sealedDataFormat(c.Path)}
-	if a.ns {
-		m.Includes = append(m.Includes, "data")
-		for name, res := range declared {
-			m.Resources[name] = res.Type
-		}
+	if data != nil {
+		m.Includes, m.Resources = append(m.Includes, "data"), data.resources()
 	}
 	if err := bw.Manifest(m); err != nil {
 		return err
 	}
-	if a.ns {
-		if err := b.writePartitionData(bw, c.Scope, a.dep, a.pkey, declared); err != nil {
+	if data != nil {
+		if err := b.writeData(bw, data); err != nil {
 			return err
 		}
 	}
-	return b.writePartitionRecords(bw, c.Path, a, id)
-}
-
-// writePartitionData archives a person's namespace of scope in dep as a
-// deployment archive lays data out: its kv file's buckets decoded, each
-// volume that was ever written read through its decrypted view — held
-// (resenc.Hold), so the idle unmount leaves it while it is read (PD-48),
-// and walked beneath its top, never following a link out.
-func (b *Broker) writePartitionData(bw *backup.Writer, scope, dep, pkey string, declared map[string]registry.Resource) error {
-	kv := map[string]map[string]string{}
-	for _, name := range slices.Sorted(maps.Keys(declared)) {
-		k, err := b.resKeysIn(resTarget{Scope: scope, Name: name}, dep, pkey)
-		if err != nil {
-			return err
-		}
-		switch typ := declared[name].Type; {
-		case typ == "kv":
-			release := b.usePartitionKV(k.NS) // the idle close leaves it meanwhile
-			kv[name], err = b.dumpNSKV(k)
-			release()
-			if err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
-		case fileBackedType(typ) && b.resenc != nil && b.resenc.Encrypted(k.DirKey, k.Name):
-			if err := b.archiveVolume(bw, k, scope, typ); err != nil {
-				return err
-			}
-		}
-	}
-	if len(kv) == 0 {
-		return nil
-	}
-	j, _ := json.Marshal(kv)
-	return bw.File(backup.KVName, 0o644, j)
-}
-
-// archiveVolume writes one of a partition's volumes into bw, held for the
-// length of the walk. A volume the backup mounted itself leaves idle at
-// once (resenc.Expire): the disk monitor's next idle pass unmounts it —
-// unless something holds it or its instance runs by then — so a backup of a
-// tile with many people doesn't keep each person's volume mounted for the
-// whole idle time (PD-48).
-func (b *Broker) archiveVolume(bw *backup.Writer, k resKeys, scope, typ string) error {
-	mounted := volumeMounted(b.resenc, k)
-	release := b.holdPartitionVolume(k)
-	defer func() {
-		release()
-		if !mounted && resenc.PartitionVolume(k.DirKey) {
-			b.resenc.Expire(k.DirKey, k.Name)
-		}
-	}()
-	if !b.ensureVolume(k, scope, typ) {
-		return fmt.Errorf("%s can't be mounted to be archived", k.Name)
-	}
-	prefix := map[string]string{"sqlite": backup.SQLitePrefix, "filesystem": backup.FSPrefix, "blob": backup.BlobPrefix}[typ]
-	return bw.TreeBeneath(prefix+k.Name+"/", b.resMount(k, false), nil)
+	return b.writePartitionRecords(bw, c.Path, a, partNS(c.Scope, a.dep, a.pkey))
 }
 
 // maxPartitionRecord bounds each record file a partition archive carries.

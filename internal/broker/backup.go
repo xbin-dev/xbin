@@ -1,7 +1,6 @@
 package broker
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,8 +70,10 @@ func (b *Broker) termDir(comp string) string {
 // deployment is the primary; archives lists the deployment archives written
 // before it, which a tile with a record names in its manifest. A split
 // archive (a sealed workspace's, schema 3; split non-nil) holds no data: it
-// names the data archive written before it, if any (backup_seal.go).
-func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives map[string]string, split *splitBackup) error {
+// names the data archive written before it, if any (backup_seal.go). data is
+// that of a plaintext workspace's archive, for a tile that roots its scope,
+// else nil.
+func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives map[string]string, split *splitBackup, data *archiveData) error {
 	scope, isRoot := b.Reg.Scope(c.Path)
 	includes := []string{"source"}
 	m := backup.Manifest{
@@ -87,14 +88,14 @@ func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives 
 		// and its data's format rides along for the restore (D227)
 		includes, m.SealedData = nil, b.sealedDataFormat(c.Path)
 	}
-	if isRoot {
-		scope = b.mainDeclared(c.Path, scope)
-		m.Resources = map[string]string{}
-		for name, res := range scope.Resources {
-			m.Resources[name] = res.Type
-		}
+	switch {
+	case data != nil:
+		m.Resources = data.resources()
 		includes = append(includes, "data")
-	} else {
+	case isRoot:
+		m.Resources = resourceTypes(b.mainDeclared(c.Path, scope).Resources)
+		includes = append(includes, "data")
+	default:
 		m.Scope = c.Scope // data belongs to an ancestor scope; not this component's to hold
 	}
 	if _, err := os.Stat(b.termDir(c.Path)); err == nil && !c.Sealed {
@@ -132,10 +133,8 @@ func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives 
 			return err
 		}
 	}
-	// Resource data (only when this component roots its scope, and inline
-	// only in a plaintext workspace's archive).
-	if isRoot && split == nil {
-		if err := b.writeScopeData(bw, c.Path, scope); err != nil {
+	if data != nil {
+		if err := b.writeData(bw, data); err != nil {
 			return err
 		}
 	}
@@ -159,89 +158,6 @@ func skipSource(rel string) bool {
 	// the backup, so a restore is a full, re-pullable clone). Still drop
 	// node_modules (reproducible) and .xbin (runtime layers).
 	return top == "node_modules" || top == ".xbin"
-}
-
-func (b *Broker) writeScopeData(bw *backup.Writer, scopePath string, scope *registry.ScopeManifest) error {
-	// Data is read through the decrypted view (the archive is sealed under a
-	// backup key instead, backup_seal.go); that needs the vault unsealed.
-	if b.vaultSealed() {
-		return fmt.Errorf("vault sealed — unseal before backing up encrypted resources")
-	}
-	kv := map[string]map[string]string{} // resource -> {key: base64(value)}
-	for name, res := range scope.Resources {
-		k, err := b.resKeys(resTarget{Scope: scopePath, Name: name}, util.MainDeployment)
-		if err != nil {
-			return err
-		}
-		switch res.Type {
-		case "sqlite":
-			// sqlite is a gocryptfs mount dir like filesystem (it holds the db,
-			// but a tile may keep other files there too — e.g. use it as $HOME),
-			// so back up the whole decrypted dir, not just <name>.sqlite*.
-			if err := bw.Tree(backup.SQLitePrefix+name+"/", b.resMount(k, false), nil); err != nil {
-				return err
-			}
-		case "filesystem":
-			if err := bw.Tree(backup.FSPrefix+name+"/", b.resMount(k, false), nil); err != nil {
-				return err
-			}
-		case "blob":
-			if err := bw.Tree(backup.BlobPrefix+name+"/", b.resMount(k, false), nil); err != nil {
-				return err
-			}
-		case "kv":
-			kv[name] = b.dumpKV(k)
-		}
-	}
-	if len(kv) > 0 {
-		j, _ := json.Marshal(kv)
-		return bw.File(backup.KVName, 0o644, j)
-	}
-	return nil
-}
-
-// addFile tars an on-disk file if it exists (sidecars like -wal may be absent).
-func addFile(bw *backup.Writer, tarName, osPath string) error {
-	f, err := os.Open(osPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	return bw.Stream(tarName, 0o644, fi.Size(), f)
-}
-
-// dumpKV reads every key of one kv resource's bucket into {key:
-// base64(value)}.
-func (b *Broker) dumpKV(rk resKeys) map[string]string {
-	out := map[string]string{}
-	db, err := b.kvDB(rk, false)
-	if err != nil || db == nil {
-		return out
-	}
-	_ = db.View(func(tx *bolt.Tx) error {
-		bk := tx.Bucket([]byte(rk.Bucket))
-		if bk == nil {
-			return nil
-		}
-		return bk.ForEach(func(k, v []byte) error {
-			// Store decrypted values: the tar holds them plain, and the
-			// archive is sealed under a backup key (backup_seal.go).
-			pv, err := b.decodeKV(rk.KVLabel, append([]byte(nil), v...))
-			if err != nil {
-				return err // sealed / undecodable — abort the backup
-			}
-			out[string(k)] = base64.StdEncoding.EncodeToString(pv)
-			return nil
-		})
-	})
-	return out
 }
 
 func (b *Broker) cronJobsFor(comp string) []json.RawMessage {
@@ -335,12 +251,18 @@ func (b *Broker) backupTileWith(comp string, every bool) (string, map[string]str
 		return "", nil, parts, err
 	}
 	var sp *splitBackup
-	if split {
-		if sp, err = b.putDataArchive(c, provider); err != nil {
-			return "", nil, parts, err
+	var data *archiveData
+	if root, isRoot := b.Reg.Scope(comp); split {
+		sp, err = b.putDataArchive(c, provider)
+	} else if isRoot {
+		if data, err = b.holdData(nsOf(comp, util.MainDeployment), b.mainDeclared(comp, root).Resources); err == nil {
+			defer data.drop()
 		}
 	}
-	v, err := b.putArchive(provider, backupKey(comp), mainSeal(comp), func(bw *backup.Writer) error { return b.writeBackup(bw, c, archives, sp) })
+	if err != nil {
+		return "", nil, parts, err
+	}
+	v, err := b.putArchive(provider, backupKey(comp), mainSeal(comp), func(bw *backup.Writer) error { return b.writeBackup(bw, c, archives, sp, data) })
 	if err == nil && sp != nil && archiveVersion.MatchString(v) {
 		b.noteDataRef(provider, comp, v, dataRefOf(sp.data))
 	}

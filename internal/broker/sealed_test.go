@@ -93,7 +93,11 @@ func getKV(t *testing.T, b *Broker) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := base64.StdEncoding.DecodeString(b.dumpKV(rk)["k"])
+	kv, err := b.dumpKV(rk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := base64.StdEncoding.DecodeString(kv["k"])
 	return string(v)
 }
 
@@ -105,9 +109,7 @@ func archiveOf(t *testing.T, b *Broker, comp string) (backup.Manifest, []string,
 	}
 	var buf bytes.Buffer
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}

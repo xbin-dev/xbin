@@ -270,7 +270,16 @@ func (b *Broker) putDeploymentArchives(c *registry.Component, provider string, e
 // putDeploymentArchive archives deployment dep's data of root tile c under
 // dep's own key.
 func (b *Broker) putDeploymentArchive(c *registry.Component, provider, dep string) (string, error) {
-	return b.putArchive(provider, archiveKey(c.Path, dep), deploymentSeal(c.Path, dep), func(bw *backup.Writer) error { return b.writeDeploymentArchive(bw, c, dep) })
+	declared, err := b.declaredIn(c.Path, dep)
+	if err != nil {
+		slog.Warn("backup: resources left out of a deployment archive", "tile", c.Path, "deployment", dep, "err", err)
+	}
+	data, err := b.holdData(nsOf(c.Path, dep), declared)
+	if err != nil {
+		return "", err
+	}
+	defer data.drop()
+	return b.putArchive(provider, archiveKey(c.Path, dep), deploymentSeal(c.Path, dep), func(bw *backup.Writer) error { return b.writeDeploymentArchive(bw, c, dep, data) })
 }
 
 // gateNamespaces holds, exclusively, the write gate of every namespace

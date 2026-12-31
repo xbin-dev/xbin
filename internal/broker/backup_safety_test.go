@@ -57,6 +57,23 @@ func fakeVolumes(t *testing.T, b *Broker, derive func(label string) ([]byte, err
 	return k
 }
 
+// writePlain writes c's whole archive into bw, as a plaintext workspace's
+// backup does.
+func writePlain(t *testing.T, b *Broker, bw *backup.Writer, c *registry.Component) {
+	t.Helper()
+	var data *archiveData
+	if root, isRoot := b.Reg.Scope(c.Path); isRoot {
+		var err error
+		if data, err = b.holdData(nsOf(c.Path, util.MainDeployment), b.mainDeclared(c.Path, root).Resources); err != nil {
+			t.Fatal(err)
+		}
+		defer data.drop()
+	}
+	if err := b.writeBackup(bw, c, nil, nil, data); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // outsideUntouched fails if anything but want lives in dir.
 func outsideUntouched(t *testing.T, dir string, want map[string]string) {
 	t.Helper()
@@ -362,9 +379,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	c, _ := b.Reg.Component(comp)
 	var buf bytes.Buffer
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}

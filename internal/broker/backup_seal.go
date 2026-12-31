@@ -58,6 +58,10 @@ func (b *Broker) putArchive(provider, key string, s archiveSeal, write func(*bac
 
 // putSealed is putArchive, also answering the id of the subkey the archive
 // is sealed under ("" for a plaintext one).
+//
+// Whether the archive is whole is the writer's to say, not the archiver's: one
+// that doesn't notice that its upload was cut short answers a version all the
+// same. That version is deleted again.
 func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*backup.Writer) error) (string, string, error) {
 	sealed, err := b.sealing()
 	if err != nil {
@@ -71,39 +75,52 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 		}
 	}
 	pr, pw := io.Pipe()
-	defer pr.Close() // an archiver that answers without reading the body releases the writer
+	written := make(chan error, 1)
 	go func() {
-		var out io.Writer = pw
-		var sw io.WriteCloser
-		if sealed {
-			var err error
-			sw, err = backup.NewSealedWriter(pw, subkey, id, s.kind)
-			clear(subkey) // the archive's key is derived; the subkey isn't needed again
-			if err != nil {
-				pw.CloseWithError(err)
-				return
+		err := func() error {
+			var out io.Writer = pw
+			var sw io.WriteCloser
+			if sealed {
+				var err error
+				sw, err = backup.NewSealedWriter(pw, subkey, id, s.kind)
+				clear(subkey) // the archive's key is derived; the subkey isn't needed again
+				if err != nil {
+					return err
+				}
+				out = sw
 			}
-			out = sw
-		}
-		bw := backup.NewWriter(out)
-		err := write(bw)
-		if err == nil {
-			err = bw.Close()
-		}
-		if err == nil && sw != nil {
-			err = sw.Close()
-		}
+			bw := backup.NewWriter(out)
+			if err := write(bw); err != nil {
+				return err
+			}
+			if err := bw.Close(); err != nil || sw == nil {
+				return err
+			}
+			return sw.Close()
+		}()
 		pw.CloseWithError(err)
+		written <- err
 	}()
 	code, resp, err := b.archiveCall("PUT", provider, "/archive/"+key, pr, id)
-	if err != nil {
-		return "", "", err
-	}
-	if code >= 400 {
-		return "", "", fmt.Errorf("archiver %s: %s", provider, firstLine(string(resp)))
-	}
+	pr.Close() // an archiver that answers without reading the body releases the writer
+	werr := <-written
 	var out struct{ Version string }
 	_ = json.Unmarshal(resp, &out)
+	switch cut := errors.Is(werr, io.ErrClosedPipe); {
+	case werr != nil && !cut:
+		err = werr
+	case err != nil:
+	case code >= 400:
+		err = fmt.Errorf("archiver %s: %s", provider, firstLine(string(resp)))
+	case cut:
+		err = fmt.Errorf("archiver %s answered before it had read the whole archive", provider)
+	}
+	if err != nil {
+		if code < 400 && archiveVersion.MatchString(out.Version) {
+			_, _, _ = b.archiveDo("DELETE", provider, "/archive/"+key+"/versions/"+out.Version, nil)
+		}
+		return "", "", err
+	}
 	return out.Version, id, nil
 }
 
@@ -151,11 +168,20 @@ func (b *Broker) putDataArchive(c *registry.Component, provider string) (*splitB
 	}
 	sp := &splitBackup{id: hex.EncodeToString(rnd[:])}
 	scope, isRoot := b.Reg.Scope(c.Path)
-	if !isRoot || len(b.mainDeclared(c.Path, scope).Resources) == 0 {
+	if !isRoot {
+		return sp, nil // no data of its own
+	}
+	declared := b.mainDeclared(c.Path, scope).Resources
+	if len(declared) == 0 {
 		return sp, nil // no data: no data archive
 	}
+	data, err := b.holdData(nsOf(c.Path, util.MainDeployment), declared)
+	if err != nil {
+		return nil, err
+	}
+	defer data.drop()
 	key := dataArchiveKey(c.Path)
-	v, id, err := b.putSealed(provider, key, dataSeal(c.Path), func(bw *backup.Writer) error { return b.writeDataArchive(bw, c, sp.id) })
+	v, id, err := b.putSealed(provider, key, dataSeal(c.Path), func(bw *backup.Writer) error { return b.writeDataArchive(bw, c, sp.id, data) })
 	if err != nil {
 		return nil, fmt.Errorf("archiving its data: %w", err)
 	}
@@ -168,24 +194,14 @@ func (b *Broker) putDataArchive(c *registry.Component, provider string) (*splitB
 
 // writeDataArchive is a data archive: the manifest, then the scope's main
 // data as a schema-1 main archive lays it out.
-func (b *Broker) writeDataArchive(bw *backup.Writer, c *registry.Component, backupID string) error {
-	sm, _ := b.Reg.Scope(c.Path)
-	scope := b.mainDeclared(c.Path, sm)
+func (b *Broker) writeDataArchive(bw *backup.Writer, c *registry.Component, backupID string, data *archiveData) error {
 	m := backup.Manifest{Schema: backup.SchemaSplit, Kind: backup.KindData, Component: c.Path, Scope: c.Path, ScopeRoot: true,
-		Resources: map[string]string{}, XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339), Includes: []string{"data"},
+		Resources: data.resources(), XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339), Includes: []string{"data"},
 		BackupID: backupID, SealedData: b.sealedDataFormat(c.Path)}
-	if scope != nil {
-		for name, res := range scope.Resources {
-			m.Resources[name] = res.Type
-		}
-	}
 	if err := bw.Manifest(m); err != nil {
 		return err
 	}
-	if scope == nil {
-		return nil
-	}
-	return b.writeScopeData(bw, c.Path, scope)
+	return b.writeData(bw, data)
 }
 
 // fetchArchive GETs one version of key from provider.

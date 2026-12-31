@@ -220,9 +220,7 @@ func TestRestoreKeepsPermissionBits(t *testing.T) {
 	c, _ := b.Reg.Component(comp)
 	buf.Reset()
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}
