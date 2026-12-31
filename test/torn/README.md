@@ -33,7 +33,7 @@ It is a module of its own (`GOWORK=off`). From the repository's root:
 
 | | |
 |---|---|
-| `make torn` | the short run, some 5,000 states: what `make integration` runs as its suite `torn` |
+| `make torn` | the short run, some 4,000 states: what `make integration` runs as its suite `torn` |
 | `make torn TORN=-full` | all workloads with all settings, some 400,000 states |
 | `make torn TORN='-full -only "^large, WAL FULL 4096"'` | some of it (`-list` shows the names) |
 | `make torn TORN='-full -keep /some/folder'` | keep the first bad states of each kind in a new folder; each is printed with the line that judges it again |
