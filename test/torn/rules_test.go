@@ -1,8 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -343,6 +346,39 @@ func TestGoesOnFromACut(t *testing.T) {
 			if got := r.allowed(0, at, lack{names: -1, all: -1}, -1); got != want {
 				t.Errorf("seen %v: after a cut at call %d it may hold %v, want %v", seen, at, got, want)
 			}
+		}
+	}
+}
+
+// TestTimes: the time that a program gives to a file is in the journal like all
+// that is done to files, so whatever was changed after it is no newer after any cut.
+func TestTimes(t *testing.T) {
+	const own, db = 1, 2
+	base := []op{{kind: opCreate, file: own, name: "own"}, {kind: opCreate, file: db, name: "db"}, {kind: opWrite, file: db, data: []byte("old")}}
+	dated, written := op{kind: opTime, file: own}, op{kind: opWrite, file: db, data: []byte("new")}
+	for _, c := range []struct {
+		ops  []op
+		want string // what of the two may be newer than before
+	}{
+		{[]op{dated, written}, "none, own, own and db"},
+		{[]op{written, dated}, "db, none, own and db"},
+		{[]op{written}, "db, none"},
+	} {
+		r := &recording{base: base, ops: c.ops, plain: map[string]string{}, other: &others{}}
+		seen := map[string]bool{}
+		for _, s := range (&cutter{r: r, roles: r.rolesOf(), later: true}).make(1 << 20) {
+			var newer []string
+			for i := range s.files {
+				if s.files[i].later {
+					newer = append(newer, map[int]string{own: "own", db: "db"}[s.files[i].num])
+				}
+			}
+			slices.Sort(newer)
+			slices.Reverse(newer)
+			seen[cmp.Or(strings.Join(newer, " and "), "none")] = true
+		}
+		if got := strings.Join(slices.Sorted(maps.Keys(seen)), ", "); got != c.want {
+			t.Errorf("%v: newer is %s, want %s", c.ops, got, c.want)
 		}
 	}
 }

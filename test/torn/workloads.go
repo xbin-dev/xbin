@@ -100,8 +100,16 @@ var workloads = []*workload{
 
 // reopen is what the next start does with a database after a cut: whoever
 // opens it first has it put right, and goes on. A second cut may come at any
-// moment of that.
-var reopen = &workload{name: "cut again", run: useAgain}
+// moment of that. The next start is ten minutes after the first cut, as a server
+// takes some until it has its power back and is up. A program that goes by the
+// times of files has to know then that what it put right itself, before the
+// second cut, isn't the work of another.
+//
+// reopenAtOnce is right after it, as when only the program was killed.
+var (
+	reopen       = &workload{name: "cut again", run: useAgain}
+	reopenAtOnce = &workload{name: "cut again at once", run: useAgain}
+)
 
 // The same with the old program: after the cut somebody went back to the last
 // release, and then the power went once more. What the program under

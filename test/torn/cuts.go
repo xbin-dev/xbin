@@ -237,7 +237,7 @@ func (c *cutter) powerCuts(d *disk, yield func(one)) {
 	points := []int{d.at}
 	for i := d.journal; i < d.at; i++ {
 		o := &d.ops[i]
-		if o.names() || o.kind == opSetSize || o.kind == opAttr || o.kind == opXattr {
+		if o.names() || o.kind == opSetSize || o.kind == opAttr || o.kind == opXattr || o.kind == opTime {
 			points = append(points, i)
 			what := fmt.Sprintf("the journal of names ends before call %d (%v of %s)", i, o.kind, c.roles[o.file].name)
 			yield(one{class: class{"names cut", c.roles[o.file].part, "new", during}, journal: i, pick: newest{}, how: say("%s, all else is there", what)})

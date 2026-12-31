@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
@@ -43,13 +44,14 @@ const (
 	opRename                // name in dir is now name2 in dir2
 	opAttr                  // mode
 	opXattr                 // the extended attribute name is now data (nil: gone)
+	opTime                  // its time became the present one, by a call for that
 	opSync                  // fsync or fdatasync (data is true) of a file
 	opSyncDir               // fsync of a folder
 	opSyncAll               // syncfs or sync: everything
 )
 
 func (k opKind) String() string {
-	return [...]string{"write", "length", "allocate", "create", "mkdir", "symlink", "link", "unlink", "rmdir", "rename", "mode", "xattr", "sync", "sync of folder", "sync of everything"}[k]
+	return [...]string{"write", "length", "allocate", "create", "mkdir", "symlink", "link", "unlink", "rmdir", "rename", "mode", "xattr", "time", "sync", "sync of folder", "sync of everything"}[k]
 }
 
 // op is one recorded call. Files and folders have numbers of our own, given
@@ -486,7 +488,7 @@ func (n *recNode) Setattr(ctx context.Context, h fs.FileHandle, in *fuse.SetAttr
 	}
 	atime, aok := in.GetATime()
 	mtime, mok := in.GetMTime()
-	if aok || mok { // times are nothing we judge
+	if aok || mok {
 		ts := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Nsec: unix.UTIME_OMIT}}
 		if aok {
 			ts[0], _ = unix.TimeToTimespec(atime)
@@ -497,6 +499,12 @@ func (n *recNode) Setattr(ctx context.Context, h fs.FileHandle, in *fuse.SetAttr
 		if err := unix.UtimesNanoAt(unix.AT_FDCWD, p, ts, 0); err != nil {
 			return fs.ToErrno(err)
 		}
+	}
+	if mok { // a program may go by it (stateFile.later)
+		if d := time.Since(mtime); d.Abs() > time.Minute {
+			n.r.fail("%s was given another time than the present one", p)
+		}
+		n.r.add(op{kind: opTime, file: n.id()})
 	}
 	if size, ok := in.GetSize(); ok {
 		f, ok := h.(*recFile)

@@ -156,8 +156,11 @@ func (o *options) again2(r *result) (out []*result, err error) {
 			chosen = append(chosen, choice{w, i})
 		}
 	}
-	choose(reopen, pick(torn, o.again*3/4+1))
-	choose(reopen, pick(whole, o.again-len(chosen)))
+	second := pick(torn, o.again*3/4+1)
+	second = append(second, pick(whole, o.again-len(second))...)
+	for i, n := range second {
+		choose([]*workload{reopen, reopenAtOnce}[i%2], []int{n})
+	}
 	if o.old != nil && o.prog != nil && o.old.bin != o.prog.bin {
 		choose(goBack, pick(own, o.again))
 		choose(goBackAtOnce, pick(own, (o.again+2)/3))
@@ -286,7 +289,7 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 		return nil, err
 	}
 	res.encrypted = o.prog != nil
-	c := &cutter{r: r, roles: r.rolesOf(), mixes: o.mixes, seed: o.seed ^ seedOf(res.String()+res.after), later: res.w == goBack}
+	c := &cutter{r: r, roles: r.rolesOf(), mixes: o.mixes, seed: o.seed ^ seedOf(res.String()+res.after), later: res.w == goBack || res.w == reopen}
 	res.states, res.cut = c.make(most), c
 	res.outs = make([]outcome, len(res.states))
 	res.steps = c.syncs()
