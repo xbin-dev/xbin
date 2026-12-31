@@ -1073,7 +1073,8 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    with tile where it is one volume; of a
                                    person's partition whose and the
                                    resource. No dismiss: it goes once a
-                                   mount works, or with the volume.
+                                   mount works, with the volume, or once its
+                                   tile doesn't declare the resource any more.
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's

@@ -16,6 +16,7 @@ package broker
 // (docs/partitions.md).
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -223,15 +224,17 @@ const unmountableKind = "unmountable-volume"
 // time somebody needed them: what needs one doesn't start, and only an admin can
 // bring back a key that is lost, or change what the server allows. A row for each
 // cause, which is the same for all of them where the server allows no more mounts.
-// It goes once a mount works, or with the volume.
+// It goes once a mount works, with the volume, or once nobody declares it: that is
+// how an old one that nothing opens is let be.
 func (b *Broker) unmountable() (out []Alert) {
 	if b.resenc == nil {
 		return nil
 	}
 	of := map[string][]string{} // why → the volumes
 	for key, err := range b.resenc.Failures() {
-		if o := b.volumeOwnerOf(path.Dir(key)); o.scope != "" && !b.Reg.HasScope(o.scope) {
-			continue // its tile is gone
+		o := b.volumeOwnerOf(path.Dir(key))
+		if res, unread := b.declaredIn(o.scope, cmp.Or(o.dep, util.MainDeployment)); res[path.Base(key)].Type == "" && unread == nil {
+			continue // its tile is gone, or has no such resource any more
 		}
 		if inner := errors.Unwrap(err); inner != nil {
 			err = inner // without the volume's name

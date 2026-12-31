@@ -283,4 +283,12 @@ func TestAVolumeThatCantBeMountedIsAnAlert(t *testing.T) {
 	if got := rows(admin); len(got) != 1 || strings.Contains(got[0].Message, "deployment dev") {
 		t.Errorf("after dev's reset: %+v", got)
 	}
+	// nor is one that its tile doesn't declare any more: nobody will need it
+	nsWrite(t, b.Reg.Root, map[string]string{fxCalendar + "/scope.json": `{"resources":{"files":{"type":"filesystem"}}}`})
+	if err := b.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(admin); len(got) != 1 || !strings.HasPrefix(got[0].Message, "files of apps/calendar's user:ada partition couldn't be mounted") {
+		t.Errorf("without db in scope.json: %+v", got)
+	}
 }
