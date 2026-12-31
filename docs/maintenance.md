@@ -870,11 +870,11 @@ names, are compiled once for the server:
 | `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
 
 - **Made by xbind itself**: the library 20 s after a start that finds it missing,
-  SQLite's part after the first build of a tile whose go.mod files name that
-  version (that build compiles its own). `<go>` stands for the Go that builds,
-  by its programs' paths, sizes and times (`goID`): after an update of the host's
-  Go the next build has the new one's made, without a network, and what the old
-  one compiled is removed. Each part is a confined run that is given nothing of
+  SQLite's part after a build of a tile whose go.mod files name that version,
+  and either at once for a build that waits for it (below). `<go>` stands for the
+  Go that builds, by its programs' paths, sizes and times (`goID`): after an
+  update of the host's Go the next build has the new one's made, without a
+  network, and what the old one compiled is removed. Each part is a confined run that is given nothing of
   the workspace, behind everything else (nice 19, first to go when memory runs
   out, in a cgroup leaf of the least weight where cgroups are delegated).
   SQLite's sources come from the host's module cache, or from the operator's
@@ -884,6 +884,17 @@ names, are compiled once for the server:
   SQLite), or less than 3 GB on the drive, it waits. A part that can't be made,
   for instance without a network for SQLite's sources, is tried again after ten
   minutes, then ever more rarely. Builds go on without it meanwhile.
+- **A build that begins with an empty cache waits for them** (`awaitShared`): a new
+  tile's, and after an update of Go every tile's. The first of them has made what
+  it lacks, with all processors and whatever memory is free, and the others wait
+  for that, five minutes at most. Without it each tile compiles Go's library for
+  itself. A server with four processors and 4 GB ended 14 compilers for want of
+  memory at such a start with 25 tiles, and half of the tiles stayed down; one
+  with two and 2 GB answered for none of them in 25 minutes. A part that couldn't
+  be made isn't waited for in the next ten minutes.
+- **As many builds run at once as the memory holds** (`buildRoom`): one for each
+  512 MB and two for each processor at most; one that has modules to compile that
+  no cache has takes the room of three.
 - **For Go 1.26 and later, without settings of the operator's** (`goSettings`):
   otherwise each tile compiles for itself, as before.
 - **Used through `bx __go-cache`**, which the go command runs in place of its

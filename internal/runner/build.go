@@ -239,14 +239,15 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			g.work = &w
 		}
 	}
-	placed := true
-	if confine.Isolated() { // without a sandbox nothing can be shown at another path
+	placed, anew := true, false // anew: with nothing in a cache of its own yet
+	if confine.Isolated() {     // without a sandbox nothing can be shown at another path
 		id, err := goID()
 		if err != nil {
 			return &BuildError{Output: "go toolchain: " + err.Error()}
 		}
 		g.place, placed = placeOf(g.gocache, id)
 		g.caches.constant = g.place.At != ""
+		anew = !placed && g.caches.constant
 	}
 	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
 	if g.work != nil {
@@ -272,6 +273,9 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	if g.work != nil {
 		_, needs = g.work.Reads()
 	}
+	if anew {
+		r.awaitShared(needs)
+	}
 	g.caches = r.sharedFor(g.place, needs)
 	defer r.askShared(needs) // for the builds after this one, which has what is there now
 	if !placed {
@@ -289,6 +293,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	}
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
+	defer buildRoom(anew && (g.caches.library == "" || len(needs) > 0 && !g.caches.sources))() // heavy: what no cache has yet
 	for {
 		out, err := r.goBuildOnce(c, entry, g, began)
 		if err == nil || !r.withLess(c, &g, out) {
@@ -519,6 +524,47 @@ func NonPrimaryBuildTurn() func() {
 	nonPrimaryBuilds <- struct{}{}
 	var once sync.Once
 	return func() { once.Do(func() { <-nonPrimaryBuilds }) }
+}
+
+// buildTurns are the turns that all builds take, by the machine's memory. A
+// build of a tile's own code takes some 200 MB (two go commands, a compiler,
+// the linker); one that has whole modules or Go's library to compile takes a
+// gigabyte and more, and counts as heavy. After an upgrade of xbind every tile
+// that is open is built at once, and more builds than fit take the memory from
+// each other until none gets on or the kernel ends them: a tile whose build was
+// ended stays down.
+var buildTurns = sync.OnceValue(func() (turns struct{ all, heavy chan struct{} }) {
+	all, heavy := roomFor(runtime.NumCPU(), HostMemory())
+	turns.all, turns.heavy = make(chan struct{}, all), make(chan struct{}, heavy)
+	return turns
+})
+
+// roomFor is how many builds run at once on a machine, and how many of them
+// can be heavy. (One that is said to have 2 GB shows a little less.)
+func roomFor(cpus int, mem int64) (all, heavy int) {
+	return max(2, min(2*cpus, int((mem+1<<28)>>29))), max(1, min(cpus/2, int((mem+1<<28)/(3<<29))))
+}
+
+// buildRoom waits until there is room for a build, and returns its release. A
+// heavy one takes the room of three. (There is always enough of it for as many
+// as have a heavy turn, so none waits for another's.)
+func buildRoom(heavy bool) (release func()) {
+	turns, n := buildTurns(), 1
+	if heavy {
+		turns.heavy <- struct{}{}
+		n = min(3, cap(turns.all))
+	}
+	for range n {
+		turns.all <- struct{}{}
+	}
+	return func() {
+		for range n {
+			<-turns.all
+		}
+		if heavy {
+			<-turns.heavy
+		}
+	}
 }
 
 // realDir reports whether p is a directory, not a symlink to one.

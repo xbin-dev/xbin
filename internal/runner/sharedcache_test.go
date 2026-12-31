@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -299,8 +300,9 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 	plainGo(t)
 	r := tilesThatRequire(t, map[string]string{"nothing": "", "other": "\nrequire modernc.org/sqlite v1.2.3\n", "now": sqliteLines()})
 	putIn(t, r.Root, ".xbin/cache/tile", "") // no build gets as far as its sandbox: here is none
-	tried := make(chan bool, 8)
-	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 << 40 }})
+	r.SetSharedGo(SharedGo{Bx: "/i/bx"})
+	var tried []string
+	r.builds.shared.fill = func(name, _ string) error { tried = append(tried, name); return errors.New("not here") }
 	id, err := goID()
 	if err != nil {
 		t.Fatal(err)
@@ -313,13 +315,18 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 		}
 	}
 	putIn(t, r.sharedDir(), sqliteName()+"/go.mod", sqliteMod) // …and what is left of a part whose sources somebody deleted
-	r.StartSharedGo(0)
-	defer r.StopSharedGo()
 	_, _ = r.build(r.tile(t, "now"))
-	select {
-	case <-tried:
-	case <-time.After(time.Minute):
-		t.Error("a tile that names SQLite was built, and nothing makes its part")
+	if err := r.makeShared(t.Context()); err == nil || !slices.Equal(tried, []string{sqliteName()}) {
+		t.Errorf("after a build of a tile that names SQLite: %q tried, %v", tried, err)
+	}
+
+	// a tile that begins with an empty cache has it made before its own build
+	r.StartSharedGo(time.Hour)
+	defer r.StopSharedGo()
+	tried, r.builds.shared.failed = nil, nil
+	_, _ = r.build(r.tile(t, "now"))
+	if !slices.Equal(tried, []string{sqliteName()}) {
+		t.Errorf("before the build of a tile that names SQLite: %q tried", tried)
 	}
 }
 
