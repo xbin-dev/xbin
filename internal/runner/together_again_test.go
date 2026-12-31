@@ -74,6 +74,7 @@ func TestTogetherSavedWhileItIsBuilt(t *testing.T) {
 		g.up("a", "b")
 		reached, open := g.park(kind + " b")
 		run := g.change(false, "a", "b")
+		reached() // or the next gate would stop this version of b
 		g.waits(kind, "a")
 		reached() // (or this build would stop at the next gate)
 		again, build := g.park("build b")

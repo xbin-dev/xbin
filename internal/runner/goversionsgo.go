@@ -260,7 +260,7 @@ func (r *Runner) goList(ctx context.Context, c *registry.Component, entry string
 	var cmd confine.Cmd
 	if r.Isolate {
 		var dirs []string
-		cmd, dirs, err = r.goBuildCmd(c, entry, goBuild{outDir: dir})
+		cmd, dirs, err = r.goBuildCmd(c, entry, goBuild{outDir: dir, work: &deps.Work{GoWork: content}})
 		if err != nil {
 			return nil, err
 		}

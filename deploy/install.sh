@@ -228,8 +228,8 @@ REPO_URL="${XBIN_REPO_URL:-https://github.com/xbin-dev/xbin}"
 REF="${XBIN_REF:-master}"
 SUBID_START="${XBIN_SUBID_START:-100000}"
 SUBID_COUNT="${XBIN_SUBID_COUNT:-65536}"
-GO_VERSION="${XBIN_GO_VERSION:-1.26.3}"   # go.mod requires >= this
-GO_MIN="1.26.3"
+GO_VERSION="${XBIN_GO_VERSION:-1.27.5}"   # go.mod requires >= this
+GO_MIN="1.27.5"                           # (a build from source replaces an older one)
 
 # Optional: skip building by pointing at prebuilt artifacts.
 XBIN_SRC="${XBIN_SRC:-}"                 # existing repo checkout
@@ -464,19 +464,35 @@ preflight_user() {
 }
 
 # ---- Dependencies ---------------------------------------------------------
+# path_go: the version of the `go` on PATH, its own: in a checkout, whose go.mod
+# may ask for a newer one, it would fetch that and name it.
+path_go() { GOTOOLCHAIN=local go env GOVERSION 2>/dev/null | sed 's/^go//'; }
 go_ok() { # true if a `go` >= $GO_MIN is on PATH
   have go || return 1
-  local v; v=$(go env GOVERSION 2>/dev/null | sed 's/^go//') || return 1
+  local v; v=$(path_go) || return 1
   [ -n "$v" ] || return 1
   printf '%s\n%s\n' "$GO_MIN" "$v" | sort -V -C
 }
+# older_go: the Go in $GO_PREFIX/go when it is older than this release's. Tiles
+# are built with that one, for the unit's PATH has it before the base image's,
+# and only a build from source brings it up to date: whoever put it there may
+# want it as it is.
+older_go() {
+  local v; v=$(sed -n '1s/^go\([0-9.]*\).*/\1/p' "$GO_PREFIX/go/VERSION" 2>/dev/null) || true
+  if [ -n "$v" ] && ! printf '%s\n%s\n' "$GO_MIN" "$v" | sort -V -C; then printf '%s' "$v"; fi
+}
 install_go() {
-  go_ok && { ok "Go $(go env GOVERSION | sed 's/^go//') already satisfies >= $GO_MIN"; return; }
+  go_ok && { ok "Go $(path_go) already satisfies >= $GO_MIN"; return; }
   local arch; arch=$(go_arch)
   info "installing Go ${GO_VERSION} to $GO_PREFIX/go"
+  # beside the one that is there: a running xbind builds tiles with that until
+  # the new one is whole, and a download that breaks off leaves it as it was
+  rm -rf "$GO_PREFIX/go.new"
+  mkdir -p "$GO_PREFIX/go.new"
+  curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" | tar -C "$GO_PREFIX/go.new" --strip-components=1 -xzf - \
+    || { rm -rf "$GO_PREFIX/go.new"; die "could not download Go ${GO_VERSION} from go.dev; $GO_PREFIX/go is as it was"; }
   rm -rf "$GO_PREFIX/go"
-  mkdir -p "$GO_PREFIX"
-  curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" | tar -C "$GO_PREFIX" -xzf -
+  mv "$GO_PREFIX/go.new" "$GO_PREFIX/go"
   export PATH="$GO_PREFIX/go/bin:$PATH"
   ok "Go $("$GO_PREFIX/go/bin/go" version | awk '{print $3}')"
 }
@@ -1277,6 +1293,8 @@ UNIT
   selinux_relabel
   sc daemon-reload
   ok "unit written to $UNIT_PATH"
+  local old; old=$(older_go)
+  [ -z "$old" ] || warn "tiles are built with the Go $old in $GO_PREFIX/go, as before; its library has known holes that this release's $GO_MIN closes. Update it, or remove $GO_PREFIX/go, then restart xbin, and they are built with the newer one"
 }
 # selinux_relabel — SELinux (Fedora/RHEL), where enforcing: mv from /tmp keeps
 # tmp_t on the unit, and the rootfs cp -a preserved /var/tmp contexts —
@@ -1403,7 +1421,7 @@ build_plan() {
   # Toolchain.
   if [ "$BUILD_FROM_SOURCE" = 1 ]; then
     if [ "$MODE" = system ]; then
-      if go_ok; then inplace "Go $(go env GOVERSION 2>/dev/null | sed 's/^go//') ≥ $GO_MIN"
+      if go_ok; then inplace "Go $(path_go) ≥ $GO_MIN"
       else plan install_go "install Go $GO_VERSION to $GO_PREFIX/go"; fi
       if have podman || have docker; then
         plan ensure_engine "use container build engine: $(have podman && echo podman || echo docker)"
@@ -1413,7 +1431,7 @@ build_plan() {
     else
       # user mode: distro tools were verified in preflight; only Go may install.
       inplace "distro tools verified (no root needed from here on)"
-      if go_ok; then inplace "Go $(go env GOVERSION 2>/dev/null | sed 's/^go//') ≥ $GO_MIN"
+      if go_ok; then inplace "Go $(path_go) ≥ $GO_MIN"
       else plan install_go "install Go $GO_VERSION to $GO_PREFIX/go (no root: user-dir tarball)"; fi
       plan ensure_engine "use container build engine: rootless $(have podman && echo podman || echo docker)"
     fi

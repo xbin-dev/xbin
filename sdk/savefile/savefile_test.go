@@ -213,7 +213,7 @@ func TestWriteAgainstAnotherSave(t *testing.T) {
 		looks := 0
 		err := d.write("editor", func(dir Dir, name string, fi os.FileInfo) error {
 			if looks++; looks == 3 { // of what came out
-				if !strings.Contains(locksOf(t, fi), "LEASE") {
+				if !leased(t, fi) {
 					t.Error("what came out is looked at without a lease on it")
 					return is("base")(dir, name, fi)
 				}
@@ -284,6 +284,18 @@ func TestWriteAgainstAnotherSave(t *testing.T) {
 			t.Errorf("its other name holds %q", d.text("g.js"))
 		}
 	})
+}
+
+// leased reports whether there is a lease on fi's file. The kernel gives
+// /proc/locks a page at a time, and a list that changes in between, as on a busy
+// machine, can leave out a line: one that isn't there is looked for again.
+func leased(t *testing.T, fi os.FileInfo) bool {
+	for range 100 {
+		if strings.Contains(locksOf(t, fi), "LEASE") {
+			return true
+		}
+	}
+	return false
 }
 
 // locksOf is /proc/locks' lines about fi's file.

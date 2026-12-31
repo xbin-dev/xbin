@@ -2474,6 +2474,22 @@ Lifecycle facts that matter when writing backends:
   the next start. Every start runs `go build` where the operator says so
   (`XBIN_GO_BUILD=always`, [config.md](/docs/config.md)) or has set
   something for Go itself (`GOFLAGS` and the like).
+- **Another Go.** Your backend is built with the server's Go: the one in
+  xbin's base image, Go 1.27.5 in this version, unless the server has its own in
+  `/usr/local/go` that is new enough for your `go.mod`. When an upgrade brings
+  a newer one, each Go tile is built with it at its next start, once, and all
+  of it is compiled anew. Your
+  `go.mod`'s `go` line stays as it is: it says how old a Go may be, and
+  what the language means in your code. Now and then code that nobody touched
+  doesn't build with the newer Go, mostly because of a module that is made
+  for the one before. Such a tile goes on with the program it has, and its
+  log says so and why. Once its code changes, the build fails with the
+  compiler's words, and a line that says which Go the last build was made
+  with; a newer version of the module that they name is the usual remedy
+  (`go get <module>@latest`). A server that is short of memory lets a tile
+  whose modules would have to be compiled go on in the same way, until a start
+  finds enough. What each Go changed:
+  [changes/2026-12-31-go-1-27.md](/docs/changes/2026-12-31-go-1-27.md).
 - **People see it build** (D196): while a backend is built and then while
   it starts (spawned, not yet healthy), the shell's window for the tile
   says so in its title bar — *Compiling…* (a Go build; *Preparing…* for
@@ -2775,9 +2791,9 @@ set `"agent": "read"` or `"off"` until its routes tell the two apart.
   the listed modules' (the go command refuses a `go.work` older than a
   module it uses): one tile at `go 1.26.0` makes it `go 1.26.0`, and a
   terminal whose Go is older fetches that toolchain (`GOTOOLCHAIN=auto`,
-  the default; network needed). The base rootfs ships Go 1.26.3; older
-  bases have 1.24.0, and **⬆ base update** moves a terminal to the
-  current one
+  the default; network needed). An older base image has an older Go than
+  this version's (§Runtimes & backend lifecycle, Another Go), and **⬆ base
+  update** moves a terminal to the current one
   ([changes/2026-09-30-builtins-go-1-26.md](/docs/changes/2026-09-30-builtins-go-1-26.md)).
   If you hand-edit `go.work`, remove the generated-marker line and xbind
   will leave it alone.
@@ -2831,7 +2847,7 @@ set `"agent": "read"` or `"off"` until its routes tell the two apart.
   - with a hand-managed root `go.work`, its `go`, `toolchain`, `godebug`
     and `replace` lines. The build's `go` line is the highest of `1.24`,
     that one and your modules' (`go mod init` in a terminal writes its
-    Go's version: `go 1.26.3`).
+    Go's version).
 
   So **require what you import**, and to build against another tile's
   module, name the tile in `deps` — or `require` it with a `replace` to its

@@ -158,8 +158,12 @@ func TestAgentJobsEndToEnd(t *testing.T) {
 	if j.State != "on" || j.Every != "every 5 seconds" || j.Next == "" || j.Notify != "always" {
 		t.Fatalf("created: %+v", j)
 	}
-	run := ended(j.ID, 1, 2*time.Minute)
+	xbindtest.Eventually(t, 2*time.Minute, "a run at its time", func() (bool, string) {
+		j = job(j.ID)
+		return len(j.Runs) > 0, fmt.Sprintf("%+v", j)
+	})
 	d.Must(t, "POST", "/api/xbin/agent/jobs/"+j.ID+"/off", nil, 200, alice)
+	run := ended(j.ID, 1, 2*time.Minute) // once it is off: where a run takes longer than 5 s there is always one before
 	if run.Outcome != "finished" || run.Trigger != "schedule" || !strings.Contains(run.Summary, "echo: hello from the schedule") || run.Session == "" {
 		t.Fatalf("the run: %+v", run)
 	}

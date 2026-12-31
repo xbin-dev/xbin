@@ -146,12 +146,15 @@ commit the checkout holds, as a graph. The set is one table in the script
 (`hack/prepush.sh --list` prints it): each step's name, what it needs, its
 command and what it is there to catch —
 
-- `check` (`make check`, every test run again), `test_go126` (`make test`
+- `check` (`make check`, every test run again), `test_gomin` (`make test`
   on the oldest Go go.mod allows: `./...`, the sdk, relay and MCP example)
-  and `kdf_go126` (`internal/users` and `internal/vault` plain on that Go:
+  and `kdf_gomin` (`internal/users` and `internal/vault` plain on that Go:
   the production Argon2's known answers, the two files the unit tests'
-  cheap-KDF tag leaves out — the only ones it selects);
-- `tileall`, `tileall_go126` (`hack/tile-check.sh` on both Go versions);
+  cheap-KDF tag leaves out — the only ones it selects). Both do nothing where
+  the Go on PATH is that one: `check` and the two-core steps are the same;
+- `tileall`, `tileall_gomin` (`hack/tile-check.sh`, and again on the oldest Go
+  that the builtin tiles' go lines promise a builder: a server's own Go can
+  be that old);
 - `integration` and `harness` (`hack/ui-harness/run.sh --all`);
 - the two-core pass: `twocore_go1`/`twocore_go2` (plain `go test` of the
   main module's packages in two round-robin halves),
@@ -172,8 +175,8 @@ Not separate steps, being duplicates: `make js-test` and `make
 native-check` (guards of `make check`), `native/tools/app-stubcheck/run.sh`
 (`make swift-stubcheck` runs the same command), `native/tools/
 uitest-stubcheck/run.sh` (`ci-local-check.sh` runs it), and a plain `go
-test ./...` and `cd sdk && go test ./...` on the oldest Go (`test_go126`
-runs the same 131 packages with go test's vet on, `kdf_go126` the two test
+test ./...` and `cd sdk && go test ./...` on the oldest Go (`test_gomin`
+runs the same 131 packages with go test's vet on, `kdf_gomin` the two test
 files its tag drops). A step whose tool is missing fails (`need swift`, the
 rootfs) rather than skipping quietly, as `make swift-test` and
 `ci-local-check.sh` would.
@@ -226,6 +229,7 @@ running again what failed with nothing changed is a retry. The machine's
 facts come from the environment, else `.dev.mk`: `XBIN_TEST_ROOTFS`,
 `PLAYWRIGHT_DIR`, `HARNESS_PORTS`/`HARNESS_ROOT`, `XBIN_SCRATCH`,
 `DOCKER`/`DOCKER_CONFIG`, `PREPUSH_GO_MIN` (go.mod's go line),
+`PREPUSH_GO_TILES` (the highest go line of the builtins' `go.mod.tile`),
 `PREPUSH_GO_VULN` (the Go that builds the release), `PREPUSH_LOGS`; it
 prints them before it starts. Bash 5.1 or later, Linux, util-linux.
 `hack/prepush.test.mjs` (`make js-test`) drives it with fake steps.
@@ -881,33 +885,65 @@ xbind's log says for each build what had changed (`go build … changed=…`), a
 for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
 build.
 
-**Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). Go's
-library, and SQLite's packages in the version [resources.md](/docs/resources.md)
-names, are compiled once for the server:
+**Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). What
+programs use of Go's library, and SQLite's packages in the version
+[resources.md](/docs/resources.md) names, are compiled once for the server:
 
 | in `.xbin/cache/go-shared/` | | size |
 |---|---|---|
-| `library-<go>/` | a build cache with all of Go's library | 170 MB |
+| `library-<go>/` | a build cache with the parts of Go's library that `libraryParts` names, and all that they need. What is for work on Go code itself, for tests and for measuring isn't in it: a tile that uses some of that compiles it for itself | 115 MB |
 | `sqlite-<version>/` | one version of SQLite: the `go.mod` and `go.sum` it is made from, whose hash is its name, and its sources (`mod/`, a module cache) | 290 MB |
 | `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
 
 - **Made by xbind itself**: the library 20 s after a start that finds it missing,
-  SQLite's part after the first build of a tile whose go.mod files name that
-  version (that build compiles its own). `<go>` stands for the Go that builds,
-  by its programs' paths, sizes and times (`goID`): after an update of the host's
-  Go the next build has the new one's made, without a network, and what the old
-  one compiled is removed. Each part is a confined run that is given nothing of
-  the workspace, behind everything else (nice 19, first to go when memory runs
-  out, in a cgroup leaf of the least weight where cgroups are delegated).
+  SQLite's part after a build of a tile whose go.mod files name that version,
+  and either at once for a build that waits for it (below). `<go>` stands for the
+  Go that builds, by its programs' paths, sizes and times (`goID`): after an
+  update of the host's Go the next build has the new one's made, without a
+  network, and what the old one compiled is removed. Each part is a confined run
+  that is given nothing of the workspace. In the background it goes behind
+  everything else (nice 19, first to go when memory runs out, in a cgroup leaf of
+  the least weight where cgroups are delegated).
   SQLite's sources come from the host's module cache, or from the operator's
   `GOPROXY` (Go's own where none is set) where they aren't in it. Compiling the
-  library takes 33 s of processor time on a fast machine and SQLite 15 s, and the
-  largest compiler holds 600 MB of memory; with less than that free (1 GB for
-  SQLite), or less than 3 GB on the drive, it waits. A part that can't be made,
-  for instance without a network for SQLite's sources, is tried again after ten
-  minutes, then ever more rarely. Builds go on without it meanwhile.
+  library takes 22 s of processor time on a fast machine and SQLite 15 s, and the
+  largest compiler holds 290 MB of memory for the one and 620 for the other: the
+  background waits until 600 MB and 1 GB are free, and 3 GB on the drive. A part
+  that can't be made, for instance without a network for SQLite's sources, is
+  tried again after ten minutes, then ever more rarely. Builds go on without it
+  meanwhile.
+- **A build that begins with an empty cache waits for them** (`awaitShared`): a new
+  tile's, and after an update of Go every tile's, until one of the tile's builds
+  has gone well (`full` in `modules.json`). The first of them has made what it
+  lacks, with all processors, and the others wait for that, 20 minutes at most: a
+  busy server with one processor needs more than five for Go's library, and who
+  gives up has the same to compile. What has to be downloaded gets five, and so
+  does what the background is at, behind everything else.
+  Without it each tile compiles Go's library for itself. A server with four
+  processors and 4 GB ended 14 compilers for want of memory at such a start with
+  25 tiles, and half of the tiles stayed down; one with two and 2 GB answered for
+  none of them in 25 minutes. A part that couldn't be made isn't waited for in the
+  next ten minutes.
+- **A tile whose code hasn't changed isn't built at the price of the server**
+  (`forWantOfMemory`). To compile Go's library takes 400 MB of memory, and modules
+  that no cache has up to 700. Where less is free, a tile that has a program of
+  the Go before goes on with that, and is built at a start that finds enough; its
+  log and xbind's say so. One that has none is built whatever is free. A server
+  with 1 GB whose tiles use SQLite stood still for ten minutes and more at its
+  first start with another Go, too busy for an ssh session; now all are there
+  after two to five, the small ones built with that Go and those with SQLite not.
+- **As many builds run at once as the memory holds** (`buildRoom`): one for each
+  512 MB and two for each processor at most; one that has modules to compile that
+  no cache has takes the room of three. A build that takes longer than three
+  minutes gives its room back: it most likely waits for a download.
+- **Builds end with xbind** (`StopBuilds`), those that wait and those that run,
+  and it waits for their processes to be gone. One that is left in the unit's
+  cgroup makes systemd's next start of xbind fail, and the one after that comes
+  15 s later.
 - **For Go 1.26 and later, without settings of the operator's** (`goSettings`):
-  otherwise each tile compiles for itself, as before.
+  otherwise each tile compiles for itself, as before. So does a tile whose go.mod
+  asks for a newer Go than the server's own: the base image's builds it, the
+  newest further down xbind's PATH (`goBuild.toolchain`).
 - **Used through `bx __go-cache`**, which the go command runs in place of its
   cache (`GOCACHEPROG`): it answers from the shared caches, then from the tile's
   own, and writes into the tile's own alone, in the go command's own layout. It
@@ -918,7 +954,9 @@ names, are compiled once for the server:
   cache from before is built as before, with its own caches at their own paths
   (`modules.json` beside them), or an upgrade would compile the modules of every
   tile again; it moves when another Go builds.
-  `TestSharedGoKeepsAnOldTilesCache` watches over that.
+  `TestSharedGoKeepsAnOldTilesCache` watches over that. An xbind before this wrote
+  nothing down about the Go it built with: the tile's last program says it
+  (`anothergo.go`).
 - **A tile whose go.mod files require SQLite's modules and nothing else** reads
   them from here and has no copies of its own. So a version of SQLite is never
   removed: when a later xbind names another one, tiles with the one before go on
@@ -2851,12 +2889,14 @@ Offline (`make pins-offline`, part of `make check`):
   which `hack/emoji-font.py` cuts from OpenMoji's to the list, in a Python venv
   thrown away after; the same input gives the same bytes): the emoji version is one the
   systems in use can draw, not the newest.
-- Go versions agree: `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`)
-  are equal; `ci.yml`'s `go-version` is go.mod's major.minor (gofmt output
-  differs across minors); the rootfs-baked toolchain
-  (`docker/rootfs.Dockerfile` `GO_VERSION`) satisfies every shipped `go`
-  directive (sdk, builtin tiles' `go.mod.tile`, examples), because terminals
-  build tiles with it.
+- Go versions agree: `go.mod`, `go.work`, the relay's and the test modules'
+  `go.mod`, `deploy/install.sh` (`XBIN_GO_VERSION` and `GO_MIN`), the base image
+  (`docker/rootfs.Dockerfile` `GO_VERSION`, which most servers build tiles with)
+  and `docs/elements.md` say the same; CI installs go.mod's (`go-version-file`:
+  gofmt output and vet differ across versions); the base image's satisfies every
+  shipped `go` directive (sdk, builtin tiles' `go.mod.tile`, examples), because
+  terminals build tiles with it; gocryptfs's builder image has none older than
+  go.mod's. (`hack/check-pins.test.mjs` forgets each of them once.)
 - The alpine pins in `hack/build-*.sh` and `deploy/install.sh` agree.
 - gocryptfs's build inputs (it holds the keys of people's homes, D254):
   `hack/build-gocryptfs.sh` pins gocryptfs and go-fuse each by Go module
@@ -2869,7 +2909,8 @@ Offline (`make pins-offline`, part of `make check`):
   reports against the pins before it patches and compiles.
 
 Online (`make pins`, run by every release): EOL dates of the pinned Alpine
-and Ubuntu releases against endoflife.date, and a HEAD request for every
+and Ubuntu releases against endoflife.date, a warning when go.dev has a newer
+stable Go than the pins (below), and a HEAD request for every
 tarball a build or a tile setup script downloads (Alpine APKINDEX, the Go
 toolchains, the traefik release the builtin tile fetches, and the VM
 sandboxes' Firecracker release, guest kernel tarball and the Firecracker
@@ -2888,6 +2929,50 @@ when they differ. CI gets them with `make helpers` (next section) and the
 Firecracker fetch, turns on KVM for the runner, and boots the VM
 integration tests on a small exported ubuntu image twice: on KVM, then with
 `XBIN_VM_ACCEL=emulate`.
+
+### Moving to another Go
+
+Everything of ours is built with the newest stable Go; `make pins` warns when
+go.dev has a newer one than the pins. The change, in this order:
+
+1. **Read** its release notes and `doc/godebug.md` in its tree. A setting that
+   was removed ends the build of a tile that sets it (`//go:debug`), and a
+   module can use something that is gone. A `go` line decides about defaults, and
+   the go.work of a tile's build says 1.24 at least.
+2. **The pins, in one commit**: `go.mod`, `go.work`, `relay/go.mod`,
+   `test/torn/go.mod`, `test/reusefs/go.mod`; `GO_VERSION` and `GO_MIN` in
+   `deploy/install.sh`; `GO_VERSION` in `docker/rootfs.Dockerfile` (a new base
+   image, and what most servers build tiles with); `BUILDER_IMAGE` and
+   `BUILDER_DIGEST` in `hack/build-gocryptfs.sh`, both from one lookup (the
+   helper set has another key then: publish it); the version in
+   `docs/elements.md`. `make pins-offline` names what was forgotten, and
+   gocryptfs's build a digest that isn't the image's. CI takes go.mod's. The
+   `go` lines of the sdk, the examples, the builtin tiles and the templates stay:
+   they are a promise ([compat.md](/docs/compat.md)). Where a package of the
+   library is gone, `libraryParts` (`sharedcache.go`) can't name it any more:
+   `TestLibraryParts` says so.
+3. **`make fmt`**, and what `make vet` finds. Run `hack/dev-setup.sh` again on each
+   machine: its `.dev.mk` may name the gofmt of the version before.
+4. **Check**: `make check`, `make tile-check`, the same on the oldest Go that the
+   tiles promise (`GOTOOLCHAIN=go1.26.0 hack/tile-check.sh`), the integration
+   suites `runner`, `test` and `isolated`, `GOCRYPTFS_LOCAL=1 make gocryptfs`.
+5. **For a new minor version, measure the first start after an upgrade**, where
+   every tile is compiled anew: virtual servers with two processors and 2 GB, and
+   with one and 1 GB, each with 20 small tiles and 5 with SQLite that the release
+   before has built, upgraded with the new bundle, and all tiles asked at once
+   when xbind is back. Each must answer, and the kernel must have ended nothing
+   (`dmesg`). On 2026-12-31, on a host that was busy with other things, the last one
+   answered after 49 to 418 s with 2 GB (32 with the Go unchanged), and after 97 to
+   306 s with 1 GB (17 to 30), where those with SQLite go on as they were. So on
+   such a host compare with the release before side by side. Then restart xbind while
+   the tiles are being built: it must be back in seconds, and go on where it was.
+6. **Changelog**, and a migration note when a setting is gone or a module that
+   people use doesn't build.
+
+**With 1.27.6** (or whichever has the mend; go.dev/issue/83882 must be closed in
+it): a Go program can stand still for a minute (go.dev/issue/81759, in 1.26.0
+to 1.27.5), and two timers hold that to a second: `endLongStops` in
+`internal/boot/threads.go`, and the one in gocryptfs's patches. Both go then.
 
 ## Prebuilt helpers (`make helpers`, D126)
 

@@ -1890,6 +1890,13 @@ a tile's. The line it prints still names the file, now by its whole path, and
 [maintenance.md](/docs/maintenance.md) §Go builds of tiles. Under `--isolate`;
 without it nothing changed.
 
+- **A newer Go comes with a release**, and most servers build tiles with that
+  one. A tile whose code hasn't changed never stops working for it: one that the
+  newer Go doesn't build goes on with the program that it has, until its code
+  changes ([elements.md](/docs/elements.md) §Runtimes & backend lifecycle,
+  Another Go). The `go` lines of the SDK, the examples, the builtin tiles and the
+  templates say how old a builder's Go may be. They rise only for a module that
+  needs it.
 - **Nothing to do for an upgrade.** Each Go tile is built once more at its first
   start, as after every upgrade, and what it read is written down then. A tile
   with a link in its code is built at every start, as before, and so is every
@@ -1899,7 +1906,7 @@ without it nothing changed.
   place, with nothing of the shared ones. What it has isn't compiled again. That
   holds for as long as the host's Go stays the same one; for another its cache
   is of no use, as ever, and it is built as a new tile is.
-- **On disk.** New under `.xbin/cache/`: `go-shared/`, once for the server (170 MB,
+- **On disk.** New under `.xbin/cache/`: `go-shared/`, once for the server (115 MB,
   and 350 more once a tile uses SQLite in the version of
   [resources.md](/docs/resources.md)), and in a tile's `tile/<key>/` the files
   `built.json` and `modules.json`. Nothing that was there changed its place or

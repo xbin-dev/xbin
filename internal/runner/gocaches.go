@@ -18,9 +18,11 @@ package runner
 // every package of its modules would be compiled again at another. Such a
 // tile is built exactly as it was, with its own caches alone, which have it
 // all: until they are of no more use, when they were deleted or were made with
-// another Go than now (modulesPlace).
+// another Go than now (modulesPlace, anothergo.go).
 
 import (
+	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,6 +32,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
@@ -48,9 +51,14 @@ const (
 
 // goBuilds is what the runner keeps of Go builds.
 type goBuilds struct {
-	shared shared      // sharedcache.go: the server's caches
-	onto   buildsUnder // uptodate.go: the builds under way, by their output
+	shared shared       // sharedcache.go: the server's caches
+	onto   buildsUnder  // uptodate.go: the builds under way, by their output
+	under  sync.RWMutex // each has it while it runs, and StopBuilds alone, to wait for them
 }
+
+// ctx ends as xbind stops, and the builds with it. (It doesn't where isolation
+// is off.)
+func (b *goBuilds) ctx() context.Context { return cmp.Or(b.shared.ctx, context.Background()) }
 
 // cacheUse is how a build uses the caches. The zero value: the tile's own
 // alone, each at its own path.
@@ -62,6 +70,12 @@ type cacheUse struct {
 	// sources: SQLite's modules stand in for the tile's module cache, which has
 	// nothing to add: they are all that its go.mod files require.
 	sources bool
+}
+
+// compiles says what a build that begins with an empty cache of its own has to
+// compile and nobody has yet: some of the modules that it needs, Go's library.
+func (u cacheUse) compiles(needs []string) (modules, library bool) {
+	return len(needs) > 0 && !(u.sources && u.sqlite.packages != ""), u.library == ""
 }
 
 // modulesAt is where the build sees its modules.
@@ -119,6 +133,9 @@ type modulesPlace struct {
 	// Own: the shared modules were tried and weren't all that the build
 	// needs: it has its own module cache from then on.
 	Own bool `json:"own,omitempty"`
+	// Full: a build went well since. Until one has, the next finds next to
+	// nothing in the cache, however often one began.
+	Full bool `json:"full,omitempty"`
 }
 
 // placeOf is where a build with the caches at gocache sees its modules, by the
@@ -150,7 +167,7 @@ func (p modulesPlace) write(gocache string) error {
 // that was compiled before is then of use. (Not by their inodes, which a copy
 // of the same Go has others of.)
 func goID() (string, error) {
-	look, err := lookGo()
+	look, err := lookGo(goBuild{})
 	if err != nil {
 		return "", err
 	}

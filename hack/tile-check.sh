@@ -58,8 +58,9 @@ else
 fi
 
 # the tests' runner, built once from this checkout (before any tile's
-# GOWORK is in the environment)
-(cd "$repo" && go build -o "$scratch/check" ./hack/check)
+# GOWORK is in the environment), by the go it needs also where the tiles are
+# checked on an older one (GOTOOLCHAIN=go1.26.0 hack/tile-check.sh)
+(cd "$repo" && env -u GOTOOLCHAIN go build -o "$scratch/check" ./hack/check)
 
 # check_one <dir>: vet + test one backend in its scratch copy; its output
 # on stdout, its verdict the exit status.

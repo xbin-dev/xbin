@@ -2,7 +2,7 @@
 // gopls resolve the sdk) without publishing the sdk module. Workspaces
 // created by `xbind init` get their own generated go.work — this one is
 // only for hacking on xbin.
-go 1.26.3
+go 1.27.5
 
 use (
 	.

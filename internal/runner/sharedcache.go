@@ -15,14 +15,15 @@ package runner
 // <go> stands for the Go that builds (goID). xbind makes what is missing in the
 // background: the library after its start, SQLite's part once a tile that it
 // compiled names that version, and looks again after each build, for the host's
-// Go can become another one while it runs. Each part is made in a directory of
-// its own, by a confined run that is given nothing of the workspace, and takes
-// its name when it is whole and on the drive. It is never written again, and no
-// build is given more than a read-only view of it. What another Go compiled
-// goes once the new Go's is there. Until then, where a part can't be made (no
-// network for SQLite's sources, no room), and where the operator has set
-// something for Go itself, builds go on with the tile's own caches, as they did
-// before there were any.
+// Go can become another one while it runs. A build that begins with an empty
+// cache doesn't wait for the background: it has made what it needs of them,
+// before all else (awaitShared). Each part is made in a directory of its own, by
+// a confined run that is given nothing of the workspace, and takes its name when
+// it is whole and on the drive. It is never written again, and no build is given
+// more than a read-only view of it. What another Go compiled goes once the new
+// Go's is there. Where a part can't be made (no network for SQLite's sources, no
+// room), and where the operator has set something for Go itself, builds go on
+// with the tile's own caches, as they did before there were any.
 //
 // A tile whose go.mod files require SQLite's modules and nothing else has no
 // copies of them: it counts on these. So sources stay whatever happens to Go,
@@ -48,6 +49,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -89,11 +91,35 @@ type SharedGo struct {
 // shared is the shared caches' state.
 type shared struct {
 	SharedGo
-	sqlite atomic.Bool    // a tile that was built names SQLite in the version of sqliteMod
-	asked  chan time.Time // a build has ended: is what it could have used there now?
+	sqlite atomic.Bool     // a tile that was built names SQLite in the version of sqliteMod
+	asked  chan time.Time  // a build has ended: is what it could have used there now?
+	ctx    context.Context // ends as xbind stops; nil: nothing makes them here
 	stop   context.CancelFunc
-	over   chan struct{} // closed once what makes them has ended
-	what   []string      // the packages of the library; nil: all of it (tests take less)
+	over   chan struct{}                 // closed once what makes them has ended
+	what   []string                      // the packages of the library; nil: libraryParts (tests take less)
+	fill   func(name, temp string) error // stands in for what fills one, in tests
+
+	making sync.Mutex           // one at a time makes them: the background, or a build that waits for them
+	hurry  atomic.Bool          // a build waits (awaitShared); set under making, as what follows
+	spare  func() bool          // …and has a program to go on with
+	failed map[string]time.Time // what couldn't be made at the last try, and when that was
+}
+
+// tooLittleMemory is why something isn't compiled now.
+type tooLittleMemory struct{ free, takes int64 }
+
+func (m tooLittleMemory) Error() string {
+	return fmt.Sprintf("%d MB of memory are free, it waits for %d", m.free>>20, m.takes>>20)
+}
+
+// shortOf is a tooLittleMemory where less than takes can still be had, else nil.
+func (s *shared) shortOf(takes int64) error {
+	if s.MemFree != nil {
+		if free := s.MemFree(); free > 0 && free < takes { // (0: nobody knows)
+			return tooLittleMemory{free, takes}
+		}
+	}
+	return nil
 }
 
 // askShared has made what is missing of the shared caches for a build whose
@@ -194,7 +220,7 @@ const sharedAgain = 10 * time.Minute
 func (r *Runner) StartSharedGo(delay time.Duration) {
 	ctx, stop := context.WithCancel(context.Background())
 	s := &r.builds.shared
-	s.asked, s.stop, s.over = make(chan time.Time, 1), stop, make(chan struct{})
+	s.asked, s.ctx, s.stop, s.over = make(chan time.Time, 1), ctx, stop, make(chan struct{})
 	go func() {
 		defer close(s.over)
 		again := sharedAgain
@@ -213,25 +239,130 @@ func (r *Runner) StartSharedGo(delay time.Duration) {
 	}()
 }
 
-// StopSharedGo ends what StartSharedGo began. It waits for the go command to
-// be gone, and no longer: a drive that is slow to take what was written must
-// not hold up an xbind that stops.
-func (r *Runner) StopSharedGo() {
-	s := &r.builds.shared
-	if s.stop == nil {
+// buildStopWait is how long StopBuilds waits at most. (A variable for the tests.)
+var buildStopWait = 5 * time.Second
+
+// StopBuilds ends the builds and what StartSharedGo began: none begins any
+// more. It waits for their go commands to be gone, for where one is left in
+// xbind's cgroup systemd can't start the next xbind there, and tries again 15 s
+// later. But for no longer than buildStopWait: a drive that is slow to take what was
+// written must not hold up an xbind that stops.
+func (r *Runner) StopBuilds() {
+	b := &r.builds
+	if b.shared.stop == nil {
 		return
 	}
-	s.stop()
+	b.shared.stop()
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		<-b.shared.over
+		b.under.Lock()
+		defer b.under.Unlock()
+	}()
 	select {
-	case <-s.over:
-	case <-time.After(5 * time.Second):
+	case <-gone:
+	case <-time.After(buildStopWait):
 	}
+}
+
+// sharedWait is how long a build waits for the shared caches at most, and how
+// long one that is waited for may take: as long as a build. The library is there
+// after half a minute, on a slow processor that others share after more than five,
+// and who gives up compiles the same for itself. sharedShort is for what may never
+// come: a download, and what the background is making, which a busy server gives
+// little of its processors to. (Variables for the tests.)
+var sharedWait, sharedShort = 20 * time.Minute, 5 * time.Minute
+
+// patience is how long a build waits for who is making something now: another
+// build, or the background.
+func (s *shared) patience() time.Duration {
+	if s.hurry.Load() {
+		return sharedWait
+	}
+	return sharedShort
+}
+
+// awaitShared has made, and waits for, what of the shared caches a build would
+// otherwise compile for itself, one that begins with an empty cache of its own
+// and whose go.mod files require needs. After an update of Go that is every
+// tile of the server at once, and as many compilers of Go's library as there
+// are tiles need more memory than a small server has: builds were killed for
+// it, and those tiles stayed down. So the first makes it for all, with all
+// processors, and the others wait. What can't be made, or takes too long, each
+// compiles for itself, as they did before there were any. errStopping: xbind
+// stops meanwhile. tooLittleMemory: that is what is missing, and spare says that
+// the tile has a program to go on with.
+func (r *Runner) awaitShared(needs []string, spare func() bool) error {
+	s := &r.builds.shared
+	if s.ctx == nil {
+		return nil
+	}
+	for began := time.Now(); r.lacks(needs) && time.Since(began) < sharedWait && s.ctx.Err() == nil; {
+		if !s.making.TryLock() {
+			if time.Since(began) > s.patience() {
+				break
+			}
+			time.Sleep(200 * time.Millisecond) // and look again: what this one needs is there before the rest
+			continue
+		}
+		leave, err := buildRoom(s.ctx.Done(), true)
+		if err == nil {
+			s.spare = spare
+			s.hurry.Store(true)
+			err = r.makeParts(s.ctx, func(requires []string, _ bool) bool { return namesSQLite(needs, requires) })
+			s.hurry.Store(false)
+			s.spare = nil
+			leave()
+		}
+		s.making.Unlock()
+		if errors.As(err, new(tooLittleMemory)) {
+			return err
+		}
+		if err != nil && s.ctx.Err() == nil {
+			slog.Info("go build: a tile compiles for itself what all could have", "why", err)
+			break
+		}
+	}
+	if s.ctx.Err() != nil {
+		return errStopping
+	}
+	return nil
+}
+
+// lacks reports whether a build of needs would compile something for itself
+// that all tiles can have.
+func (r *Runner) lacks(needs []string) bool {
+	id, ok := r.sharedGo()
+	if !ok {
+		return false
+	}
+	if !realDir(r.sharedLibrary(id)) {
+		return true
+	}
+	there, compiled := false, false
+	for _, s := range r.openSQLite(id) {
+		if namesSQLite(needs, s.requires) {
+			there, compiled = true, compiled || s.packages != ""
+		}
+	}
+	return !compiled && (there || namesSQLite(needs, deps.RequireLines([]byte(sqliteMod))))
 }
 
 // makeShared makes what is missing of the shared caches, SQLite's part when a
 // tile has asked for it, and removes what another Go compiled. nil: all that
 // is wanted is there, or this server has none.
 func (r *Runner) makeShared(ctx context.Context) error {
+	s := &r.builds.shared
+	s.making.Lock()
+	defer s.making.Unlock()
+	return r.makeParts(ctx, func(_ []string, sources bool) bool { return sources || s.sqlite.Load() })
+}
+
+// makeParts is makeShared for whoever has the turn (shared.making). wanted says
+// which version of SQLite it is to compile, by the modules that it holds;
+// sources: they are there.
+func (r *Runner) makeParts(ctx context.Context, wanted func(requires []string, sources bool) bool) error {
 	id, ok := r.sharedGo()
 	if !ok {
 		return nil
@@ -249,11 +380,13 @@ func (r *Runner) makeShared(ctx context.Context) error {
 	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) {
 		return errors.New("another xbind is making them")
 	}
+	// (a sandbox that is just being started has the file open as well: closing it doesn't give the lock back)
+	defer func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }()
 	r.sweepShared("", func(n string) bool { return !strings.HasPrefix(n, sharedNew) }) // what a stop left half made
 
 	library := filepath.Base(r.sharedLibrary(id))
 	if !realDir(r.sharedLibrary(id)) {
-		if err := r.makeOne(ctx, library, 600<<20, func(temp string) error { return r.makeLibrary(ctx, temp) }); err != nil {
+		if err := r.makeOne(ctx, library, libraryMem, func(temp string) error { return r.makeLibrary(ctx, temp) }); err != nil {
 			return fmt.Errorf("compiling Go's library once for all tiles: %w", err)
 		}
 	}
@@ -261,7 +394,7 @@ func (r *Runner) makeShared(ctx context.Context) error {
 
 	var missing error
 	named := func(s sharedSQLite) bool { return s.name == sqliteName() }
-	if r.builds.shared.sqlite.Load() && !slices.ContainsFunc(r.openSQLite(id), named) {
+	if wanted(deps.RequireLines([]byte(sqliteMod)), false) && !slices.ContainsFunc(r.openSQLite(id), named) {
 		if err := r.makeOne(ctx, sqliteName(), 0, func(temp string) error { return r.makeSources(ctx, temp) }); err != nil {
 			missing = fmt.Errorf("having SQLite's sources once for all tiles: %w", err)
 		}
@@ -269,7 +402,10 @@ func (r *Runner) makeShared(ctx context.Context) error {
 	for _, s := range r.openSQLite(id) { // the one of an xbind before too, for which no network is needed
 		built := sharedBuilt + id
 		if s.packages == "" {
-			if err := r.makeOne(ctx, filepath.Join(s.name, built), 1<<30, func(temp string) error { return r.makePackages(ctx, temp, id, s) }); err != nil {
+			if !wanted(s.requires, true) {
+				continue
+			}
+			if err := r.makeOne(ctx, filepath.Join(s.name, built), modulesMem, func(temp string) error { return r.makePackages(ctx, temp, id, s) }); err != nil {
 				missing = errors.Join(missing, fmt.Errorf("compiling %s once for all tiles: %w", s.name, err))
 				continue
 			}
@@ -287,16 +423,24 @@ const sharedNew = ".new-"
 const sharedDisk = 3 << 30
 
 // makeOne makes the shared cache name: fill does so in a new directory, temp,
-// which then takes the name. mem is the memory that must be there to be had.
+// which then takes the name. mem is the memory that it takes. The background
+// waits until there is half as much again; a build that waits for it doesn't,
+// unless it can do without: it would take as much for itself, and as much of the
+// drive.
 func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(temp string) error) error {
-	if f := r.builds.shared.MemFree; f != nil {
-		if free := f(); free > 0 && free < mem {
-			return fmt.Errorf("%d MB of memory are free, it waits for %d", free>>20, mem>>20)
-		}
+	s := &r.builds.shared
+	if at, ok := s.failed[name]; ok && s.hurry.Load() && time.Since(at) < sharedAgain {
+		return errors.New("it couldn't be made a while ago")
+	}
+	if !s.hurry.Load() {
+		mem += mem / 2
+	}
+	if short := s.shortOf(mem); short != nil && (!s.hurry.Load() || s.spare()) {
+		return short
 	}
 	dir := r.sharedDir()
 	var fs unix.Statfs_t
-	if err := unix.Statfs(dir, &fs); err == nil && int64(fs.Bavail)*int64(fs.Bsize) < sharedDisk {
+	if err := unix.Statfs(dir, &fs); err == nil && !s.hurry.Load() && int64(fs.Bavail)*int64(fs.Bsize) < sharedDisk {
 		return fmt.Errorf("%d MB are free on the drive, it waits for %d", int64(fs.Bavail)*int64(fs.Bsize)>>20, sharedDisk>>20)
 	}
 	temp := sharedNew + util.RandomToken(6)
@@ -310,7 +454,16 @@ func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(
 		}
 	}()
 	began := time.Now()
+	if s.fill != nil {
+		fill = func(temp string) error { return s.fill(name, tmp) }
+	}
 	if err := fill(temp); err != nil {
+		if s.failed == nil {
+			s.failed = map[string]time.Time{}
+		}
+		if ctx.Err() == nil { // (one that was ended didn't fail)
+			s.failed[name] = time.Now()
+		}
 		return err
 	}
 	for _, d := range []string{"tmp", "src"} { // what it was made with
@@ -341,14 +494,27 @@ func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(
 	return nil
 }
 
+// libraryParts are what of Go's own library is compiled for all, and what these
+// need comes with them: what programs are made of that serve people and ask
+// others. What is left out is for work on Go code itself (go/types, debug/…), for
+// tests and for measuring, a third of the time that all of it takes, while every
+// tile of the server may be waiting. One that uses some of it compiles that for
+// itself. (Go 1.26 has all of them.)
+var libraryParts = strings.Fields(`archive/tar archive/zip compress/bzip2 container/heap container/ring crypto/pbkdf2
+	database/sql embed encoding/ascii85 encoding/csv encoding/xml flag hash/crc64 hash/fnv hash/maphash html/template
+	image/gif image/jpeg image/png io/ioutil log/slog math/cmplx net/http/cookiejar net/http/httputil net/mail net/smtp
+	os/exec os/signal runtime/debug runtime/metrics structs text/scanner text/tabwriter time/tzdata`)
+
 // makeLibrary compiles Go's library into the build cache temp.
 func (r *Runner) makeLibrary(ctx context.Context, temp string) error {
 	tmp := filepath.Join(r.sharedDir(), temp)
 	what := r.builds.shared.what
 	if what == nil {
-		what = []string{"std"}
+		what = libraryParts
 	}
-	return r.runShared(ctx, tmp, confine.Cmd{Argv: append([]string{"build"}, what...), Dir: tmp}, // bind-ok: a directory xbind made under .xbin/cache/go-shared
+	procs := min(runtime.NumCPU(), 16) // in the background as well: builds wait for it
+
+	return r.runShared(ctx, tmp, procs, confine.Cmd{Argv: append([]string{"build"}, what...), Dir: tmp}, // bind-ok: a directory xbind made under .xbin/cache/go-shared
 		"GOCACHE="+tmp, "GOWORK=off", "GOPROXY=off", "GOMODCACHE="+modulesPath)
 }
 
@@ -414,7 +580,11 @@ func (r *Runner) runSQLite(ctx context.Context, tmp string, mod, sum []byte, cmd
 	cmd.Argv = append(cmd.Argv, ".")
 	cmd.Dir = filepath.Join(src, "m")              // bind-ok: a directory xbind made under .xbin/cache/go-shared
 	cmd.Binds = append(cmd.Binds, confine.RW(src)) // bind-ok: the same
-	return r.runShared(ctx, tmp, cmd, append(env, "GOWORK="+filepath.Join(src, "go.work"))...)
+	procs := max(1, min(runtime.NumCPU()/2, 8))
+	if r.builds.shared.hurry.Load() {
+		procs = min(runtime.NumCPU(), 16)
+	}
+	return r.runShared(ctx, tmp, procs, cmd, append(env, "GOWORK="+filepath.Join(src, "go.work"))...)
 }
 
 // sharedMem is what each compiler of a shared cache holds its memory to:
@@ -426,10 +596,11 @@ const sharedMem = 600 << 20
 // variable for the tests, which have a busy machine to share.)
 var behind = `{ echo 1000 >/proc/self/oom_score_adj; } 2>/dev/null; exec nice -n 19 "$0" "$@"`
 
-// runShared runs the go command cmd as those of tiles' builds are run but for
-// what it is given: nothing of the workspace. tmp is on the drive, where the go
-// command keeps what it works on: a sandbox's own is memory.
-func (r *Runner) runShared(ctx context.Context, tmp string, cmd confine.Cmd, env ...string) error {
+// runShared runs the go command cmd on procs processors, as those of tiles'
+// builds are run but for what it is given: nothing of the workspace. tmp is on
+// the drive, where the go command keeps what it works on: a sandbox's own is
+// memory.
+func (r *Runner) runShared(ctx context.Context, tmp string, procs int, cmd confine.Cmd, env ...string) error {
 	tc, err := hostToolchain()
 	if err != nil {
 		return err
@@ -438,14 +609,20 @@ func (r *Runner) runShared(ctx context.Context, tmp string, cmd confine.Cmd, env
 	if err := os.Mkdir(work, 0o755); err != nil {
 		return err
 	}
-	n := max(1, min(runtime.NumCPU()/2, 8))
-	at := strconv.Itoa(n)
-	cmd.Argv = append([]string{"sh", "-c", behind, tc.gobin, cmd.Argv[0], "-p", at}, cmd.Argv[1:]...)
+	how, weight, limit := behind, int64(1), time.Hour
+	if r.builds.shared.hurry.Load() { // …and not behind them where a build has it made
+		how, weight, limit = `exec "$0" "$@"`, 0, sharedWait
+		if cmd.Net != confine.NetNone {
+			limit = sharedShort
+		}
+	}
+	at := strconv.Itoa(procs)
+	cmd.Argv = append([]string{"sh", "-c", how, tc.gobin, cmd.Argv[0], "-p", at}, cmd.Argv[1:]...)
 	cmd.Binds = append(cmd.Binds, confine.RO(tc.goroot), confine.RW(work)) // bind-ok: the host's Go toolchain, and a directory of xbind's
 	cmd.Env = append(goEnv(tc), append(env, "GOTMPDIR="+work, "GOMAXPROCS="+at, "GOMEMLIMIT="+strconv.Itoa(sharedMem))...)
-	cmd.Timeout, cmd.MaxOutput, cmd.Truncate = time.Hour, buildOutputMax, true
+	cmd.Timeout, cmd.MaxOutput, cmd.Truncate = limit, buildOutputMax, true
 	if cg := r.Cgroup; cg.Enabled() {
-		dir, leaf, err := cg.Prepare("go-shared", cgroup.Limits{CPUWeight: 1, MemMax: int64(n)*sharedMem + 1<<30, MemHigh: -1, PidsMax: 2048})
+		dir, leaf, err := cg.Prepare("go-shared", cgroup.Limits{CPUWeight: weight, MemMax: int64(procs)*sharedMem + 1<<30, MemHigh: -1, PidsMax: 2048})
 		if err != nil {
 			return err
 		}

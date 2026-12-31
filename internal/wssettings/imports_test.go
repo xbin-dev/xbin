@@ -44,6 +44,7 @@ func TestImportDefaultsRead(t *testing.T) {
 		`{"imports": {"wait": "1d"}}`:       `"1d" isn't`,
 		`{"imports": {"every": "59m"}}`:     "every must be a duration from 1h to 720h",
 		`{"imports": {"every": "31 days"}}`: "every must be",
+
 		`{"imports": {"mode": "auto"}, "baseAutoUpdate": false, "imports2": 1}`: "",
 	} {
 		put(t, p, doc)

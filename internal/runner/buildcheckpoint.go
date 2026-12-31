@@ -303,7 +303,7 @@ type buildModule struct {
 }
 
 func (r *Runner) newBuildRecord(c *registry.Component, tree string, plan ckptPlan, start time.Time) *buildRecord {
-	tc, _ := hostToolchain()
+	tc, _ := goBuild{work: plan.work}.toolchain()
 	env := map[string]string{}
 	for _, k := range passGoEnv {
 		if v, ok := os.LookupEnv(k); ok {

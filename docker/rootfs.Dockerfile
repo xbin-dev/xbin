@@ -71,13 +71,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #   OC_ARCH   : x64-baseline | arm64   (opencode release asset)
 
 # Go (full toolchain — components build against it). Terminals and agents
-# build tiles with it, so it must meet every shipped go.mod's go line — the
-# builtins' security-fixed dependencies need go 1.26.0 (golang.org/x/crypto
-# ≥ v0.56.0) — and stay at most the host Go xbind's installer guarantees
-# (deploy/install.sh GO_MIN): `go mod init` here writes this version as the
-# new tile's go line, and xbind builds tiles with the host's Go
-# (hack/check-pins.sh checks both).
-ARG GO_VERSION=1.26.3
+# build tiles with it, and so does xbind: a server installed from a bundle has
+# none of its own, and one that has builds with this one what its own is too old
+# for (deploy/xbin.service, PATH). It is go.mod's, the newest, and so meets every
+# shipped go.mod's go line (hack/check-pins.sh checks both).
+ARG GO_VERSION=1.27.5
 RUN a="$(dpkg --print-architecture)" \
     && curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${a}.tar.gz" | tar -C /usr/local -xz
 

@@ -1,7 +1,7 @@
 package runner
 
 import (
-	"context"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,6 +66,14 @@ func (r *Runner) build(c *registry.Component) (string, error) {
 		return p, nil
 	default:
 		return "", fmt.Errorf("unknown runtime %q", c.Manifest.Runtime)
+	}
+}
+
+// emitBuildError tells of a build for s that failed. One that ended with xbind
+// is no fault of the tile's.
+func (r *Runner) emitBuildError(s *state, err error) {
+	if !errors.Is(err, errStopping) {
+		r.emitState(s, "build-error", err.Error())
 	}
 }
 
@@ -235,6 +244,8 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 // Which caches it uses, and where it sees them: gocaches.go. A work-tree build
 // that nothing has changed for since the last one doesn't run: uptodate.go.
 func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) error {
+	r.builds.under.RLock()
+	defer r.builds.under.RUnlock()
 	began := time.Now() // before anything of the tile is read
 	if g.gocache == "" {
 		g.gocache, g.modcache = goCaches(r.Root, c.Path)
@@ -244,14 +255,20 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			g.work = &w
 		}
 	}
-	placed := true
-	if confine.Isolated() { // without a sandbox nothing can be shown at another path
+	placed, anew := true, false // anew: next to nothing is in its cache yet
+	if confine.Isolated() {     // without a sandbox nothing can be shown at another path
 		id, err := goID()
 		if err != nil {
 			return &BuildError{Output: "go toolchain: " + err.Error()}
 		}
 		g.place, placed = placeOf(g.gocache, id)
+		if own, _ := goCaches(r.Root, c.Path); !placed && g.place.At == "" && g.gocache == own {
+			if _, _, _, another := r.anotherGo(c.Path, g); another { // what an xbind before had compiled is of no use
+				g.place.At = modulesPath
+			}
+		}
 		g.caches.constant = g.place.At != ""
+		anew = g.caches.constant && !g.place.Full
 	}
 	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
 	if g.work != nil {
@@ -277,7 +294,24 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	if g.work != nil {
 		_, needs = g.work.Reads()
 	}
+	spare := r.spares(c, entry, g)
+	host, _ := hostToolchain()
+	tc, _ := g.toolchain()
+	shared := tc.goroot == host.goroot // what is compiled for all is of use: the same Go did it
+	if anew && shared {
+		err := r.awaitShared(needs, spare)
+		if errors.As(err, new(tooLittleMemory)) {
+			r.forWantOfMemory(c, err)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 	g.caches = r.sharedFor(g.place, needs)
+	if !shared {
+		g.caches.library, g.caches.sqlite.packages = "", ""
+	}
 	defer r.askShared(needs) // for the builds after this one, which has what is there now
 	if !placed {
 		if err := os.MkdirAll(filepath.Dir(g.gocache), 0o755); err != nil {
@@ -295,10 +329,34 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	defer r.tileBuild()()   // what is compiled for all tiles gives way (sharedaside.go)
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
+	modules, library := g.caches.compiles(needs)
+	heavy := anew && (modules || library)
+	leave, err := buildRoom(r.builds.ctx().Done(), heavy)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	mem := int64(libraryMem)
+	if modules {
+		mem = modulesMem
+	}
+	if short := r.builds.shared.shortOf(mem); heavy && short != nil && spare() {
+		r.forWantOfMemory(c, short)
+		return nil
+	}
 	for {
 		out, err := r.goBuildOnce(c, entry, g, began)
-		if err == nil || !r.withLess(c, &g, out) {
+		switch {
+		case err == errStopping:
 			return err
+		case err == nil:
+			if anew {
+				g.place.Full = true
+				_ = g.place.write(g.gocache) // (without it the next one only looks again for what it could share)
+			}
+			return nil
+		case !r.withLess(c, &g, out):
+			return r.orAsItWas(c, entry, g, err)
 		}
 	}
 }
@@ -332,8 +390,12 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 			}
 		}()
 	}
-	res, err := confine.Run(context.Background(), run)
+	stopping := r.builds.ctx()
+	res, err := confine.Run(stopping, run)
 	if err != nil {
+		if stopping.Err() != nil {
+			return "", errStopping
+		}
 		if _, ok := confine.ExitCode(err); ok || strings.Contains(err.Error(), "timed out") {
 			// (all that go build says is on its stderr)
 			out = strings.TrimSpace(string(res.Stderr[:min(len(res.Stderr), buildOutputMax)]) + "\n" + timeoutNote(err))
@@ -369,7 +431,7 @@ func (w *buildOut) Write(p []byte) (int, error) {
 // that must exist before it starts. It is pure: it reads the toolchain and
 // the host paths it binds, and makes and runs nothing.
 func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (confine.Cmd, []string, error) {
-	tc, err := hostToolchain()
+	tc, err := g.toolchain()
 	if err != nil {
 		return confine.Cmd{}, nil, &BuildError{Output: "go toolchain: " + err.Error()}
 	}
@@ -499,12 +561,13 @@ func buildMemLimit(host int64) int64 {
 var passGoEnv = []string{"GOPRIVATE", "GONOPROXY", "GONOSUMDB", "GONOSUMCHECK", "GOSUMDB",
 	"GOINSECURE", "GOVCS", "GOTOOLCHAIN", "GOAUTH", "GOAMD64", "GOARM64", "GOEXPERIMENT"}
 
-// nonPrimaryBuilds is the one build limiter (07-runtime §10.3; D127q;
-// 06-security T10 item 4): at most max(1, NumCPU/4) builds for non-primary
-// deployments at once, workspace-wide, shared by every tile: Go builds and
-// env-layer setups. A primary's build never waits for it: it builds as
-// every build does today, so the zero state keeps its timing and the
-// primary always goes first.
+// nonPrimaryBuilds is the build limiter of deployments (07-runtime §10.3;
+// D127q; 06-security T10 item 4): at most max(1, NumCPU/4) builds for
+// non-primary deployments at once, workspace-wide, shared by every tile: Go
+// builds and env-layer setups. A primary's build never waits for it: it builds
+// as every build does today, so the zero state keeps its timing and the
+// primary always goes first. (For the machine's memory all of them wait:
+// buildRoom.)
 var nonPrimaryBuilds = make(chan struct{}, max(1, runtime.NumCPU()/4))
 
 // buildTurn waits for a turn of the build limiter for a build of view c,
@@ -527,6 +590,65 @@ func NonPrimaryBuildTurn() func() {
 	return func() { once.Do(func() { <-nonPrimaryBuilds }) }
 }
 
+// buildTurns are the turns that all builds take, by the machine's memory. A
+// build of a tile's own code takes some 200 MB (two go commands, a compiler,
+// the linker); one that has whole modules or Go's library to compile takes a
+// gigabyte and more, and counts as heavy. After an upgrade of xbind every tile
+// that is open is built at once, and more builds than fit take the memory from
+// each other until none gets on or the kernel ends them: a tile whose build was
+// ended stays down.
+var buildTurns = sync.OnceValue(func() (turns struct{ all, heavy chan struct{} }) {
+	all, heavy := roomFor(runtime.NumCPU(), HostMemory())
+	turns.all, turns.heavy = make(chan struct{}, all), make(chan struct{}, heavy)
+	return turns
+})
+
+// roomFor is how many builds run at once on a machine, and how many of them
+// can be heavy. (One that is said to have 2 GB shows a little less. 0: nobody
+// knows.)
+func roomFor(cpus int, mem int64) (all, heavy int) {
+	if mem <= 0 {
+		mem = 1 << 50
+	}
+	return max(2, min(2*cpus, int((mem+1<<28)>>29))), max(1, min(cpus/2, int((mem+1<<28)/(3<<29))))
+}
+
+// roomTime is how long a build has its room at most. One that takes longer most
+// likely waits for a download, which needs no memory: no tile's build is to
+// hold up all others' for that. (A variable for the tests.)
+var roomTime = 3 * time.Minute
+
+// buildRoom waits until there is room for a build, and returns its release, or
+// errStopping once stopping is closed. A heavy one takes the room of three.
+// (There is always enough of it for as many as have a heavy turn, so none waits
+// for another's.)
+func buildRoom(stopping <-chan struct{}, heavy bool) (release func(), err error) {
+	turns := buildTurns()
+	want := []chan struct{}{turns.all}
+	if heavy {
+		want = append([]chan struct{}{turns.heavy}, slices.Repeat(want, min(3, cap(turns.all)))...)
+	}
+	has := 0
+	give := sync.OnceFunc(func() {
+		for _, turn := range want[:has] {
+			<-turn
+		}
+	})
+	for _, turn := range want {
+		select {
+		case turn <- struct{}{}:
+			has++
+		case <-stopping:
+		}
+		if closed(stopping) {
+			give()
+			return nil, errStopping
+		}
+	}
+	late := time.AfterFunc(roomTime, give)
+	return func() { late.Stop(); give() }, nil
+}
+
 // realDir reports whether p is a directory, not a symlink to one.
 func realDir(p string) bool {
 	fi, err := os.Lstat(p)
@@ -535,9 +657,10 @@ func realDir(p string) bool {
 
 type toolchain struct {
 	gobin, goroot string
-	goproxy       string // the host's GOPROXY list
-	download      string // the host module cache's download dir ("" = none)
-	version       string // its GOVERSION, recorded in build.json
+	goproxy       string     // the host's GOPROXY list
+	download      string     // the host module cache's download dir ("" = none)
+	version       string     // its GOVERSION, recorded in build.json
+	newer         *toolchain // for what it is too old for (newerOnPath); nil: none is there
 }
 
 var (
@@ -550,37 +673,100 @@ var (
 // `go` on xbind's PATH, and its GOROOT, GOPROXY, module cache and version.
 func hostToolchain() (toolchain, error) {
 	tcOnce.Do(func() {
-		gobin, err := exec.LookPath("go")
-		if err != nil {
-			tcErr = err
-			return
-		}
-		gobin, _ = filepath.Abs(gobin)
-		if p, err := filepath.EvalSymlinks(gobin); err == nil {
-			gobin = p
-		}
-		cmd := exec.Command(gobin, "env", "GOROOT", "GOPROXY", "GOMODCACHE", "GOVERSION") // exec-ok: xbind's own toolchain, run in / — no workspace input
-		cmd.Dir = "/"
-		outb, err := cmd.Output()
-		if err != nil {
-			tcErr = fmt.Errorf("go env: %w", err)
-			return
-		}
-		f := strings.Split(strings.TrimRight(string(outb), "\n"), "\n")
-		if len(f) < 4 || f[0] == "" {
-			tcErr = errors.New("go env: unexpected output")
-			return
-		}
-		tcVal = toolchain{gobin: gobin, goroot: f[0], goproxy: f[1], version: f[3]}
-		if tcVal.goproxy == "" {
-			tcVal.goproxy = "https://proxy.golang.org,direct"
-		}
-		if dl := filepath.Join(f[2], "cache", "download"); f[2] != "" && pathExists(dl) {
-			tcVal.download = dl
-		}
-		if !within(gobin, tcVal.goroot) {
-			tcErr = fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tcVal.goroot)
+		if tcVal, tcErr = findToolchain(); tcErr == nil {
+			sayWhichGo(tcVal)
 		}
 	})
 	return tcVal, tcErr
+}
+
+func findToolchain() (tc toolchain, err error) {
+	gobin, err := exec.LookPath("go")
+	if err != nil {
+		return tc, err
+	}
+	gobin, _ = filepath.Abs(gobin)
+	if p, err := filepath.EvalSymlinks(gobin); err == nil {
+		gobin = p
+	}
+	f, err := goEnvOf(gobin)
+	// The operator can have set these for the Go before this one: a release that
+	// can't be had here, an experiment that is over. A server whose tiles are all
+	// down for it is worse than one that builds them without.
+	for _, k := range []string{"GOTOOLCHAIN", "GOEXPERIMENT"} {
+		if err != nil && os.Getenv(k) != "" {
+			slog.Warn("go build: a setting is left out that this Go can do nothing with; take it out of xbind's environment", "setting", k, "go", gobin, "said", err)
+			_ = os.Unsetenv(k)
+			f, err = goEnvOf(gobin)
+		}
+	}
+	if err != nil {
+		return tc, err
+	}
+	tc = toolchain{gobin: gobin, goroot: f[0], goproxy: cmp.Or(f[1], "https://proxy.golang.org,direct"), version: f[3]}
+	if dl := filepath.Join(f[2], "cache", "download"); f[2] != "" && pathExists(dl) {
+		tc.download = dl
+	}
+	if !within(gobin, tc.goroot) { // the one on PATH has another do the work, which GOTOOLCHAIN names
+		if tc.gobin = filepath.Join(tc.goroot, "bin", "go"); !pathExists(tc.gobin) {
+			return tc, fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tc.goroot)
+		}
+	}
+	if !goNamed() {
+		tc.newer = tc.newerOnPath()
+	}
+	return tc, nil
+}
+
+// newerOnPath is the newest Go that comes after tc on PATH and is newer: on a
+// server with one of its own that is the base image's (deploy/xbin.service). It
+// builds the tiles that tc is too old for (goBuild.toolchain).
+func (tc toolchain) newerOnPath() (best *toolchain) {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		gobin, err := filepath.EvalSymlinks(filepath.Join(dir, "go"))
+		if err != nil {
+			continue
+		}
+		root := filepath.Dir(filepath.Dir(gobin))
+		b, _ := os.ReadFile(filepath.Join(root, "VERSION"))
+		version, _, _ := strings.Cut(string(b), "\n")
+		if deps.GoReleaseLess(goRelease(cmp.Or(best, &tc).version), goRelease(version)) && realDir(filepath.Join(root, "src")) { // (a distribution's can be somewhere else, where no build sees it)
+			best = &toolchain{gobin: gobin, goroot: root, goproxy: tc.goproxy, download: tc.download, version: version}
+		}
+	}
+	return best
+}
+
+// toolchain is the Go that builds g: the host's, but for a tile whose go.mod
+// asks for a newer one than that, where there is one that can (`go mod init` in a
+// terminal writes the base image's version). The host's would download it, 420 MB
+// for each such tile, or fail where there is no network.
+func (g goBuild) toolchain() (toolchain, error) {
+	tc, err := hostToolchain()
+	if err == nil && tc.newer != nil && g.work != nil {
+		if line := "go" + deps.WorkGoLine(g.work.GoWork); deps.GoReleaseLess(goRelease(tc.version), line) && !deps.GoReleaseLess(goRelease(tc.newer.version), line) {
+			return *tc.newer, nil
+		}
+	}
+	return tc, err
+}
+
+// goEnvOf is what the go command says of its GOROOT, GOPROXY, GOMODCACHE and
+// GOVERSION.
+func goEnvOf(gobin string) ([]string, error) {
+	cmd := exec.Command(gobin, "env", "GOROOT", "GOPROXY", "GOMODCACHE", "GOVERSION") // exec-ok: xbind's own toolchain, run in / — no workspace input
+	cmd.Dir = "/"
+	out, err := cmd.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+		}
+		return nil, fmt.Errorf("go env: %w", err)
+	}
+	f := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	if len(f) < 4 || f[0] == "" {
+		return nil, errors.New("go env: unexpected output")
+	}
+	return f, nil
 }

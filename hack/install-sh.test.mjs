@@ -13,6 +13,7 @@
 //   - what it hands to xbind's user and relabels: the trees it wrote (bin,
 //     rootfs, sdk) and the two directories themselves, never a walk of the
 //     prefix or of the workspace inside it;
+//   - an older Go of the server's own, which it names and leaves alone;
 //   - /etc/fuse.conf: the limit of FUSE mounts as fusermount3 reads it, raised
 //     where it is missing or lower, a higher one and every other line kept,
 //     and an install goes on where the file can't be written.
@@ -508,4 +509,59 @@ test('fuse.conf: the development setup takes the same functions', () => {
   assert.equal(execFileSync('sed', ['-n', cut[1], join(repo, 'deploy/install.sh')], { encoding: 'utf8' }).trimEnd(), fuseLib);
   assert.match(dev, /fuse_conf_lacks/);
   assert.match(dev, /setup_fuse_conf/);
+});
+
+// A server whose own Go is older than the release's goes on with it, and the
+// installer says so in one line. (The unit's PATH: that one comes first.)
+test("Go: an older one of the server's own is kept and named", () => {
+  const go = join(dir, 'go-prefix');
+  mkdirSync(join(go, 'go'), { recursive: true });
+  const older = (version) => {
+    if (version !== null) writeFileSync(join(go, 'go/VERSION'), version);
+    return sh(`${assign('GO_MIN')}\n${fn('older_go')}\nGO_PREFIX='${go}'\nold=$(older_go); echo "[$old]"`).out;
+  };
+  const min = assign('GO_MIN').match(/"([0-9.]+)"/)[1];
+  assert.equal(older(null), '[]\n', 'none');
+  assert.equal(older('go1.26.3\ntime 2026-05-04T20:36:18Z\n'), '[1.26.3]\n');
+  assert.equal(older(`go${min}\ntime 2026-12-01T00:00:00Z\n`), '[]\n', 'the release\'s');
+  assert.equal(older('go1.999.0\n'), '[]\n', 'a newer one');
+  assert.equal(older('devel go1.28-abc\n'), '[]\n', 'one that names no release');
+  assert.equal((fn('install_unit').match(/older_go/g) || []).length, 1, 'install_unit says it');
+});
+
+// The go command fetches the one that a checkout's go.mod asks for, and says that
+// one's version: a server's own would pass for new, and stay.
+test("Go: what is on PATH is judged by itself, in a checkout too", () => {
+  const at = join(dir, 'go-path');
+  mkdirSync(at, { recursive: true });
+  const ok = (own) => {
+    writeFileSync(join(at, 'go'), `#!/bin/sh\n[ "$GOTOOLCHAIN" = local ] && echo go${own} || echo go999.0.0\n`, { mode: 0o755 });
+    return sh(`${assign('GO_MIN')}\n${fn('path_go')}\n${fn('go_ok')}\ngo_ok && echo ok || echo older`, { PATH: `${at}:${process.env.PATH}` }).out;
+  };
+  assert.equal(ok('1.26.3'), 'older\n');
+  assert.equal(ok('998.0.0-X:nodwarf5'), 'ok\n');
+});
+
+// A build from source replaces an older Go, while xbind still builds tiles with
+// it: at one go, and only once the new one is there whole.
+test('Go: a download that breaks off leaves the one that is there', () => {
+  const at = join(dir, 'go-install'), tgz = join(at, 'go.tgz');
+  mkdirSync(join(at, 'bin'), { recursive: true });
+  const tree = (root, version) => sh(`mkdir -p '${root}/go/bin' && echo ${version} > '${root}/go/VERSION' && printf '#!/bin/sh\\necho go version ${version}\\n' > '${root}/go/bin/go' && chmod +x '${root}/go/bin/go'`);
+  tree(join(at, 'new'), 'go9.9.9');
+  sh(`tar -C '${at}/new' -czf '${tgz}' go`);
+  const install = (curl) => {
+    writeFileSync(join(at, 'bin/curl'), `#!/bin/sh\n${curl}\n`, { mode: 0o755 });
+    return sh(`${['info', 'die', 'go_arch', 'install_go'].map(fn).join('\n')}\ngo_ok() { false; }\nGO_VERSION=9.9.9 GO_MIN=9.9.9 GO_PREFIX='${at}/prefix'\ninstall_go`,
+      { PATH: `${at}/bin:${process.env.PATH}` });
+  };
+  const there = () => sh(`cd '${at}/prefix' && echo * && cat go/VERSION`).out;
+  tree(join(at, 'prefix'), 'go1.1.1');
+  const cut = install(`head -c 150 '${tgz}'; exit 18`);
+  assert.notEqual(cut.code, 0);
+  assert.match(cut.out, /is as it was/);
+  assert.equal(there(), 'go\ngo1.1.1\n');
+  const whole = install(`cat '${tgz}'`);
+  assert.equal(whole.code, 0, whole.out);
+  assert.equal(there(), 'go\ngo9.9.9\n');
 });

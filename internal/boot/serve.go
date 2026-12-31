@@ -206,7 +206,7 @@ func (st *State) serve(ctx context.Context) error {
 		brk.StopTileWipes() // a wipe's step under way is cut at its next check; the next start goes on (D352)
 	}
 
-	run.StopSharedGo()      // the making of the shared Go caches ends too: the next start begins it anew
+	run.StopBuilds()        // before the backends stop, for none is built any more; the shared Go caches' making ends too, the next start begins it anew
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopActiveHistory() // before the backends stop: no point counts the shutdown
 	run.StopAll()

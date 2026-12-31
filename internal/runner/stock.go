@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/xbin-dev/xbin/internal/deps"
 	"github.com/xbin-dev/xbin/internal/registry"
@@ -65,9 +66,10 @@ func goSettings() bool {
 			return true
 		}
 	}
-	switch os.Getenv("GOTOOLCHAIN") {
-	case "", "local", "auto":
-		return false
-	}
-	return true
+	return goNamed()
+}
+
+// goNamed reports whether the operator has named the release of Go that builds.
+func goNamed() bool {
+	return !slices.Contains([]string{"", "local", "auto"}, os.Getenv("GOTOOLCHAIN"))
 }

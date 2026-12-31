@@ -111,11 +111,11 @@ GOFUSE_PINS=$(pins github.com/hanwen/go-fuse/v2 "$GOFUSE_VERSION")
 # The builder image of the docker build: an explicit go and alpine version
 # (never "alpine" or "latest"), and the digest that pins it — the digest of
 # the image INDEX, so that it holds for amd64 and arm64. Looked up on
-# 2026-11-27: 1.26.11-alpine3.24 is what golang:1.26-alpine named that day
-# (the newest 1.26.x). To move to another go, change BOTH from one lookup:
+# 2026-12-31. The go is go.mod's (hack/check-pins.sh fails for an older one).
+# To move to another, change BOTH from one lookup:
 #   docker buildx imagetools inspect docker.io/library/golang:<go>-alpine<ver> --format '{{.Manifest.Digest}}'
-BUILDER_IMAGE="docker.io/library/golang:1.26.11-alpine3.24"
-BUILDER_DIGEST="sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab"
+BUILDER_IMAGE="docker.io/library/golang:1.27.5-alpine3.24"
+BUILDER_DIGEST="sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868"
 BUILDER="${GOCRYPTFS_BUILDER:-$BUILDER_IMAGE${BUILDER_DIGEST:+@$BUILDER_DIGEST}}"
 # The patches' own tests: run (the default: the one that could not be run is
 # said), require (that one must pass too), skip.
@@ -331,3 +331,11 @@ DOCKER_BUILDKIT=1 "$DOCKER" build ${PLATFORM:+--platform "$PLATFORM"} -f "$ctx/D
     -o "type=local,dest=$DEST" "$ctx"
 chmod +x "$DEST/gocryptfs"
 check_built
+# The engine goes by the digest and not by the name beside it: one that was
+# left as it was, or looked up for another image, brings that image's Go.
+want=${BUILDER_IMAGE##*:}
+want=go${want%%-*}
+if [ "$BUILDER" = "$BUILDER_IMAGE@$BUILDER_DIGEST" ] && ! "$DEST/gocryptfs" --version | grep -q " $want "; then
+    echo "error: this was not compiled by $want: BUILDER_DIGEST is another image's than BUILDER_IMAGE (change both from one lookup)" >&2
+    exit 1
+fi

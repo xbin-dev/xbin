@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # hack/check-pins.sh — guard the pinned inputs that rot silently: vendored
 # frontend files edited by hand, Go versions that drift apart between the
-# five files that state one, an Alpine release ageing out of support (the
-# 3.20 pin sat four months past EOL before anyone noticed), a Go or traefik
-# tarball URL that stops being served. Run by deploy/publish-release.sh
-# before every release build and by `make check` (offline part); runnable
-# standalone any time.
+# files that state one, or that are no longer the newest, an Alpine release
+# ageing out of support (the 3.20 pin sat four months past EOL before anyone
+# noticed), a Go or traefik tarball URL that stops being served. Run by
+# deploy/publish-release.sh before every release build and by `make check`
+# (offline part); runnable standalone any time.
 #
 #   hack/check-pins.sh [--offline] [--strict]
 #     --offline   only the checks that need no network (make pins-offline)
@@ -14,11 +14,12 @@
 # Offline:
 #   1. web/vendor ↔ hack/vendor.sha256 (every file listed, fonts/ included,
 #      every hash matches)
-#   2. Go versions agree: go.mod == install.sh XBIN_GO_VERSION; ci.yml's
-#      go-version is go.mod's major.minor; the rootfs-baked toolchain
-#      (docker/rootfs.Dockerfile) satisfies every go.mod.tile / sdk / example
-#      `go` directive, since terminals build tiles with it, and is no newer
-#      than install.sh's GO_MIN, since hosts build what terminals made
+#   2. Go versions agree: go.mod, go.work and our other modules, what
+#      install.sh brings and replaces, the base image's
+#      (docker/rootfs.Dockerfile), the one docs/elements.md names; CI installs
+#      go.mod's; the base image's satisfies every go.mod.tile / sdk / example
+#      `go` directive, since terminals build tiles with it; gocryptfs's builder
+#      has no older one than go.mod
 #   3. alpine pins agree across hack/build-*.sh and deploy/install.sh
 #   3b. the rootfs's pinned builds: Playwright (the preview browser) and
 #      OpenSSH (version + a SHA-256 the build checks, D296)
@@ -28,7 +29,8 @@
 #      maintainer runs `make helpers-publish`; never blocks a PR or release
 # Online:
 #   5. currency — pinned distro releases vs the endoflife.date API:
-#      FAIL past EOL, WARN within 60 days (API unreachable = warn, not fail)
+#      FAIL past EOL, WARN within 60 days (API unreachable = warn, not fail);
+#      Go vs go.dev's list: WARN when a newer stable release is out
 #   6. reachability — Alpine APKINDEX (both arches), the pinned Go tarballs,
 #      the Firecracker release + guest kernel tarball + its guest config (D89),
 #      the QEMU tarball + vhost-device-vsock crate of emulated VMs
@@ -50,7 +52,7 @@ for a in "$@"; do
   case "$a" in
     --strict) STRICT=1 ;;
     --offline) OFFLINE=1 ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
     *) echo "unknown flag: $a" >&2; exit 2 ;;
   esac
 done
@@ -61,7 +63,7 @@ warn() { printf '  ! %s\n' "$*"; warns=$((warns + 1)); }
 fail() { printf '  \342\234\227 %s\n' "$*"; fails=$((fails + 1)); }
 
 head_ok() { curl -fsIL -o /dev/null --max-time 20 "$1"; }
-eol_of()  { curl -fsSL --max-time 20 "https://endoflife.date/api/$1/$2.json" 2>/dev/null | sed -n 's/.*"eol":"\([0-9-]*\)".*/\1/p'; }
+eol_of()  { curl -fsSL --max-time 20 "https://endoflife.date/api/$1/$2.json" 2>/dev/null | sed -n 's/.*"eol":"\([0-9-]*\)".*/\1/p' || true; } # (nothing where it can't be reached)
 
 # semver-ish compare: vge A B → A >= B (numeric, dot-separated)
 vge() {
@@ -113,19 +115,31 @@ fi
 
 # --- 2. Go versions ---------------------------------------------------------
 echo "== Go versions"
-mod_go=$(sed -n 's/^go \([0-9.]*\).*/\1/p' "$repo/go.mod" | head -1)
-inst_go=$(sed -n 's/.*XBIN_GO_VERSION:-\([0-9.]*\).*/\1/p' "$repo/deploy/install.sh" | head -1)
-ci_go=$(sed -n 's/.*go-version: *"\([0-9.]*\)".*/\1/p' "$repo/.github/workflows/ci.yml" | head -1)
-rootfs_go=$(sed -n 's/^ARG GO_VERSION=\([0-9.]*\).*/\1/p' "$repo/docker/rootfs.Dockerfile" | head -1)
-if [ "$mod_go" = "$inst_go" ]; then
-  ok "go.mod and deploy/install.sh agree on Go $mod_go"
+first() { sed -n "$1" "$repo/$2" | head -1; }
+mod_go=$(first 's/^go \([0-9.]*\).*/\1/p' go.mod)
+inst_go=$(first 's/.*XBIN_GO_VERSION:-\([0-9.]*\).*/\1/p' deploy/install.sh)
+rootfs_go=$(first 's/^ARG GO_VERSION=\([0-9.]*\).*/\1/p' docker/rootfs.Dockerfile)
+# Everything that names the newest Go: our own modules (never the sdk's, an
+# example's or a tile's go line: those say how old a builder's Go may be), what
+# the installer brings and replaces, the base image, which most servers build
+# their tiles with, and the page that says so.
+apart=""
+says() { [ "$2" = "$mod_go" ] || apart="$apart${apart:+,} $1 (${2:-?})"; }
+for f in go.work relay/go.mod test/torn/go.mod test/reusefs/go.mod; do says "$f" "$(first 's/^go \([0-9.]*\).*/\1/p' "$f")"; done
+says "deploy/install.sh's XBIN_GO_VERSION" "$inst_go"
+says "deploy/install.sh's GO_MIN" "$(first 's/^GO_MIN="\([0-9.]*\)".*/\1/p' deploy/install.sh)"
+says "docker/rootfs.Dockerfile's GO_VERSION" "$rootfs_go"
+says "docs/elements.md" "$(first "s/.*base image, Go \([0-9.]*\) in this version.*/\1/p" docs/elements.md)"
+if [ -z "$apart" ]; then
+  ok "our modules, the installer, the base image and the docs name Go $mod_go"
 else
-  fail "go.mod says Go $mod_go but deploy/install.sh installs ${inst_go:-?} (XBIN_GO_VERSION) — keep them equal"
+  fail "go.mod says Go $mod_go, and not so:$apart (docs/maintenance.md, Moving to another Go)"
 fi
-if [ "${mod_go%.*}" = "$ci_go" ]; then
-  ok "ci.yml go-version $ci_go matches go.mod's ${mod_go%.*} (gofmt output differs across minors)"
+ci="$repo/.github/workflows/ci.yml"
+if [ "$(grep -c 'uses: actions/setup-go@' "$ci")" = "$(grep -c '^ *go-version-file: go\.mod$' "$ci")" ] && ! grep -q '^ *go-version:' "$ci"; then
+  ok "CI installs the Go that go.mod names (gofmt and vet differ across versions)"
 else
-  fail "ci.yml go-version is ${ci_go:-?} but go.mod is $mod_go — gofmt differs across minors; set go-version: \"${mod_go%.*}\""
+  fail "ci.yml: a setup-go step doesn't say go-version-file: go.mod — gofmt and vet differ across versions"
 fi
 # The rootfs toolchain is what terminals (and agents in them) build tiles
 # with: it must satisfy every shipped tile's / the sdk's `go` directive.
@@ -136,22 +150,10 @@ for f in "$repo"/sdk/go.mod "$repo"/builtin-tiles/*/go.mod.tile "$repo"/builtin-
   [ -n "$v" ] || continue
   if [ -z "$need" ] || ! vge "$need" "$v"; then need=$v; fi
 done
-if [ -z "$rootfs_go" ]; then
-  warn "no ARG GO_VERSION in docker/rootfs.Dockerfile"
-elif vge "$rootfs_go" "$need"; then
+if vge "$rootfs_go" "$need"; then
   ok "rootfs toolchain Go $rootfs_go satisfies every shipped go directive (max go $need)"
 else
   fail "rootfs toolchain Go $rootfs_go is older than a shipped go directive (go $need) — tiles won't build in terminals; bump ARG GO_VERSION in docker/rootfs.Dockerfile"
-fi
-# ...and no newer than the host Go the installer guarantees: `go mod init` in
-# a terminal writes the rootfs's version as a new tile's go line, and xbind
-# builds tiles with the host's Go — a newer line makes each such build fetch
-# a toolchain (or fail with GOTOOLCHAIN=local).
-inst_min=$(sed -n 's/^GO_MIN="\([0-9.]*\)".*/\1/p' "$repo/deploy/install.sh" | head -1)
-if [ -n "$rootfs_go" ] && [ -n "$inst_min" ] && [ "$rootfs_go" != "$inst_min" ] && vge "$rootfs_go" "$inst_min"; then
-  fail "rootfs toolchain Go $rootfs_go is newer than deploy/install.sh's GO_MIN $inst_min — a tile made in a terminal would need a newer Go than hosts have; raise GO_MIN (and go.mod, XBIN_GO_VERSION) with it"
-elif [ -n "$rootfs_go" ] && [ -n "$inst_min" ]; then
-  ok "rootfs toolchain Go $rootfs_go is within the hosts' Go floor (GO_MIN $inst_min)"
 fi
 
 # --- 3. Alpine pin agreement -----------------------------------------------
@@ -200,6 +202,10 @@ if grep -qE '^BUILDER_DIGEST="sha256:[0-9a-f]{64}"$' "$gb" &&
   ok "gocryptfs builder image: an explicit version, pinned by digest"
 else
   fail "gocryptfs builder image is not pinned: hack/build-gocryptfs.sh needs BUILDER_IMAGE with an explicit go and alpine version (never alpine or latest) and BUILDER_DIGEST=sha256:…"
+fi
+gb_go=$(sed -n 's/^BUILDER_IMAGE=".*golang:\([0-9.]*\)-alpine.*/\1/p' "$gb")
+if [ -n "$gb_go" ] && ! vge "$gb_go" "$mod_go"; then
+  fail "gocryptfs is compiled with Go $gb_go, older than go.mod's $mod_go: change BUILDER_IMAGE and BUILDER_DIGEST in hack/build-gocryptfs.sh"
 fi
 # (any apk line that adds, upgrades or fixes, whatever its options:
 # "apk --no-cache add" was not seen by the first form of this check)
@@ -252,6 +258,15 @@ else
     done
   fi
   if [ -n "$ub" ]; then check_eol ubuntu "$ub" "Ubuntu (rootfs base)"; else warn "no ubuntu pin found in docker/rootfs.Dockerfile"; fi
+  # (go.dev lists the supported releases, the newest first)
+  newest_go=$(curl -fsSL --max-time 20 'https://go.dev/dl/?mode=json' 2>/dev/null | sed -n 's/^ *"version": *"go\([0-9.]*\)".*/\1/p' | head -1 || true)
+  if [ -z "$newest_go" ]; then
+    warn "Go $mod_go: no list of releases (go.dev unreachable)"
+  elif vge "$mod_go" "$newest_go"; then
+    ok "Go $mod_go is the newest stable release"
+  else
+    warn "Go $newest_go is out, the pins say $mod_go — move them (docs/maintenance.md, Moving to another Go; is go.dev/issue/83882 in it?)"
+  fi
 
   # --- 6. reachability -----------------------------------------------------
   for v in $(printf '%s\n%s\n' "$inst_go" "$rootfs_go" | sort -u | grep . || true); do

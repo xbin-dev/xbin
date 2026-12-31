@@ -608,6 +608,12 @@ func goVersionLess(a, b string) bool {
 	return false
 }
 
+// GoReleaseLess orders two releases of Go as it names them itself (go1.26.3), by
+// goVersionLess's rules.
+func GoReleaseLess(a, b string) bool {
+	return goVersionLess(strings.TrimPrefix(a, "go"), strings.TrimPrefix(b, "go"))
+}
+
 // parseGoVersion is a go line's version as major, minor, kind (0 language,
 // 1 beta, 2 rc, 3 release), then the pre-release or patch number.
 func parseGoVersion(s string) ([5]int, bool) {
@@ -663,6 +669,16 @@ func renderBuildWork(uses []Module, goLine, sdk string, rw *RootWork) []byte {
 		}
 	}
 	return []byte(sb.String())
+}
+
+// WithoutGodebug is a go.work of BuildWork's without the godebug settings that a
+// hand-managed root one has: a Go that no longer knows one doesn't load it.
+func WithoutGodebug(gowork []byte) []byte {
+	before, rest, ok := bytes.Cut(gowork, []byte("\ngodebug (\n"))
+	if _, after, closed := bytes.Cut(rest, []byte("\n)\n")); ok && closed {
+		return slices.Concat(before, after)
+	}
+	return gowork
 }
 
 // The go command's errors for an import no module the build uses provides:

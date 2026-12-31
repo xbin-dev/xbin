@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -299,8 +301,9 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 	plainGo(t)
 	r := tilesThatRequire(t, map[string]string{"nothing": "", "other": "\nrequire modernc.org/sqlite v1.2.3\n", "now": sqliteLines()})
 	putIn(t, r.Root, ".xbin/cache/tile", "") // no build gets as far as its sandbox: here is none
-	tried := make(chan bool, 8)
-	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 << 40 }})
+	r.SetSharedGo(SharedGo{Bx: "/i/bx"})
+	var tried []string
+	r.builds.shared.fill = func(name, _ string) error { tried = append(tried, name); return errors.New("not here") }
 	id, err := goID()
 	if err != nil {
 		t.Fatal(err)
@@ -313,13 +316,18 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 		}
 	}
 	putIn(t, r.sharedDir(), sqliteName()+"/go.mod", sqliteMod) // …and what is left of a part whose sources somebody deleted
-	r.StartSharedGo(0)
-	defer r.StopSharedGo()
 	_, _ = r.build(r.tile(t, "now"))
-	select {
-	case <-tried:
-	case <-time.After(time.Minute):
-		t.Error("a tile that names SQLite was built, and nothing makes its part")
+	if err := r.makeShared(t.Context()); err == nil || !slices.Equal(tried, []string{sqliteName()}) {
+		t.Errorf("after a build of a tile that names SQLite: %q tried, %v", tried, err)
+	}
+
+	// a tile that begins with an empty cache has it made before its own build
+	r.StartSharedGo(time.Hour)
+	defer r.StopBuilds()
+	tried, r.builds.shared.failed = nil, nil
+	_, _ = r.build(r.tile(t, "now"))
+	if !slices.Equal(tried, []string{sqliteName()}) {
+		t.Errorf("before the build of a tile that names SQLite: %q tried", tried)
 	}
 }
 
@@ -340,7 +348,7 @@ func TestTheLibraryIsMadeForAnotherGo(t *testing.T) {
 		t.Fatalf("the library of this Go is there: %v, %d parts tried", err, len(tried))
 	}
 	r.StartSharedGo(0)
-	defer r.StopSharedGo()
+	defer r.StopBuilds()
 	touch(t, filepath.Join(root, "bin", "go"))
 	r.askShared(nil)
 	select {
@@ -435,10 +443,31 @@ func TestSharedCacheNeedsRoom(t *testing.T) {
 	}
 	free := int64(100 << 20)
 	r.SetSharedGo(SharedGo{MemFree: func() int64 { return free }})
-	made := func(string) error { t.Error("it was made"); return nil }
-	if err := r.makeOne(t.Context(), "library-1", 600<<20, made); err == nil || !strings.Contains(err.Error(), "100 MB of memory are free, it waits for 600") {
-		t.Errorf("short of memory: %v", err)
+	made := func(string) error { return os.ErrExist }
+	for _, c := range []struct {
+		free           int64 // MB
+		hurry, program bool  // a build waits for it, whose tile has one to go on with
+		want           string
+	}{
+		{100, false, false, "100 MB of memory are free, it waits for 600"},
+		{500, false, false, "500 MB of memory are free, it waits for 600"},
+		{600, false, false, ""},
+		{100, true, false, ""}, // it would take as much for itself
+		{100, true, true, "100 MB of memory are free, it waits for 400"},
+		{500, true, true, ""},
+	} {
+		free = c.free << 20
+		r.builds.shared.hurry.Store(c.hurry)
+		r.builds.shared.spare = func() bool { return c.program }
+		if err := r.makeOne(t.Context(), "library-1", 400<<20, made); c.want == "" && err != os.ErrExist || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			if err != nil && strings.Contains(err.Error(), "free on the drive") {
+				t.Skip(err)
+			}
+			t.Errorf("%+v: %v", c, err)
+		}
+		r.builds.shared.failed = nil
 	}
+	r.builds.shared.hurry.Store(false)
 	free = 0 // unknown
 	fails := func(temp string) error {
 		putIn(t, filepath.Join(r.sharedDir(), temp), "x", "")
@@ -453,6 +482,18 @@ func TestSharedCacheNeedsRoom(t *testing.T) {
 	if ents, _ := os.ReadDir(r.sharedDir()); len(ents) != 0 {
 		t.Errorf("it left %v", ents)
 	}
+	ctx, end := context.WithCancel(t.Context())
+	defer end()
+	for _, c := range []struct {
+		ctx    context.Context
+		failed int
+	}{{t.Context(), 1}, {ctx, 0}} { // one that was ended didn't fail: who wants it next makes it
+		r.builds.shared.failed = nil
+		if err := r.makeOne(c.ctx, "library-1", 0, func(string) error { end(); return os.ErrInvalid }); err == nil || len(r.builds.shared.failed) != c.failed {
+			t.Errorf("%v, and %d are said to have failed, want %d", err, len(r.builds.shared.failed), c.failed)
+		}
+	}
+	r.sweepShared("", func(string) bool { return false })
 	if err := r.makeOne(t.Context(), "library-1", 0, func(temp string) error {
 		putIn(t, filepath.Join(r.sharedDir(), temp), "00/x-a", "")
 		putIn(t, filepath.Join(r.sharedDir(), temp), "tmp/what it was made with", "")

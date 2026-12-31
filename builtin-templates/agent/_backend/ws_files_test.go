@@ -310,8 +310,9 @@ func TestWsSessFileKept(t *testing.T) {
 
 	// arguments that don't parse as a plan are not kept, and answered as before
 	for want, args := range map[string]map[string]any{
-		"changes: one to twenty":                                                          {"title": "t", "changes": []any{}},
-		"the arguments don't fit the tool's parameters":                                   {"title": "t", "changes": "a list"},
+		"changes: one to twenty":                        {"title": "t", "changes": []any{}},
+		"the arguments don't fit the tool's parameters": {"title": "t", "changes": "a list"},
+
 		"plan_propose takes from (a session file's name, plan.json) or title and changes": {},
 	} {
 		if got := fx.tool(t, s, "plan_propose", args); !strings.Contains(got, want) || strings.Contains(got, "plan-5") {

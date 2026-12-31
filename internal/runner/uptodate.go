@@ -120,7 +120,7 @@ func (r *Runner) changedSince(c *registry.Component, cmd confine.Cmd, g goBuild)
 	if bin, head, err := lookBin(g.out); err != nil || bin != was.Bin || hashOf(head) != was.Head {
 		return "its binary isn't the one that was built", seen
 	}
-	if now, err := lookGo(); err != nil || !maps.Equal(now, was.Go) {
+	if now, err := lookGo(g); err != nil || !maps.Equal(now, was.Go) {
 		return "the Go toolchain", seen
 	}
 	if hashOf(g.work.GoWork) != was.Work {
@@ -156,7 +156,7 @@ func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, 
 	if bytes.HasSuffix(list, []byte(listFailed+"\n")) {
 		return nil, errors.New("the go command couldn't list what it read")
 	}
-	tc, err := hostToolchain()
+	tc, err := g.toolchain()
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func (r *Runner) writtenDown(c *registry.Component, cmd confine.Cmd, g goBuild, 
 			return nil, fmt.Errorf("%s changed as it was built", p)
 		}
 	}
-	if now.Go, err = lookGo(); err != nil {
+	if now.Go, err = lookGo(g); err != nil {
 		return nil, err
 	}
 	for p, s := range now.Go {
@@ -272,10 +272,10 @@ func dropBroken(p string) {
 	}
 }
 
-// lookGo is what the toolchain is: its programs that a build runs, its
+// lookGo is what the toolchain of g is: its programs that a build runs, its
 // version and its own settings, the host's files.
-func lookGo() (map[string]stamp, error) {
-	tc, err := hostToolchain()
+func lookGo(g goBuild) (map[string]stamp, error) {
+	tc, err := g.toolchain()
 	if err != nil {
 		return nil, err
 	}

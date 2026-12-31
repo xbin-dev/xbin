@@ -12,7 +12,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deps"
@@ -69,6 +73,54 @@ func TestSharedGoIsMadeBehindTheOthers(t *testing.T) {
 	res, err := confine.Run(context.Background(), confine.Cmd{Argv: []string{"sh", "-c", behind, "sh", "-c", "nice; cat /proc/self/oom_score_adj"}})
 	if err != nil || string(res.Stdout) != "19\n1000\n" {
 		t.Errorf("its priority and what it is worth when memory runs out: %q %v", res.Stdout, err)
+	}
+}
+
+// Builds end with xbind, one that waits for a download that never comes as
+// well, and nothing of it is left. That one's cache still counts as empty.
+func TestSharedGoBuildsEndWithXbind(t *testing.T) {
+	s := newGoSpace(t)
+	asked, gone := make(chan bool, 64), make(chan bool, 64)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
+		asked <- true
+		<-q.Context().Done() // until whoever asks is gone
+		gone <- true
+	}))
+	defer srv.Close()
+	defer srv.CloseClientConnections()
+	was := tcVal.goproxy
+	tcVal.goproxy = srv.URL
+	defer func() { tcVal.goproxy = was }()
+	t.Setenv("XBIN_BUILD_NET", "host")
+
+	s.tile("apps/x", map[string]string{
+		"go.mod":          "module x\n\ngo 1.24\n\nrequire example.com/y v1.0.0\n",
+		"backend/main.go": "package main\n\nimport _ \"example.com/y\"\n\nfunc main() {}\n",
+	})
+	s.start(s.bx)
+	s.makeLibrary("runtime")
+	s.r.StartSharedGo(time.Hour)
+	x, _ := s.r.Reg.Component("apps/x")
+	ended := make(chan error, 1)
+	go func() { _, err := s.r.build(x); ended <- err }()
+	select {
+	case <-asked:
+	case err := <-ended:
+		t.Fatal("the premise: the build waits for a module:", err)
+	}
+	s.r.StopBuilds()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errStopping) {
+			t.Errorf("a build that was under way: %v", err)
+		}
+		<-gone
+	case <-time.After(time.Minute):
+		t.Fatal("a build goes on after xbind has stopped")
+	}
+	gocache, _ := goCaches(s.root, "apps/x")
+	if p, known := placeOf(gocache, s.id()); !known || p.Full {
+		t.Errorf("what is written down of its caches: %+v (%v)", p, known)
 	}
 }
 
