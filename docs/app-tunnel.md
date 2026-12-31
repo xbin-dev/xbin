@@ -12,18 +12,30 @@ The UI calls it **Iroh tunneling** (admin console → workspace → app).
 
 ## What protects the traffic
 
-Two layers, end to end between the phone and xbind:
+Two layers, one inside the other, both end to end between the phone and the
+server:
 
-- **iroh** (QUIC + TLS 1.3, keyed by each side's Ed25519 identity — its
-  *EndpointId*). The relay forwards encrypted packets; it never sees inside.
-- **xbin's own layer: Noise**, inside iroh. xbind holds a Noise static key;
-  the pairing QR code carries its public half, so a phone only ever talks to
-  *this* xbind. Every connection runs a fresh handshake
-  (`Noise_IK_25519_ChaChaPoly_SHA256`: forward secret, mutually
-  authenticated), bound to both iroh identities, and rekeys as it goes. The
-  iroh endpoint runs in a separate, sandboxed process (`xbin-iroh`); the
-  Noise keys and handshakes stay in xbind, so even that process sees only
-  ciphertext.
+- **Outside: iroh** (QUIC + TLS 1.3). It keeps the traffic from the relay and
+  from everybody on the way. Its keys are made with X25519 and ML-KEM-768
+  together (`X25519MLKEM768`, RFC 10024), so the exchange is post-quantum:
+  somebody who records the traffic today and has a quantum computer one day
+  still can't read it. Each side is known by its Ed25519 identity, its
+  *EndpointId*.
+- **Inside: xbin's own layer, Noise.** It keeps the traffic from the process
+  iroh runs in, and ties a phone to *this* xbind: xbind holds a Noise static
+  key whose public half is in the pairing QR code. Every connection runs a
+  fresh handshake (`Noise_IK_25519_ChaChaPoly_SHA256`: forward secret,
+  mutually authenticated), bound to both iroh identities, and rekeys as it
+  goes. The iroh endpoint is a separate, sandboxed process (`xbin-iroh`); the
+  Noise keys and handshakes stay in xbind, so that process sees only
+  ciphertext. This layer has X25519 alone. It never travels without iroh's
+  around it.
+
+The post-quantum exchange needs both ends to know it. An app built before
+2026-12-31 has X25519 in iroh's layer, too. It goes on working, and updating
+it is all there is to do: nobody pairs again. `bx app tunnel` says how many of
+the connections that are open have which, and xbind's log names the endpoint of
+each that comes without (`without the post-quantum key exchange`).
 
 Inside, it is plain HTTP — the same API, the same sign-in: the app still
 signs in with its device key (Face ID), and its sessions work only through
@@ -118,9 +130,11 @@ and an AAAA record and listen on both: a phone on an IPv6-only network
 (several mobile carriers; Apple's App Review tests on one) reaches the
 workspace only through the relay, because iroh can't yet cross NAT64 to an
 IPv4-only server directly. Get the binary from iroh's GitHub releases
-(`iroh-relay-v<version>-x86_64-unknown-linux-musl`, matching the iroh
-version this xbind's `xbin-iroh version` prints) or the `n0computer/iroh-relay`
-image.
+(`iroh-relay-v<version>-x86_64-unknown-linux-musl`) or the `n0computer/iroh-relay`
+image, version 1.7.0 or later: the TLS that phones and xbind reach it over has
+the post-quantum key exchange, too. An older relay works, with the same
+configuration, and the content is as safe with it; but its access token and
+who talks to whom travel under X25519 alone.
 
 ```toml
 # iroh-relay.toml — top-level keys before any [table]
@@ -159,9 +173,18 @@ or `disabled` — direct addresses only, for tests); see
 
 ## Threat model, briefly
 
-- **The relay operator (n0's included)** sees endpoint ids and timing, never
-  content. n0's preset also publishes this xbind's endpoint and addresses to
-  n0's discovery; a custom relay doesn't.
+- **The relay operator (n0's included)** sees endpoint ids, network addresses
+  and timing, never content. n0's preset also publishes this xbind's endpoint
+  and addresses to n0's discovery; a custom relay doesn't.
+- **Somebody who records the traffic** and has a quantum computer years later
+  reads none of it, unless the app was built before 2026-12-31: both layers
+  have X25519 alone then.
+- **Somebody who has a quantum computer while you connect** could work out the
+  key behind an endpoint id (Ed25519) and pose as that endpoint to iroh. That
+  alone opens nothing: Noise asks for a second key, whose public half isn't
+  public (xbind's is in the QR codes and on the paired phones). With a leaked
+  QR code such a person could pose as this xbind. iroh has announced
+  post-quantum identities for its version 2.
 - **A leaked QR code** lets someone try to pair — only with you confirming
   matching codes on your own screen, within minutes; its code never works
   over the web address. It also leaks the relay token until you rotate it.
@@ -172,7 +195,8 @@ or `disabled` — direct addresses only, for tests); see
 - **A leaked app session** is useless off the tunnel it was made on.
 - **The sidecar process** holds the iroh key and runs on the host network
   (sandboxed, no capabilities): it could impersonate the endpoint or drop
-  traffic, but not read or forge what travels inside Noise.
+  traffic, but not read or forge what travels inside Noise. (What it could
+  keep of that for a quantum computer has X25519 alone.)
 - **The server's keys** (`data/app-tunnel/keys.json`, outside the vault so a
   sealed workspace's apps still sign in) let whoever steals them impersonate
   this xbind to its phones; recovery is new keys and pairing every device
