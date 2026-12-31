@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -312,5 +313,19 @@ func TestTightRoom(t *testing.T) {
 	}
 	if free = 110; g.r.tight(cs, ss) {
 		t.Error("110 aren't enough for 50 and 60")
+	}
+	// A guest that has files ends before its next version starts (makeWay). It
+	// is asked what its tile declares: the volumes aren't had yet.
+	guest := *cs[0].C
+	guest.Manifest.VM = &registry.VMOpt{On: true}
+	g.r.Isolate, cs[0].C, free = true, &guest, 0
+	if !g.r.tight(cs, ss) {
+		t.Error("a guest without files doesn't run twice")
+	}
+	g.r.EnvForComponent = func(*registry.Component) []string {
+		return []string{"XBIN_RES_DB=" + filepath.Join(g.r.Root, ".xbin", "resenc", "apps~a", "db", "db.sqlite")}
+	}
+	if g.r.tight(cs, ss) {
+		t.Error("a guest with files runs twice")
 	}
 }
