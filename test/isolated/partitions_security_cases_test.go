@@ -263,41 +263,38 @@ func secTerminalCase(t *testing.T, e *psEnv) {
 // takes frank's read on the tile away (PD-20); secLostReadCase checks them
 // a minute later. Registered before the other cases, so they run while it
 // waits for the first tick.
-func secLostReadSetup(t *testing.T, e *psEnv) time.Time {
+func secLostReadSetup(t *testing.T, e *psEnv) {
 	t.Helper()
-	for _, p := range []string{"alice", "frank"} {
+	for _, p := range []string{"frank", "alice"} { // hers ticks after his would
 		e.d.Must(t, "PUT", "/api/xbin/cron/jobs", map[string]string{"name": "beat-" + p, "resource": "res:" + secTile + "/beat",
 			"schedule": "@every 1m", "path": "/tick"}, 200, e.fr(t, secTile, p))
 	}
-	at := time.Now()
 	e.d.Must(t, "PUT", "/api/xbin/access", map[string]string{"tile": secTile, "kind": "user", "id": "frank", "level": "none"}, 200)
 	e.forget("frank")
-	return at
 }
 
 // secLostReadCase — 10 §B.2 "a person who lost read" (PD-20): frank's
 // partition's job is dormant while he can't read the tile — it never ticks
 // — while alice's, registered with it, does.
-func secLostReadCase(t *testing.T, e *psEnv, registered time.Time) {
+func secLostReadCase(t *testing.T, e *psEnv) {
 	d, api := e.d, "/api/"+secTile
 	secExpect(t, "frank mints a frame of the tile he lost", d.Call(t, "GET", "/api/xbin/frame-token?component="+secTile, nil, e.as("frank")...),
 		nil, psWant{403, "", false})
 	var tick psWho
-	xbindtest.Eventually(t, time.Until(registered.Add(110*time.Second)), "alice's job ticks her partition", func() (bool, string) {
+	xbindtest.Eventually(t, 2*time.Minute, "alice's job ticks her partition", func() (bool, string) {
 		v, st, body := e.value(t, api+"/kv/kv/tick", e.fr(t, secTile, "alice"))
 		return st == 200 && json.Unmarshal([]byte(v), &tick) == nil, fmt.Sprint(st, " ", cut(body, 200))
 	})
 	if tick.Env != "user:alice" || tick.Caller.From != "xbin/cron" {
 		t.Errorf("alice's tick: %+v", tick)
 	}
-	// frank reads his partition again — before his job's second minute —
-	// and it never ticked
+	// frank reads his partition again. From here on his job may tick, so what
+	// counts of a tick is when it came
+	back := time.Now()
 	d.Must(t, "PUT", "/api/xbin/access", map[string]string{"tile": secTile, "kind": "user", "id": "frank", "level": ""}, 200)
 	v, st, body := e.value(t, api+"/kv/kv/tick", e.fr(t, secTile, "frank"))
-	if since := time.Since(registered); since > 115*time.Second {
-		t.Errorf("frank's tick read %v after the registration: his job's next minute may have come (inconclusive)", since)
-	}
-	if st != 404 {
+	var his psWho
+	if st != 404 && (st != 200 || json.Unmarshal([]byte(v), &his) != nil || his.At.Before(back)) {
 		t.Errorf("BUG: frank's job ticked while he couldn't read %s: %d %q %s", secTile, st, v, cut(body, 200))
 	}
 	for _, p := range []string{"alice", "frank"} {
