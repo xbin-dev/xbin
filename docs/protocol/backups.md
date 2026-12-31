@@ -234,8 +234,8 @@ POST   /backup-schedule            admin. body {component, schedule, retention} 
                                    one works or the schedule goes. One that
                                    comes during a reset, a restore or a seed
                                    of the data, or is cut off by one, begins
-                                   again a minute later, and is such an
-                                   alert from the tenth time on. An
+                                   again a minute later; after ten times it
+                                   is such an alert, until the next run. An
                                    offloaded tile is passed over.
                                    A sealed workspace's data archives go with
                                    the main archives that name them: each run
