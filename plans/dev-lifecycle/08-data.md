@@ -775,7 +775,9 @@ seed:
 The **write gate** of a namespace is an `RWMutex`:
 - API-mediated writes (`apiKVPut`/`apiKVDelete`, `resources.go:249-298`;
   `apiBlobPut`/`apiBlobDelete`, `:366-406`) take it shared.
-- A seed takes it exclusively, only while it reads that namespace.
+- An act that removes or copies the data takes it exclusively; an online seed
+  doesn't, for an upload would keep it waiting as long as its client sends.
+  It holds up the kv writes alone (`kvGate`), each of which takes a moment.
 - A write waiting more than 30 s gets 503 with `Retry-After`.
 - Only that namespace's writes wait; every other scope and tile is untouched.
 
@@ -785,11 +787,11 @@ route's body, so adding the field costs nothing.
 ### 8.3 Per kind
 
 - **kv (in-process, no tool).**
-  1. Under `(S, P(S))`'s write gate, copy the raw, still-encrypted pairs of
+  1. While nothing is written to `(S, P(S))`'s kv, copy the raw, still-encrypted pairs of
      every kv bucket to copy from the primary's store into a spool file in
      `(S, d)`'s root. Use bounded read transactions of at most 10,000 keys or
      4 MiB each, so no long read transaction holds up `kv.db`'s remaps.
-  2. Lift the gate.
+  2. Let the writes go on.
   3. Decode each value with the primary's label, encode it with `d`'s label,
      and write it into `(S, d)`'s store in bounded write transactions of at most
      1,000 keys or 8 MiB. Delete the spool.
@@ -905,8 +907,10 @@ nothing (§3.7).
 1. Hold `(S, d)` (§8.2 step 2).
 2. Stop who uses it, take its write gate, then have all of its file-backed
    resources' volumes for the reset (`resenc.Manager.Exclude`;
-   `internal/broker/volumeacts.go`): nobody has one and none is mounted. While
-   somebody still has one, **abort**, name them, and touch nothing. Never
+   `internal/broker/volumeacts.go`): nobody has one and none is mounted. Requests
+   and backups that are still at the data after ten seconds are cut off
+   (`internal/broker/cutoff.go`). While somebody has one all the same, **abort**,
+   name them, and touch nothing. Never
    `RemoveAll` a mounted directory: that deletes through the FUSE mount,
    partially. Then `os.RemoveAll` the cipher directories and the mount
    directories. This is not a tool run on sandbox data: cipher directories are
@@ -1516,7 +1520,7 @@ Each with a `docs/changelog.md` entry:
     manager's act (§6.2).
 - **NP-08-5** — resolved by 05-model §10 (the human-session manager gate).
 - **NP-08-6: seeding modes.**
-  - `online` is the default: kv under a per-namespace write gate, sqlite through
+  - `online` is the default: kv while no kv write is under way, sqlite through
     the backup API in confine, `filesystem` via rsync in confine, blob
     in-process.
   - `stopped` is on request, and required for single-tenant volumes and for VM

@@ -648,14 +648,19 @@ branch again.
   scope that has a `dev`; resetting `main`'s data while it isn't the primary
   is a tile manager's act, and data some tile serves as its primary is never
   reset.
-- **A seed, a reset and a restore wait for who uses the data.** Each first
-  stops the deployments that have it, and, for `main`'s data, the tile
-  sandboxes that have it mounted (state kept). A download or a backup that is
-  still at one of its volumes ten seconds later ends the act before anything
-  was touched: `db of apps/crm's deployment dev is in use by a backup, so
-  nothing was changed. Stop it, or try again when it is done` (409; a seed,
-  which runs in the background, fails with those words and leaves the data
-  partial).
+- **A seed, a reset and a restore wait for who uses the data, but not for
+  ever.** Each first stops the deployments that have it, and, for `main`'s
+  data, the tile sandboxes that have it mounted (state kept). Whoever is still
+  at it then gets ten seconds and is cut off, before anything is touched: a
+  download ends short, an upload leaves what was there before and is answered
+  503 with `Retry-After`, a backup fails and says why (a scheduled one begins
+  again when the act is over), and so does an online seed that copies it. Only
+  something that can't be ended stops the act, and then nobody is cut off:
+  `db of apps/crm's deployment dev is in use by sandbox s1, so nothing was
+  changed. Stop it, or try again when it is done` (409; a seed, which runs in
+  the background, fails with those words and leaves the data partial).
+  Deleting a tile, resetting a person's partition and switching a tile's
+  partition mode go the same way.
 - **While a seed, reset or restore runs**, the data's kv, blob and bus
   requests answer 503 with `Retry-After`, the deployments using it don't
   start, and another data act answers 409 `dev's data is being seeded`. One

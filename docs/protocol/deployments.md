@@ -368,13 +368,15 @@ POST   /deployments/seed           tile manager of every tile that has the
                                    data act runs, when the primary's data is
                                    over the target's disk limit or the disk
                                    is low, and when stop:true is required;
-                                   503 while the vault is sealed. While
-                                   somebody still has a volume it replaces
-                                   (or, with stop:true, copies) it fails at
-                                   its first step, before anything is
-                                   removed, and names him; so does an online
-                                   one whose source was restored meanwhile,
-                                   at its last
+                                   503 while the vault is sealed. Who is at
+                                   the data it replaces (or, with stop:true,
+                                   copies) is waited for and cut off as for
+                                   a reset; one that stays all the same is
+                                   named, and the seed fails at its first
+                                   step, before anything is removed. An
+                                   online one holds up nobody at the data
+                                   that it copies, and fails when that is
+                                   reset or restored meanwhile
 POST   /deployments/reset          terminal-level on every tile of the
                                    scope that has the deployment (main,
                                    while it isn't the primary: a tile
@@ -386,13 +388,16 @@ POST   /deployments/reset          terminal-level on every tile of the
                                    some tile serves as its primary, never
                                    res:workspace/*. 403 "<operation> of
                                    <scope>'s "<name>" data needs <level> on
-                                   <tile> too"; 409 for the primary, while
-                                   another data act runs, and when somebody
-                                   (a download, a backup, a sandbox) still
-                                   has one of its volumes after ten seconds:
+                                   <tile> too"; 409 for the primary and while
+                                   another data act runs. Requests that are
+                                   at the data, a backup and an online seed
+                                   of it get ten seconds and are cut off
+                                   then (docs/tile-deployments.md §Data per
+                                   deployment). 409 while something else
+                                   that doesn't end has one of its volumes:
                                    "<resource> of <tile>'s deployment <name>
-                                   is in use by <who>, so nothing was
-                                   changed. …"
+                                   is in use by sandbox <name>, so nothing
+                                   was changed. …"
 POST   /deployments/vault-copy     tile manager. {tile, deployment, keys? |
                                    all?} (exactly one) → {state, copied,
                                    missing}: the primary's values overwrite
@@ -408,11 +413,13 @@ POST   /deployments/backup         admin in a person's own session. {tile,
                                    unreadable: [what of it can't be read],
                                    as POST /backup's. 502 with no archiver
                                    bound or a volume that can't be mounted;
-                                   409 while a data act runs
+                                   409 while a data act runs, when one cut
+                                   it off, and for an offloaded tile
 GET    /deployments/backups?tile=<p>&deployment=<name>
                                    admin (as above) → {deployment,
-                                   versions:[{version, time, size}],
-                                   archiver}: empty versions without an
+                                   versions:[{version, time, size,
+                                   incomplete?}], archiver}: incomplete as
+                                   GET /backups', empty versions without an
                                    archiver, as GET /backups. deployment
                                    defaults to the primary; a removed
                                    deployment's archives are still listed
@@ -434,9 +441,9 @@ POST   /deployments/restore        admin (as above), and the reset level on
                                    target, default the archive's own.
                                    Beyond main each archived resource is
                                    emptied first; main merges unless
-                                   replace:true. All are emptied or, while
-                                   somebody still has one after ten seconds,
-                                   none (409, as a reset's).
+                                   replace:true. All are emptied or none
+                                   (409, as a reset's, which says who is
+                                   waited for and cut off, too).
                                    confirm:"erase-data" only when the
                                    target holds data; skipped
                                    names archived resources the target

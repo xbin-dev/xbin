@@ -186,20 +186,24 @@ driver as a drop-in hardening).
 **A backup has all of the data, or it isn't stored.** Every volume of the
 scope is mounted before the first byte is sent. One that can't be mounted
 fails the backup, and the error names it (it used to be left out, and the
-backup said ok); a volume that was never written is left out. A backup that
-finds the data being reset, restored or seeded is refused (409): the next one
-takes it. When a scheduled backup fails, admins see an alert until one works
+backup said ok). A volume that was never written is left out, and so is one
+whose resource the tile no longer declares: that is the way out where an old
+volume that nothing opens any more fails every backup (take the resource out
+of `scope.json`). A backup that finds the data being reset, restored or
+seeded is refused (409), and one that is under way is cut off when such an
+act has waited ten seconds for it; a scheduled one begins again when the act
+is over. When a scheduled backup fails, admins see an alert until one works
 (`/alerts` kind `backup-failed`).
 
 **A damaged block doesn't end the backups.** A power failure can leave a block
 of a file (4,096 bytes) that doesn't decrypt any more, and a folder that can't
 be listed. The archive goes on, with zeros in that block's place (and without
-a kv value that doesn't decrypt), and says what it lacks: the backup's answer
-(`unreadable`), an alert (`backup-incomplete`: file and block, for a person's
-partition the resource alone), the archive itself (its last member,
-`data/unreadable.json`) and later the restore. While all the backups that
-retention keeps lack something, it also keeps the newest one that has
-everything. Take the file from there (`bx restore <tile> --file
+a kv value that doesn't decrypt), and says what it lacks: in the backup's
+answer (`unreadable`: file and block, for a person's partition the resource
+alone), in its last member (`data/unreadable.json`), in the lists of versions
+(*incomplete*), and when it, or a single file of it, is restored. While all
+the backups that retention keeps lack something, it also keeps the newest one
+that has everything. Take the file from there (`bx restore <tile> --file
 data/sqlite/db/db.sqlite --version <v>`), put it in the damaged one's place,
 and the next backup is whole.
 
@@ -444,7 +448,12 @@ listed, renders its "offloaded — restore to use" placeholder, and remains
 restorable from the admin tile. Re-enabling an offloaded component *is* a
 restore of the latest version (LC-4: one archive path for everything), and
 answers what that restore left out, as `POST /restore` does (`dataErased`,
-`dataMissing`, the deployments restored or skipped). Offloading a tile with tile deployments archives every deployment's data
+`dataMissing`, `unreadable`, the deployments restored or skipped). The tile
+is marked as offloaded before the first byte goes, so one that xbind was
+stopped in the middle of comes back whole in the same way. While it is
+offloaded nothing backs it up: its archives are the tile, and a newer one, of
+what is left here, would take their place. Its schedule passes it over, and a
+backup by hand is refused (409). Offloading a tile with tile deployments archives every deployment's data
 before removing anything; beyond `main` it frees the kv data, and file
 resources stay on disk.
 
