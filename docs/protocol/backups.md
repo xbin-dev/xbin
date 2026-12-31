@@ -131,10 +131,8 @@ POST   /backup                     admin. body {component} — build a self-
                                    so noted: "<tile>: part of the data, which
                                    was left partial" (name: data/).
                                    A damaged file is an alert of its volume
-                                   (unreadable-file), whoever tried to read
-                                   it; a kv value is one of the backup
-                                   (backup-incomplete), until an archive of
-                                   the same data is whole
+                                   as well (unreadable-file), whoever tried
+                                   to read it
 GET    /backups?component=…         admin. the archiver's version list passed
                                    through: {versions:[{version,time,size,
                                    incomplete?}]}. incomplete: true on one
@@ -246,8 +244,8 @@ POST   /backup-schedule            admin. body {component, schedule, retention} 
                                    one works or the schedule goes. One that
                                    comes during a reset, a restore or a seed
                                    of the data, or is cut off by one, begins
-                                   again a minute later, and is such an
-                                   alert from the tenth time on. An
+                                   again a minute later; after ten times it
+                                   is such an alert, until the next run. An
                                    offloaded tile is passed over.
                                    A sealed workspace's data archives go with
                                    the main archives that name them: each run

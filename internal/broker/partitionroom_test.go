@@ -19,7 +19,7 @@ func TestPartitionLimitsSayWhatThereIsRoomFor(t *testing.T) {
 	b, st := orgFixture(t) // apps/email is org sales': carol is its admin, bob writes, alice reads
 	room := runner.PartitionRoom{
 		Tile: runner.PartitionRoomOf{Running: 3, Fits: 43, Takes: 75 << 20, Budget: 1 << 30},
-		All:  runner.PartitionRoomOf{Running: 9, Fits: 70, Takes: 300 << 20, Budget: 2 << 30}, Each: 25 << 20,
+		All:  runner.PartitionRoomOf{Running: 9, Fits: 70, Takes: 300 << 20, Budget: 2 << 30},
 	}
 	b.SetPartitionRoom(func(string) runner.PartitionRoom { return room })
 	get := func(p auth.Principal) map[string]any {
@@ -39,7 +39,7 @@ func TestPartitionLimitsSayWhatThereIsRoomFor(t *testing.T) {
 	}
 	root := auth.Principal{Owner: true, Via: "bearer"}
 	carol, alice := principalFor(t, st, "carol"), principalFor(t, st, "alice")
-	const open = `{"budgetBytes":1073741824,"byMemory":true,"eachBytes":26214400,"fits":43,"maxRunning":43,"partitionBytes":0,"running":3,"takesBytes":78643200}`
+	const open = `{"budgetBytes":1073741824,"byMemory":true,"fits":43,"maxRunning":43,"partitionBytes":0,"running":3,"takesBytes":78643200}`
 	same("an admin, nothing set", get(root), open)
 	same("the tile's manager", get(carol), open)
 	same("who only reads it", get(alice), `{"byMemory":true,"maxRunning":43,"partitionBytes":0}`)
@@ -63,11 +63,11 @@ func TestPartitionLimitsSayWhatThereIsRoomFor(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("a manager's number that is more than fits now: %d", code)
 	}
-	same("one that is more than fits now", out["limits"], `{"atMost":44,"budgetBytes":1073741824,"byMemory":true,"eachBytes":26214400,"fits":43,"maxRunning":43,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	same("one that is more than fits now", out["limits"], `{"atMost":44,"budgetBytes":1073741824,"byMemory":true,"fits":43,"maxRunning":43,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
 	if code, out, _ = post(carol, `{"tile":"apps/email","maxRunning":20}`); code != 200 {
 		t.Fatalf("a manager lowers it: %d", code)
 	}
-	same("the answer to the manager", out["limits"], `{"atMost":20,"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	same("the answer to the manager", out["limits"], `{"atMost":20,"budgetBytes":1073741824,"byMemory":false,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
 	same("… of the workspace, whose people aren't theirs", out["workspace"], `{"byMemory":true,"maxRunning":70}`)
 	same("… and what memory would allow", out["defaults"], `{"maxRunning":43,"workspaceMaxRunning":70}`)
 	same("who only reads it", get(alice), `{"atMost":20,"byMemory":false,"maxRunning":20,"partitionBytes":0}`)
@@ -79,11 +79,11 @@ func TestPartitionLimitsSayWhatThereIsRoomFor(t *testing.T) {
 	if code, out, _ = post(root, `{"tile":"apps/email","maxRunning":90}`); code != 200 {
 		t.Fatalf("an admin's for the tile: %d", code)
 	}
-	same("an admin's with a manager's below it", out["limits"], `{"atMost":20,"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	same("an admin's with a manager's below it", out["limits"], `{"atMost":20,"budgetBytes":1073741824,"byMemory":false,"fits":43,"maxRunning":20,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
 	if code, out, _ = post(carol, `{"tile":"apps/email","maxRunning":0}`); code != 200 {
 		t.Fatalf("the manager clears hers: %d", code)
 	}
-	same("an admin's alone, past the memory", out["limits"], `{"atMost":90,"budgetBytes":1073741824,"byMemory":false,"eachBytes":26214400,"fits":43,"maxRunning":90,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
+	same("an admin's alone, past the memory", out["limits"], `{"atMost":90,"budgetBytes":1073741824,"byMemory":false,"fits":43,"maxRunning":90,"partitionBytes":0,"running":3,"takesBytes":78643200}`)
 	post(root, `{"tile":"apps/email","maxRunning":0}`)
 	// no room at all: a page or bx of an earlier release reads 0 as "no cap"
 	room.Tile.Running, room.Tile.Fits = 0, 0

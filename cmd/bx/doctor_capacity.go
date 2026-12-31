@@ -31,7 +31,7 @@ type serverFigure struct {
 
 func doctorCapacity(warn, ok func(string, ...any)) {
 	var figs struct {
-		People, Backends, Volumes, FuseMounts, Requests, Memory serverFigure
+		People, Volumes, FuseMounts, Requests, Memory serverFigure
 	}
 	if apiJSON("GET", "/api/xbin/capacity", nil, &figs) != nil {
 		return // an xbind without it, or no admin credentials
@@ -45,7 +45,6 @@ func doctorCapacity(warn, ok func(string, ...any)) {
 		advice string
 	}{
 		{"people's instances", figs.People, count, "past it a start is refused or ends somebody's quiet instance; bx partition limits --max-running <n> sets another number, 0 leaves it to the server's memory"},
-		{"backends", figs.Backends, count, ""},
 		{"encrypted volumes", figs.Volumes, count, ""},
 		{"FUSE mounts", figs.FuseMounts, count, "at the limit no further tile with files starts; " + resenc.RaiseMountMax(int(figs.FuseMounts.Limit))},
 		{"requests a minute", figs.Requests, count, ""},

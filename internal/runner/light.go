@@ -17,8 +17,8 @@ package runner
 // never more than what it took before, and a program that wants another
 // number says so itself: runtime.GOMAXPROCS.
 //
-// Backends that are large by nature start as they always did: a VM (its guest
-// counts its own processors), a container host, a tile with a GPU.
+// Not for backends that are large by nature: a VM (its guest counts its own
+// processors), a container host, a tile with a GPU.
 
 import (
 	"runtime"

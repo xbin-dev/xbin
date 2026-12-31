@@ -51,7 +51,6 @@ type volume struct {
 	used     time.Time      // when it was mounted, or last let go
 	failed   error          // why its last mount failed, until one works
 	failedAt time.Time
-	saidAt   time.Time // when the log was told of it last
 }
 
 // view is one mount of a volume.
@@ -60,8 +59,6 @@ type view struct {
 	single bool
 	kind   int    // cheap or dear
 	epoch  uint64 // Manager.epoch at its mount
-	first  *Held  // who had it mounted
-	shared bool   // somebody else has had it since
 	busy   bool   // it was said that it can't be unmounted (idle.go)
 }
 
@@ -188,9 +185,6 @@ var (
 	// ones: a page with twenty requests for a volume that can't be mounted
 	// starts one gocryptfs, not twenty.
 	failureStands = 5 * time.Second
-	// failureSaid is how long the log isn't told again of one that fails in the
-	// same way: a page can ask for its tile every second, for days.
-	failureSaid = 10 * time.Minute
 	// workWait is how long one waits for somebody else's mount or unmount of
 	// the same volume: a mount is ended after mountLimit, and may have had to
 	// end an earlier gocryptfs first. (One that puts right what a power cut left
@@ -301,7 +295,6 @@ func (m *Manager) tell(h *Held, v Volume) bool {
 	if w == nil || h.vol.closing || w.epoch != m.epoch || w.single != v.SingleTenant && !v.AsMounted || !w.server.Alive() {
 		return false
 	}
-	w.shared = w.shared || w.first != h
 	h.view = w
 	return true
 }
@@ -409,7 +402,7 @@ func (m *Manager) mount(h *Held, v Volume) error {
 		}
 		return m.cantMount(h, v, err)
 	}
-	vol.view, vol.used, vol.failed = &view{server: server, single: v.SingleTenant, kind: kind, epoch: h.epoch, first: h}, m.now(), nil
+	vol.view, vol.used, vol.failed = &view{server: server, single: v.SingleTenant, kind: kind, epoch: h.epoch}, m.now(), nil
 	m.up++
 	if h.epoch != m.epoch { // a seal came: it waits for us, and nobody was told
 		m.out(func() { err = m.end(vol) })
@@ -419,13 +412,14 @@ func (m *Manager) mount(h *Held, v Volume) error {
 }
 
 // cantMount answers why h's volume couldn't be mounted, and has that stand for
-// a while (mu held).
+// a while (mu held). The log is told once, until it fails otherwise: a page can
+// ask for its tile every second, for days, and the admins have an alert all the
+// while (Failures).
 func (m *Manager) cantMount(h *Held, v Volume, err error) error {
 	err = fmt.Errorf("gocryptfs mount %s: %w", v.Label, mountLimitErr(err))
-	was, now := h.vol.failed, m.now()
-	h.vol.failed, h.vol.failedAt = err, now
-	if was == nil || was.Error() != err.Error() || now.Sub(h.vol.saidAt) >= failureSaid {
-		h.vol.saidAt = now
+	was := h.vol.failed
+	h.vol.failed, h.vol.failedAt = err, m.now()
+	if was == nil || was.Error() != err.Error() {
 		slog.Error("resource encryption: mount failed", "res", v.Label, "err", err)
 	}
 	return err
@@ -582,6 +576,26 @@ func (h *Held) Release() {
 	}
 }
 
+// Holds are all the volumes that somebody has.
+type Holds []*Held
+
+// Release lets them all go.
+func (hs Holds) Release() {
+	for _, h := range hs {
+		h.Release()
+	}
+}
+
+// Err says why one of them isn't there any more (Held.Err); nil while all are.
+func (hs Holds) Err() error {
+	for _, h := range hs {
+		if err := h.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Over reports whether h was let go.
 func (h *Held) Over() bool {
 	h.m.mu.Lock()
@@ -589,14 +603,12 @@ func (h *Held) Over() bool {
 	return !h.vol.holds[h]
 }
 
-// Drop is Release for who needed the volume once, a backup. If nobody else
-// has had it since it was mounted for h, it is unmounted at once and not only
-// when its time is up: the backup of a thousand people has one of their
-// volumes mounted at a time, not all.
+// Drop is Release for who needed the volume once, a backup: if nobody else has
+// it, it is unmounted at once and not only when its time is up. The backup of a
+// thousand people has one of their volumes mounted at a time, not all.
 func (h *Held) Drop() {
-	m := h.m
 	h.Release()
-	m.closeOne(h.vol, func() bool { return h.vol.view == h.view && !h.view.shared })
+	h.m.closeOne(h.vol, func() bool { return true })
 }
 
 // Err says why the view h was told isn't there any more: a seal and the stop

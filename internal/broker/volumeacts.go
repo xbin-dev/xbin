@@ -14,8 +14,8 @@ package broker
 //	exclude nobody has the volumes, or the act ends here, with nothing touched
 //	work    on the ciphertext, then on the records of the volumes' types
 //
-// The gate comes before the volumes, for a write by the API takes them in that
-// order too. Who has either and only waits for somebody else, a client or an
+// The gate comes before the volumes (haveData), for a write by the API takes
+// them in that order too. Who has either and only waits for somebody else, a client or an
 // archiver, is cut off after a while (cutoff.go).
 
 import (
@@ -32,6 +32,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // actWait is how long an act waits for who has a volume, or writes. Those that
@@ -142,6 +143,23 @@ func (b *Broker) waitForVolumes(act string, folders ...string) error {
 	return err
 }
 
+// haveData has the data of ids for act until done: no write to it by the API is
+// under way (gates), and nobody has one of the volumes in folders. Who only wants
+// to know that nobody is at it lets go at once: whoever comes afterwards is kept
+// away by the act's flag.
+func (b *Broker) haveData(act string, ids []nsID, folders ...string) (done func(), err error) {
+	written, err := b.gates(act, ids...)
+	if err != nil {
+		return nil, err
+	}
+	volumes, err := b.excludeVolumes(act, folders...)
+	if err != nil {
+		written()
+		return nil, err
+	}
+	return func() { volumes(); written() }, nil
+}
+
 // actVolume has k's volume, a resource of scope declared as typ, mounted for
 // who, an act of xbind's own ("a backup"), until it is let go. A view that is
 // up is taken in the mode it is in. fresh: scope may not be registered yet
@@ -202,25 +220,58 @@ func (b *Broker) stopScopeSandboxes(scope, why string) {
 	b.stopMountedSandboxes(func(s string) bool { return s == scope }, why+": stopped, state kept")
 }
 
+// volumeNS is whose data the volume with directory key dirKey is; ok is false
+// where that can't be told, and it may be a person's.
+func (b *Broker) volumeNS(dirKey string) (id nsID, ok bool) {
+	if scope, dep, pkey, ok := partitionNS(strings.TrimSuffix(dirKey, "/fs")); ok {
+		return partNS(scope, dep, pkey), true
+	}
+	if scope, dep, ok := nsVolume(dirKey); ok {
+		return nsOf(scope, dep), true
+	}
+	scope := b.Reg.ScopeKeyHolder(dirKey)
+	return nsOf(scope, util.MainDeployment), scope != "" || dirKey == "workspace"
+}
+
 // volumeWords names a volume for people by its key: "apps/crm's db", "db of
 // apps/crm's deployment dev", "db of apps/crm's user:ada partition".
 func (b *Broker) volumeWords(key string) string {
 	i := strings.LastIndexByte(key, '/')
-	dirKey, name := key[:max(i, 0)], key[i+1:]
-	if scope, dep, pkey, ok := partitionNS(strings.TrimSuffix(dirKey, "/fs")); ok {
-		return name + " of " + b.partitionNSLabel(partNS(scope, dep, pkey))
+	id, ok := b.volumeNS(key[:max(i, 0)])
+	switch {
+	case !ok:
+		return key
+	case id.main():
+		return b.whoseData(id) + "'s " + key[i+1:]
 	}
-	if scope, dep, ok := nsVolume(dirKey); ok {
-		return name + " of " + deploymentOf(scope, dep)
+	return key[i+1:] + " of " + b.whoseData(id)
+}
+
+// whoseData names id for people.
+func (b *Broker) whoseData(id nsID) string {
+	switch {
+	case id.scope == "":
+		return "the workspace"
+	case id.main():
+		return id.scope
+	case id.pkey == "":
+		return deploymentOf(id.scope, id.dep)
+	case id.dep != util.MainDeployment:
+		return b.partitionNSLabel(id) + " in deployment " + id.dep
 	}
-	if scope := b.Reg.ScopeKeyHolder(dirKey); scope != "" {
-		return scope + "'s " + name
-	}
-	return key
+	return b.partitionNSLabel(id)
 }
 
 // deploymentOf names a tile's deployment for people.
 func deploymentOf(tile, dep string) string { return tile + "'s deployment " + dep }
+
+// alert is a, about id's data.
+func (id nsID) alert(a Alert) Alert {
+	if a.Tile = id.scope; id.dep != util.MainDeployment {
+		a.Deployment = id.dep
+	}
+	return a
+}
 
 // inWorkspace is an error whose words name paths from the workspace's root on,
 // not where that lies on the server.

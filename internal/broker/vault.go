@@ -364,9 +364,6 @@ func (b *Broker) UnsealOrInit(passphrase string) error {
 		}
 		b.migrateVaults()
 	}
-	if b.ProbeMounts {
-		go b.tryMount() // whether this server lets xbind mount at all is in the log soon
-	}
 	b.resettleAfterUnseal() // a tile a sealed vault paused (partitionmode.go)
 	b.wakeBackends()
 	return nil

@@ -233,9 +233,6 @@ type Broker struct {
 	// change that an old and a new version can't live through side by side
 	// (volumemode.go).
 	PauseBackends func(tiles []string) (resume func())
-	// ProbeMounts has each unseal say in the log whether this server lets
-	// xbind mount volumes at all, by a mount of its own (tryMount).
-	ProbeMounts bool
 	// WakeBackends, if set, starts the always-on backends that can run now
 	// (after an unseal or an enable; runner.WakeAlwaysOn).
 	WakeBackends func()
@@ -309,7 +306,7 @@ type Broker struct {
 	importAlerts       importAlerts     // imported tiles' alerts for their managers (importnotify.go)
 	DeploymentAnswers                   // the same, for deployments beyond main (deploydata.go)
 	starting           startingVersions // the versions deploys are starting (startregs.go)
-	backupAlerts       backupAlerts     // what went wrong with the last backups (backup_lost.go)
+	lastBackups        lastBackups      // what is wrong with the last backups (backup_lost.go)
 }
 
 // Close releases what a boot holds open for the daemon's lifetime — the KV

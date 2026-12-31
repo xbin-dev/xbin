@@ -1,7 +1,7 @@
 package resenc_test
 
 // use_test.go: how a volume is had and let go, each rule by itself, over the
-// stand-in. All of them at once: storm_test.go. The real gocryptfs:
+// stand-in. All of them at once: TestRealStorm. The real gocryptfs:
 // real_linux_test.go.
 
 import (
@@ -367,7 +367,7 @@ func TestAFailureStands(t *testing.T) {
 
 // A page can ask for a tile whose volume can't be mounted every second, for
 // days, and each five seconds that is another try. The log is told once, and
-// again after ten minutes, when it fails in another way, or once it had worked.
+// again when it fails in another way, or once it had worked.
 func TestAFailureIsSaidOnce(t *testing.T) {
 	var log bytes.Buffer
 	was := slog.Default()
@@ -395,16 +395,14 @@ func TestAFailureIsSaidOnce(t *testing.T) {
 		r.later(resenc.FailureStands)
 		said("tried again", 1)
 	}
-	r.later(10 * time.Minute)
-	said("ten minutes later", 2)
 	why = "no key"
 	r.later(resenc.FailureStands)
-	said("for another reason", 3)
+	said("for another reason", 2)
 	why = ""
 	r.later(resenc.FailureStands)
 	r.use(db, "a request").Drop()
 	why = "no key"
-	said("after it worked", 4)
+	said("after it worked", 3)
 }
 
 // A vault that gives no key is no failure of the volume.
@@ -513,6 +511,25 @@ func TestPlaces(t *testing.T) {
 	}
 	if most.Load() != 3 || dearMost.Load() != 2 {
 		t.Errorf("%d new and %d old volumes at a time, want 3 and 2", most.Load(), dearMost.Load())
+	}
+}
+
+// Who waits for a place is told of one that is free again: nothing else may
+// happen that wakes him.
+func TestAPlaceIsHandedOn(t *testing.T) {
+	r := newRig(t)
+	r.SetPlaces(1, 1)
+	entered, goOn, ends := make(chan bool), make(chan bool), make(chan error)
+	r.k.Fail = func(resenc.View) error { entered <- true; <-goOn; return nil }
+	for _, v := range []resenc.Volume{db, files} {
+		go func() { _, err := r.Use(v, "a start", 0, nil); ends <- err }()
+	}
+	for range 2 {
+		<-entered
+		goOn <- true
+		if err := <-ends; err != nil {
+			t.Error(err)
+		}
 	}
 }
 
@@ -629,35 +646,23 @@ func TestMountsCounted(t *testing.T) {
 	}
 }
 
-// Drop closes at once what was mounted for him alone; what anybody else has,
-// or has had since, stays as if he had only let go.
+// Drop closes at once what nobody else has; what somebody has stays as if he
+// had only let go.
 func TestDrop(t *testing.T) {
 	r := newRig(t)
 	r.use(db, "a backup").Drop()
 	if r.Mounted("apps~x", "db") {
 		t.Error("a backup's own mount stays")
 	}
-	for name, also := range map[string]func(backup *resenc.Held) (after func()){
-		"somebody has it": func(*resenc.Held) func() { return r.use(db, "apps/x").Release },
-		"somebody had it": func(*resenc.Held) func() { r.use(db, "apps/x").Release(); return func() {} },
-		"it was mounted already": func(b *resenc.Held) func() {
-			b.Drop()
-			r.use(db, "apps/x").Release()
-			return r.use(db, "a backup").Drop
-		},
-	} {
-		b := r.use(db, "a backup")
-		after := also(b)
-		b.Drop()
-		if !r.Mounted("apps~x", "db") {
-			t.Errorf("%s: closed", name)
-		}
-		if after(); !r.Mounted("apps~x", "db") {
-			t.Errorf("%s: closed later", name)
-		}
-		if r.CloseIdle(r.later(time.Hour)); r.Mounted("apps~x", "db") {
-			t.Errorf("%s: it never closes", name)
-		}
+	b, h := r.use(db, "a backup"), r.use(db, "apps/x")
+	if b.Drop(); !r.Mounted("apps~x", "db") {
+		t.Error("it is closed under somebody who has it")
+	}
+	if h.Release(); !r.Mounted("apps~x", "db") {
+		t.Error("it is closed as he lets go")
+	}
+	if r.CloseIdle(r.later(time.Hour)); r.Mounted("apps~x", "db") {
+		t.Error("it never closes")
 	}
 }
 

@@ -42,7 +42,6 @@ func main() {
 	keepEach := flag.Int("keep-each", 2, "so many of each kind and task")
 	again := flag.String("state", "", "judge one kept state again, and nothing else")
 	plain := flag.Bool("plain", false, "no encryption: what SQLite does by itself with the same power cuts")
-	sqlite := flag.String("sqlite", "go", "which SQLite: \"go\" (the one our tiles use) or \"python\" (python3's, the C library)")
 	calls := flag.Bool("calls", false, "print the recordings, judge nothing")
 	list := flag.Bool("list", false, "list the tasks")
 	verbose := flag.Bool("v", false, "show every kind of bad state, and the table by workload")
@@ -81,7 +80,7 @@ func main() {
 	// take a minute (environ)
 	debug.SetGCPercent(-1)
 	debug.SetMemoryLimit(map[bool]int64{false: 768 << 20, true: min(8<<30, memory()/4)}[*full])
-	o := &options{kind: helperKind(*sqlite), jobs: *jobs, most: *states, mixes: *mixes, seed: *seed, oldEvery: *oldEvery, keep: *keep, keepEach: *keepEach, dir: dir}
+	o := &options{jobs: *jobs, most: *states, mixes: *mixes, seed: *seed, oldEvery: *oldEvery, keep: *keep, keepEach: *keepEach, dir: dir}
 	if o.jobs <= 0 {
 		o.jobs = runtime.NumCPU()
 	}
@@ -134,7 +133,7 @@ func main() {
 		}
 		return
 	}
-	fmt.Printf("expected: %s\n%d tasks, about %d states each, %d at once, SQLite: %s\n\n", *want, len(tasks), o.most, o.jobs, *sqlite)
+	fmt.Printf("expected: %s\n%d tasks, about %d states each, %d at once\n\n", *want, len(tasks), o.most, o.jobs)
 	began := time.Now()
 	rs, err := run(o, tasks)
 	if err != nil {
@@ -389,7 +388,7 @@ func printCalls(o *options, t task, dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
-	r, err := record(o.prog, o.kind, t.w, t.set, dir, nil)
+	r, err := record(o.prog, t.w, t.set, dir, nil)
 	if err != nil {
 		return err
 	}

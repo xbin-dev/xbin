@@ -38,7 +38,7 @@ type capRig struct {
 	*capacity
 	clock                 *capClock
 	hist                  *tilehist.Store
-	backends, people      int
+	people                int
 	volumes, others       int
 	mountMax, peopleMax   int
 	hits                  int64
@@ -53,7 +53,7 @@ func newCapRig(t *testing.T, root string, at time.Time) *capRig {
 	r.hist = tilehist.New(root, r.clock)
 	r.capacity = newCapacity(r.hist, capacitySources{
 		isAdmin:   func(p auth.Principal) bool { return p.IsAdmin() },
-		running:   func() (int, int) { return r.backends, r.people },
+		people:    func() int { return r.people },
 		held:      func() int64 { r.helds++; return r.held },
 		capHits:   func() (int64, time.Time) { return r.hits, r.hitAt },
 		volumes:   func() int { return r.volumes },
@@ -66,9 +66,7 @@ func newCapRig(t *testing.T, root string, at time.Time) *capRig {
 }
 
 // tick is what the slow tick tells while something runs.
-func (r *capRig) tick() {
-	r.capacity.tick(r.clock.Now(), tilehist.Snapshot{Backends: r.backends, People: r.people, Busy: true})
-}
+func (r *capRig) tick() { r.look(r.clock.Now(), slowEvery) }
 
 func (r *capRig) get(t *testing.T) (a capacityAnswer) {
 	t.Helper()
@@ -92,12 +90,12 @@ func capAsk(c *capacity, p auth.Principal) (int, string) {
 
 func capNoon(day int) time.Time { return time.Date(2026, 12, day, 12, 0, 0, 0, time.Local) }
 
-// Each figure now, its high of today and of thirty days with their times,
-// the limit where there is one, and whether it came near it.
+// Each figure now, its high of thirty days with its time, and the limit where
+// there is one.
 func TestCapacityFigures(t *testing.T) {
 	root := t.TempDir()
 	r := newCapRig(t, root, capNoon(20))
-	r.backends, r.people, r.others, r.held, r.memIn = 40, 25, 7, 3<<30, 5<<30
+	r.people, r.others, r.held, r.memIn = 25, 7, 3<<30, 5<<30
 	r.volumes = 60
 	for range 90 {
 		r.hist.Request("apps/x", tilehist.PeerPeople, 200, time.Millisecond, 0)
@@ -107,7 +105,7 @@ func TestCapacityFigures(t *testing.T) {
 	r.clock.add(time.Minute) // the minute of those calls is over
 	r.tick()
 	r.clock.add(6*24*time.Hour - time.Minute) // the 26th
-	r.backends, r.people, r.held = 12, 3, 1<<30
+	r.people, r.held = 3, 1<<30
 	r.volumes = 20
 	r.clock.add(30 * time.Second) // (on a half minute)
 	for range 10 {
@@ -115,21 +113,19 @@ func TestCapacityFigures(t *testing.T) {
 	}
 	r.clock.add(time.Minute)
 	r.tick()
-	quiet := r.clock.Now()
 	r.clock.add(20 * time.Second)
 	r.people = 2
 
 	a := r.get(t)
 	at := func(t time.Time) int64 { return t.Unix() }
 	want := capacityAnswer{
-		At: at(r.clock.Now()), Since: at(capNoon(20).Add(-12 * time.Hour)),
-		People:     peopleFigure{figure: figure{Now: 2, Today: high{3, at(quiet)}, Days30: high{25, at(busy)}, Limit: 128}},
-		Backends:   figure{Now: 12, Today: high{12, at(quiet)}, Days30: high{40, at(busy)}},
-		Volumes:    figure{Now: 20, Today: high{20, at(quiet)}, Days30: high{60, at(busy)}},
-		FuseMounts: figure{Now: 27, Today: high{27, at(quiet)}, Days30: high{67, at(busy)}, Limit: 1000}, // the other programs' on top
-		Requests:   figure{Now: 10, Today: high{10, at(quiet) - 60 - 30}, Days30: high{90, at(busy)}},
-		Memory:     memoryFigure{figure: figure{Now: 1 << 30, Today: high{1 << 30, at(quiet)}, Days30: high{3 << 30, at(busy)}, Limit: 8 << 30}, InUse: 5 << 30},
+		At:         at(r.clock.Now()),
+		Volumes:    figure{Now: 20, Days30: high{60, at(busy)}},
+		FuseMounts: figure{Now: 27, Days30: high{67, at(busy)}, Limit: 1000}, // the other programs' on top
+		Requests:   figure{Now: 10, Days30: high{90, at(busy)}},
 	}
+	want.People.figure = figure{Now: 2, Days30: high{25, at(busy)}, Limit: 128}
+	want.Memory.figure, want.Memory.InUse = figure{Now: 1 << 30, Days30: high{3 << 30, at(busy)}, Limit: 8 << 30}, 5<<30
 	if a != want {
 		t.Errorf("GET /capacity\n got %+v\nwant %+v", a, want)
 	}
@@ -137,7 +133,7 @@ func TestCapacityFigures(t *testing.T) {
 	// it is there after a restart
 	r.hist.Close()
 	b := newCapRig(t, root, capNoon(27))
-	if a := b.get(t); a.People.Days30 != (high{25, at(busy)}) || a.People.Today.High != 0 || a.People.Now != 0 || a.Since != want.Since {
+	if a := b.get(t); a.People.Days30 != (high{25, at(busy)}) || a.People.Now != 0 {
 		t.Errorf("after a restart the next day: %+v", a.People)
 	}
 }
@@ -173,14 +169,14 @@ func TestCapacityCapsHit(t *testing.T) {
 	r.tick()
 	r.clock.add(24 * time.Hour)
 	r.hits, r.hitAt = 6, r.clock.Now()
-	if a := r.get(t).People.CapsHit; a != (capsHit{Today: 2, Days30: 6, At: r.hitAt.Unix()}) {
+	if a := r.get(t).People.CapsHit; a != (capsHit{Days30: 6, At: r.hitAt.Unix()}) {
 		t.Errorf("on the second day: %+v", a)
 	}
 	r.hist.Close()
 	b := newCapRig(t, root, r.clock.Now().Add(time.Hour))
 	b.hits, b.hitAt = 1, b.clock.Now() // this xbind's first
-	if a := b.get(t).People.CapsHit; a.Today != 3 || a.Days30 != 7 {
-		t.Errorf("after a restart: %+v, want 2+1 today, 4+2+1 in all", a)
+	if a := b.get(t).People.CapsHit; a.Days30 != 7 {
+		t.Errorf("after a restart: %+v, want 4+2+1", a)
 	}
 }
 
@@ -216,7 +212,7 @@ func TestCapacityReadsTheTableSeldom(t *testing.T) {
 func TestCapacityAtOnce(t *testing.T) {
 	r := newCapRig(t, t.TempDir(), capNoon(1))
 	var mu sync.Mutex // the rig's own fields: the sources are asked one at a time
-	r.capacity.src.running = func() (int, int) { return 7, 3 }
+	r.people = 3
 	r.capacity.src.capHits = func() (int64, time.Time) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -233,7 +229,7 @@ func TestCapacityAtOnce(t *testing.T) {
 			for range 200 {
 				switch g % 4 {
 				case 0:
-					r.capacity.tick(r.clock.Now(), tilehist.Snapshot{Backends: 7, People: 3})
+					r.tick()
 				case 1:
 					r.get(t)
 				default:
@@ -245,8 +241,8 @@ func TestCapacityAtOnce(t *testing.T) {
 	wg.Wait()
 	r.clock.add(time.Minute)
 	a := r.get(t)
-	if a.People.CapsHit.Today != 50 || a.Requests.Today.High != 800 || a.Backends.Today.High != 7 || a.People.Today.High != 3 {
-		t.Errorf("caps hit %d (want 50), busiest minute %d (want 800), %d backends, %d people", a.People.CapsHit.Today, a.Requests.Today.High, a.Backends.Today.High, a.People.Today.High)
+	if a.People.CapsHit.Days30 != 50 || a.Requests.Days30.High != 800 || a.People.Days30.High != 3 {
+		t.Errorf("caps hit %d (want 50), busiest minute %d (want 800), %d people", a.People.CapsHit.Days30, a.Requests.Days30.High, a.People.Days30.High)
 	}
 }
 
@@ -303,7 +299,7 @@ func TestCapacityBooted(t *testing.T) {
 	if a = (capacityAnswer{}); json.Unmarshal(body, &a) != nil || a.People.Limit != 21 {
 		t.Errorf("21 set for the workspace: %s", body)
 	}
-	for _, k := range []string{`"people"`, `"backends"`, `"volumes"`, `"fuseMounts"`, `"requests"`, `"memory"`, `"capsHit"`, `"today"`, `"days30"`} {
+	for _, k := range []string{`"people"`, `"volumes"`, `"fuseMounts"`, `"requests"`, `"memory"`, `"capsHit"`, `"days30"`} {
 		if !strings.Contains(string(body), k) {
 			t.Errorf("the answer lacks %s: %s", k, body)
 		}

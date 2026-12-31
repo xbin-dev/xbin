@@ -239,8 +239,9 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 
 // binds resolves a definition's mounts against the tile's reach now (§5):
 // a res mount must still be a filesystem resource the tile holds, and its
-// volume is mounted for this sandbox until it lets vols go (an error leaves
-// it none); a reader's mount is read-only whatever the
+// volume is mounted for this sandbox until it lets vols go, from before its
+// binds are made until its last process is gone: nobody can see from outside
+// that it uses it (internal/resenc). An error leaves it none; a reader's mount is read-only whatever the
 // definition says; {source:true} is the tile's code, read-only. The
 // sub-path is resolved by the init beneath the resource's root without
 // following a symlink (Bind.Sub), and every mount point is made without
@@ -249,10 +250,10 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 // every directory entry on its path owned by the outer tile's writers,
 // and bound by its path it was whatever a link there led to — xbind's
 // data/, for one.
-func (m *Manager) binds(k Key, d *Def) (out []sandbox.Bind, vols heldVolumes, err error) {
+func (m *Manager) binds(k Key, d *Def) (out []sandbox.Bind, vols resenc.Holds, err error) {
 	defer func() {
 		if err != nil {
-			vols.release()
+			vols.Release()
 			out, vols = nil, nil
 		}
 	}()
@@ -289,28 +290,6 @@ func (m *Manager) binds(k Key, d *Def) (out []sandbox.Bind, vols heldVolumes, er
 // mode that a sandbox can't use (Mounts.HoldMount). Those who do are being
 // stopped.
 const modeWait = 10 * time.Second
-
-// heldVolumes are the volumes a sandbox has mounted. Nobody can see from
-// outside that it uses them (internal/resenc), so they are had from before
-// its binds are made until its last process is gone.
-type heldVolumes []*resenc.Held
-
-// release lets them go; more than once does no harm.
-func (vs heldVolumes) release() {
-	for _, v := range vs {
-		v.Release()
-	}
-}
-
-// err says why one isn't there any more; nil while all are.
-func (vs heldVolumes) err() error {
-	for _, v := range vs {
-		if err := v.Err(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // specInput is what a mode's spec builder gets from the start.
 type specInput struct {

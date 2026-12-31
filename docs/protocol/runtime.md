@@ -194,13 +194,12 @@ GET    /runtime                    admin. full runtime visibility →
                                    sends no hostKernel
 GET    /capacity                   admin. how near this server is to its
                                    ends (§The server's figures, below) →
-                                   {at, since?, people:{…figure,
-                                   capsHit:{today,days30,at?}},
-                                   backends, volumes, fuseMounts, requests,
-                                   memory:{…figure, inUse}}, each a figure
-                                   {now, today:{high,at?}, days30:{high,
-                                   at?}, limit?}. An older xbind has no such
-                                   route (404)
+                                   {at, people:{…figure,
+                                   capsHit:{days30,at?}}, volumes,
+                                   fuseMounts, requests, memory:{…figure,
+                                   inUse}}, each a figure {now,
+                                   days30:{high,at?}, limit?}. An older
+                                   xbind has no such route (404)
 GET    /gpus                       admin. host NVIDIA GPUs for gpu:* grants and
                                    the terminal picker → {gpus:[{index,uuid,
                                    name,node}]}
@@ -626,15 +625,13 @@ GET    /logs?component=<p>         admin, the tile itself, or a user with
 ## The server's figures
 
 `GET /capacity` says how near the server is to its ends, for administrators.
-Each figure is what it is `now`, its highest value `today` and in the last
-thirty days (`days30`) with the time it was reached (`at`, unix seconds;
-absent while the figure was never above 0), and the `limit` where there is
-one, as it is now.
+Each figure is what it is `now`, its highest value in the last thirty days
+(`days30`) with the time it was reached (`at`, unix seconds; absent while the
+figure was never above 0), and the `limit` where there is one, as it is now.
 
 | figure | what it counts | limit |
 |---|---|---|
 | `people` | people's own instances of partitioned tiles that run at once | the number an administrator set for the workspace; without one the memory they take limits them ([partitions.md](/docs/partitions.md), *Limits*), and `capsHit` says how often it did |
-| `backends` | backends that run: every deployment's, people's instances among them | |
 | `volumes` | encrypted volumes that are mounted | (each is a FUSE mount) |
 | `fuseMounts` | FUSE mounts on the server: the volumes, and other programs' | `mount_max` in `/etc/fuse.conf`, 1,000 where it isn't set ([resources.md](/docs/resources.md) §Encryption at rest); none where xbind runs as root |
 | `requests` | calls sent on to tiles' backends in a minute; `now` is the last whole minute | |
@@ -643,7 +640,7 @@ one, as it is now.
 `people.capsHit` counts how often there was no room for people's instances,
 in the workspace or in one tile: each start that was refused or put off, and
 each quiet instance that was stopped for somebody's start or because the
-server was short of memory. It has the count of `today`, of `days30` and the
+server was short of memory. It has the count of thirty days (`days30`) and the
 time of the last one (`at`). `memory.inUse` is what everything on the server
 takes now, the backends included.
 
@@ -651,7 +648,7 @@ A day begins at midnight on the server's own clock, and the thirty include
 today. xbind looks at the figures every 10 s while anything runs, and at the
 memory and other programs' mounts once a minute. The highs are kept in
 `.xbin/hist/capacity.json`, written at most every 10 minutes and only when one
-grew, and as xbind stops; `since` is the midnight their first day began at.
+grew, and as xbind stops.
 `bx doctor` and the admin console (runtime → resources) show them.
 
 ## A tile's runtime
@@ -1056,9 +1053,9 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    Kind unreadable-file (warn): files of an
                                    encrypted volume that a program couldn't
                                    read, to admins and the shell an admin
-                                   drives. One for each volume: how many
-                                   files, the tile, the resource and the
-                                   first three names; of a person's
+                                   drives. One for each volume: whose it is,
+                                   the resource and the first few names, the
+                                   others counted; of a person's
                                    partition whose it is and the resource,
                                    never a name in it. tile is the volume's
                                    scope. Each file once while xbind runs;
@@ -1094,18 +1091,13 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    yet, or the vault passphrase changed
                                    after the last export (GET /backup-keys;
                                    cleared by POST /backup-keys/export).
-                                   Kinds backup-failed and backup-incomplete
-                                   (admins only, warn, tile): a scheduled
-                                   backup failed, and why; the last backup
-                                   lacks a kv value that doesn't decrypt (of
-                                   a person's partition the resource alone
-                                   is named). A damaged file is none of
-                                   these. Each goes when the next one of the
-                                   same data works, or is whole; more than
-                                   five of a
-                                   kind are one alert, without tile. After a
-                                   restart of xbind the next backup says it
-                                   again (protocol/backups.md).
+                                   Kind backup-failed (admins only, warn,
+                                   tile): a scheduled backup failed, and
+                                   why. It goes when the next one of the
+                                   same data works; more than five are one
+                                   alert, without tile. After a restart of
+                                   xbind the next backup says it again
+                                   (protocol/backups.md).
                                    Kind partition-switch (warn, tile): a
                                    partition mode switch is requested for
                                    the tile, which doesn't run until a tile

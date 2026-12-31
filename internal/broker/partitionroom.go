@@ -56,9 +56,6 @@ func (b *Broker) tileLimitsView(tile string, room runner.PartitionRoom, totals b
 	admins, _ := b.PartitionCaps(tile)
 	v := runningView(admins, b.PartitionLowered(tile), room.Tile, totals)
 	v["partitionBytes"] = b.PartitionBytes(tile)
-	if totals {
-		v["eachBytes"] = room.Each
-	}
 	return v
 }
 

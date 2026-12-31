@@ -60,7 +60,7 @@ func TestVerdicts(t *testing.T) {
 		c.close()
 	}
 	d := expectDB{Path: "t.db", Set: deleteFull, Contents: []bound{{Content: empty, What: "nothing"}, {Content: a, What: "first"}, {Content: b, What: "second"}}, Told: 1}
-	w := &worker{dir: t.TempDir(), kind: "go"}
+	w := &worker{dir: t.TempDir()}
 	defer func() { w.h.stop() }()
 	for _, c := range []struct {
 		name  string
@@ -96,7 +96,7 @@ func TestVerdicts(t *testing.T) {
 // state that nobody looked at must not count as right.
 func TestMistakesAreNoVerdicts(t *testing.T) {
 	first, _ := madeDB(t, schema...)
-	w := &worker{dir: t.TempDir(), kind: "go"}
+	w := &worker{dir: t.TempDir()}
 	defer func() { w.h.stop() }()
 	d := expectDB{Path: "t.db", Set: deleteFull, Allow: span{0, 7}} // there are no contents 0 to 7
 	func() {
@@ -108,7 +108,7 @@ func TestMistakesAreNoVerdicts(t *testing.T) {
 		v, err := w.judge([]stateFile{first}, &expect{Databases: []expectDB{d}}, nil)
 		t.Errorf("verdict %v, error %v", v, err)
 	}()
-	w2 := &worker{dir: filepath.Join(t.TempDir(), "isn't there"), kind: "go", h: w.h}
+	w2 := &worker{dir: filepath.Join(t.TempDir(), "isn't there"), h: w.h}
 	if v, err := w2.judge([]stateFile{first}, &expect{}, nil); err == nil {
 		t.Errorf("no folder to work in, and yet a verdict: %v", v)
 	}

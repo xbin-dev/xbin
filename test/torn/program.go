@@ -199,7 +199,7 @@ func finish(cipher string, left rest) error {
 	default:
 		return nil
 	}
-	h, err := startHelper("go")
+	h, err := startHelper()
 	if err != nil {
 		return err
 	}

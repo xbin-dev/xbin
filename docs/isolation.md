@@ -118,56 +118,17 @@ a preview) lose the ciphers too; none of them uses any. A tile's `setup` script
 keeps all three: this is about a backend, which serves people for months, and
 `setup` is run by whoever writes the tile.
 
-**Why the ciphers at once.** On a kernel without the fix for CVE-2026-31431
-(April 2026) a program that has such a socket can become root of the server. What
-closes that for good is an updated kernel. Until io_uring is refused as well, a
-program can have io_uring make the socket (Linux 5.19 and later), where no filter
-looks; on most of the kernels with the hole it can't give it the key that the
-attack needs, on some of March and April 2026 it can.
-
 **io_uring and user namespaces work in this release as before, and xbind says which
-tiles use them.** It looks at the processes of the running backends, every ten minutes
-and when `bx doctor` asks. `bx doctor` names the tiles, administrators get one alert
-for all of them together, and xbind's log has a line for each tile and each of the
-two, with the process's number on the server. A tile stays named until it has started
-again without them, or in a VM, or until xbind restarts. A program that lives for
-seconds can be missed: try such a one without, as below. Nobody is told of a socket
-that was refused: the program is, "Address family not supported by protocol".
+tiles use them**: a line of `bx doctor`, one alert to administrators for all of
+them together, and a line in xbind's log for each tile and each of the two. It
+looks at the processes of the running backends, every ten minutes and when `bx
+doctor` asks, so a program that lives for seconds can be missed. A tile stays named
+until it has started again without them, or in a VM, or until xbind restarts.
 
-**Most programs do without by themselves.** What runs in a Docker container
-with Docker's default settings runs without all three: Docker refuses them too.
-Tried here, with the calls refused:
-
-- **Node** 22 and 26: its event loop, libuv, asks for io_uring at every start and
-  goes on when it gets none. There is nothing to do, and its tiles aren't named.
-  `UV_USE_IO_URING=0` doesn't stop it from asking: that setting is about a second
-  ring, for files.
-- **What else is built on libuv**, as uvloop in Python and CMake are: the same. Where
-  libuv is part of the program itself and that isn't Node, xbind can't tell, and names
-  the tile though there is nothing to do.
-- **Bun** 1.3 and 1.5 ask for none of the three.
-- **Chromium** (and Playwright and Puppeteer with it) starts in a backend only with
-  `--no-sandbox`, today as well: a backend is root in its sandbox, and Chromium
-  refuses to run as root with a sandbox of its own. With that option it asks for
-  no namespace.
-- **Firefox** 162 asks for user namespaces and goes on without them. Its tile is
-  named all the same.
-
-**To see whether yours does**, start the program in a terminal on the tile: a
-terminal refuses io_uring and `AF_ALG` already (unless the operator opened them,
-`XBIN_TERMINAL_SURFACE=wide`), and one of a person who isn't an admin refuses
-user namespaces too. Or run it in a Docker container with the default settings.
-
-**If it doesn't:**
-
-- *`AF_ALG`*: use the ciphers of the language's library or of OpenSSL. Whoever
-  asked for the kernel's did so by name (`socket.AF_ALG` in Python, OpenSSL's
-  `afalg` engine).
-- *io_uring*: use epoll or threads. A library that can use io_uring usually has
-  another way, by a setting or under another name (tokio, not tokio-uring).
-- *user namespaces*: turn the program's own sandbox off. The backend is in one.
-- A program that can't do without io_uring or user namespaces: run the backend
-  in a VM (`"vm": true`), whose kernel has both. It has no `AF_ALG`.
+Nearly every program does without by itself: Docker refuses all three by default,
+too. Which don't, how to try yours, what to do if it is one of them, and why the
+ciphers went at once is in the migration note:
+[changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md).
 
 ### Sealed components run here too
 

@@ -159,8 +159,8 @@ func (b *Broker) HoldVolumes(v *registry.Component, dep, part, who string, wait 
 
 // have has all of h's volumes mounted for who, side by side, or none: then it
 // answers for which resource not, and why.
-func (b *Broker) have(h *volumeHolder, who string, wait time.Duration) (held []*resenc.Held, res string, err error) {
-	each, errs := make([]*resenc.Held, len(h.uses)), make([]error, len(h.uses))
+func (b *Broker) have(h *volumeHolder, who string, wait time.Duration) (held resenc.Holds, res string, err error) {
+	each, errs := make(resenc.Holds, len(h.uses)), make([]error, len(h.uses))
 	var all sync.WaitGroup
 	for i := range h.uses {
 		if u := &h.uses[i]; !u.bind.Omit {
@@ -170,9 +170,7 @@ func (b *Broker) have(h *volumeHolder, who string, wait time.Duration) (held []*
 	all.Wait()
 	h.held = slices.DeleteFunc(each, func(one *resenc.Held) bool { return one == nil })
 	if at, err := refusalOf(errs); err != nil {
-		for _, one := range h.held {
-			one.Release()
-		}
+		h.held.Release()
 		return nil, h.uses[at].rt.String(), err
 	}
 	b.holders.add(h)
@@ -331,7 +329,7 @@ type volumeHolder struct {
 	tile    string
 	sandbox bool
 	uses    []volumeUse
-	held    []*resenc.Held
+	held    resenc.Holds
 	leaves  bool // it was told to go (changeModes)
 }
 

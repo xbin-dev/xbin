@@ -250,8 +250,8 @@ GET    /partitions                 anyone; what it answers depends on who
                                    once as things are now), byMemory,
                                    atMost?, partitionBytes; for the tile's
                                    writers, managers and admins also
-                                   running, fits, takesBytes, budgetBytes,
-                                   eachBytes: POST /partitions/limits,
+                                   running, fits, takesBytes, budgetBytes:
+                                   POST /partitions/limits,
                                    protocol/orgs.md},
                                    reviewedOnly {on, by?, at?,
                                    unprotected?} (POST

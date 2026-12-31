@@ -45,9 +45,6 @@ type Snapshot struct {
 	Net      []NetReading
 	Running  []string // tiles with a backend running now: their active time
 	Busy     bool     // anything runs at all: the tick goes on
-	// how many backends run, every deployment's and every person's instance,
-	// and how many of them are a person's (the server's figures: OnTick's)
-	Backends, People int
 }
 
 type prevReading struct {
@@ -60,7 +57,7 @@ type prevNet struct{ NetReading }
 type sampler struct {
 	mu     sync.Mutex
 	source func() Snapshot
-	onTick func(now time.Time, snap Snapshot) // SetOnTick
+	onTick func(now time.Time) // SetOnTick
 	armed  bool
 	stop   func() bool
 	prev   map[string]prevReading
@@ -75,10 +72,10 @@ func (s *Store) SetSource(f func() Snapshot) {
 	s.samp.mu.Unlock()
 }
 
-// SetOnTick installs f, told what each tick read once the tiles' histories
-// have it, on the tick's own goroutine: what else wants a slow clock that
-// stops while nothing runs (the server's figures, internal/boot capacity.go).
-func (s *Store) SetOnTick(f func(now time.Time, snap Snapshot)) {
+// SetOnTick installs f, called at each tick once the tiles' histories have
+// what it read, on its own goroutine: what else wants a slow clock that stops
+// while nothing runs (the server's figures, internal/boot capacity.go).
+func (s *Store) SetOnTick(f func(now time.Time)) {
 	s.samp.mu.Lock()
 	s.samp.onTick = f
 	s.samp.mu.Unlock()
@@ -134,7 +131,7 @@ func (s *Store) tick() {
 	now := s.clock.Now()
 	s.sampleAt(now, snap)
 	if onTick != nil {
-		onTick(now, snap)
+		onTick(now)
 	}
 	s.samp.mu.Lock()
 	s.samp.ticks++

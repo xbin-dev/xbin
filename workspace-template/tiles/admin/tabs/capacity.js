@@ -14,7 +14,7 @@ const gauge = (g) => html`<div class="cap-g ${g.tone}" data-cap=${g.id} data-cap
     <div class="cap-t"><i class="f" style=${g.fill ? `width:${pct(g.fill)}` : 'width:0;min-width:0'}></i>${g.rest ? html`<i class="f rest" style=${`left:${pct(g.fill)};width:${pct(g.rest)}`}></i>` : nothing}</div>
     ${g.mark === null ? nothing : html`<i class="m ${g.markTone}" style=${`left:${pct(g.mark)}`}></i>`}
   </div>
-  <div class="cap-w">${g.highs.map((h) => html`<span title=${h.title || nothing}>${h.words}</span>`)}${g.hits
+  <div class="cap-w"><span title=${g.high.title || nothing}>${g.high.words}</span>${g.hits
     ? html`<span class="x ${g.hits.tone}" data-cap-hits title=${g.hits.title}>${g.hits.words}</span>` : nothing}</div>
 </div>`;
 

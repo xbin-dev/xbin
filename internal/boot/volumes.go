@@ -19,7 +19,8 @@ const resumeLimit = 10 * time.Minute
 
 // pauseBackends is the broker's PauseBackends: every backend of tiles stops,
 // all of them before it returns, and resume starts again those that ran, each
-// deployment's and each person's. One that starts by itself meanwhile, for a
+// deployment's and each person's (whatever became of a newer version of it: a
+// stop has the next start try again). One that starts by itself meanwhile, for a
 // request, is that one.
 func (st *State) pauseBackends(tiles []string) (resume func()) {
 	type one struct{ tile, dep, part string }
@@ -48,11 +49,6 @@ func (st *State) pauseBackends(tiles []string) (resume func()) {
 	stopped.Wait()
 	return func() {
 		defer run.WakeAlwaysOn() // and one that is to stay up and waited to be tried again: the stop ended that
-		for o := range ran {
-			if c, ok := st.Reg.Component(o.tile); ok && o.part == "" {
-				run.ChangedDeployment(c, o.dep) // an error from before doesn't stand in its way
-			}
-		}
 		for o := range ran {
 			c, ok := st.Reg.Component(o.tile)
 			if !ok {

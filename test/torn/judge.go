@@ -70,7 +70,6 @@ type worker struct {
 	back    bool     // it also has the state first, as when somebody goes back to the last release
 	itsOwn  bool     // the state comes from a session of the old one (goBack)
 	compare bool     // it mustn't have right what this one refuses
-	kind    helperKind
 	h       *helper
 	n       int
 	held    []string // what each database of this state was found to hold
@@ -100,7 +99,7 @@ func (w *worker) helper() (err error) {
 	if w.h != nil && w.h.dead == nil {
 		return nil
 	}
-	if w.h, err = startHelper(w.kind); err == nil {
+	if w.h, err = startHelper(); err == nil {
 		w.h.serves(func() *mounted { return w.up })
 	}
 	return err

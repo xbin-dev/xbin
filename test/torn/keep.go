@@ -109,7 +109,7 @@ func judgeAgain(o *options, at string) (verdict, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return verdict{}, err
 	}
-	w := &worker{dir: dir, prog: o.prog, old: o.old, after: true, back: true, compare: o.compare, kind: o.kind}
+	w := &worker{dir: dir, prog: o.prog, old: o.old, after: true, back: true, compare: o.compare}
 	w.itsOwn = o.old != nil && strings.HasPrefix(k.Task, goBack.name+",")
 	var v verdict
 	for range 2 { // the two ways to go on after it was read

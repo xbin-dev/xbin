@@ -3,7 +3,7 @@
 package tilesbx
 
 // A sandbox has the volumes it mounts from before its binds are made until its
-// last process is gone (heldVolumes): an unmount under it succeeds, and the
+// last process is gone: an unmount under it succeeds, and the
 // volume's next mount ends its access in the middle of a write.
 
 import (

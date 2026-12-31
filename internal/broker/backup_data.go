@@ -172,9 +172,7 @@ func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 // they are in one file: an act on the data waits for whoever has a volume of it,
 // and a tile that has kv alone holds none. So a restore that came between two of
 // them would have left one from before it in the archive and one from after. A
-// value that doesn't decrypt is left out, and lost is told its key. (It ended
-// main's dump: the archive lacked every key after it, too, and said nothing. For
-// the others it was the end of the backup.)
+// value that doesn't decrypt is left out, and lost is told its key.
 func (b *Broker) dumpKV(ks map[string]resKeys, lost func(name, key string)) (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
 	var db *bolt.DB

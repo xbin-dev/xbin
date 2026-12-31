@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 )
 
@@ -23,6 +24,9 @@ func Walk(top *os.File, skip func(rel string) bool, visit func(rel string, f *os
 type walker struct {
 	skip  func(rel string) bool
 	visit func(rel string, f *os.File, isDir bool) error
+	// link is told of a symlink and where it leads, both by its path: only where
+	// nobody can put something else there meanwhile. nil: they are passed over.
+	link func(rel, target string, fi os.FileInfo) error
 	// failed is asked about a folder that can't be listed or opened, or a file
 	// that can't be opened: nil goes on without it (nil itself: the error ends
 	// the walk).
@@ -39,7 +43,25 @@ func (w walker) walk(dir *os.File, rel string) error {
 	sort.Slice(ents, func(i, j int) bool { return ents[i].Name() < ents[j].Name() })
 	for _, e := range ents {
 		r, t := path.Join(rel, e.Name()), e.Type()
-		if w.skip != nil && w.skip(r) || !t.IsDir() && !t.IsRegular() {
+		if w.skip != nil && w.skip(r) {
+			continue
+		}
+		if t == os.ModeSymlink && w.link != nil {
+			fi, err := e.Info()
+			target := ""
+			if err == nil {
+				target, err = os.Readlink(filepath.Join(dir.Name(), e.Name()))
+			}
+			if err != nil {
+				err = w.asked(r, false, err)
+			} else {
+				err = w.link(r, target, fi)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if !t.IsDir() && !t.IsRegular() {
 			continue
 		}
 		f, err := openNoFollow(dir, e.Name(), t.IsDir())

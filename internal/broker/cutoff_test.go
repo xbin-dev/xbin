@@ -422,7 +422,14 @@ func TestAScheduledBackupBeginsAgainAfterAnAct(t *testing.T) {
 	arch := hung(f.arch, "PUT", "")
 	f.b.ProxyHandler = arch
 	f.plane.set(t, f.b, fxCalendar, "dev", map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
-	go f.b.runScheduledBackup(backupSchedule{Component: fxCalendar, Retention: 3})
+	tries, over := make(chan bool, keptAway), make(chan bool)
+	go func() {
+		defer close(over)
+		f.b.scheduled(fxCalendar, fxCalendar, func() bool { return true }, func() error {
+			tries <- true
+			return f.b.scheduledBackup(backupSchedule{Component: fxCalendar, Retention: 3})
+		})
+	}()
 	<-arch.in // dev's, the primary's, comes first
 	release, err := f.b.holdNS(nsOf(fxCalendar, "dev"), nsRestoring)
 	if err != nil {
@@ -436,50 +443,50 @@ func TestAScheduledBackupBeginsAgainAfterAnAct(t *testing.T) {
 	}
 	arch.hangs = func(*http.Request) bool { return false }
 	f.b.ProxyHandler = f.arch
-	comes(t, "it is put off", func() bool { f.b.cron.mu.Lock(); defer f.b.cron.mu.Unlock(); return f.b.cron.putOff[fxCalendar] > 2 })
+	for range 3 { // the one that was cut off, and two in the middle of the restore
+		<-tries
+	}
 	if n := put(); n > 0 {
 		t.Fatalf("%d archives were sent in the middle of a restore", n)
 	}
 	release()
-	comes(t, "the backup", func() bool { return put() == 3 }) // dev's, main's data, main's
-	comes(t, "its end", func() bool {
-		l := f.b.backupLock(fxCalendar)
-		l.Lock()
-		defer l.Unlock()
-		f.b.cron.mu.Lock()
-		defer f.b.cron.mu.Unlock()
-		return len(f.b.cron.putOff) == 0
-	})
-	if got := f.b.backupTroubles(); len(got) > 0 {
-		t.Errorf("alerts: %+v", got)
+	<-over
+	if n, got := put(), f.b.backupTroubles(); n != 3 || len(got) > 0 { // dev's, main's data, main's
+		t.Errorf("%d archives, want 3; alerts: %+v", n, got)
 	}
 	if got := f.inArchive(dataArchiveKey(fxCalendar), "files"); got != full("main", "files") {
 		t.Errorf("the archive holds %q", got)
 	}
 }
 
-// One that acts keep away for ten minutes is an alert like any that fails, and is
-// tried on: a person can reset her own partition every minute, and nobody would
-// hear that the tile has no backups any more.
+// One that acts keep away for ten minutes is an alert like any that fails: a
+// person can reset her own partition every minute, and nobody would hear that the
+// tile has no backups any more.
 func TestABackupThatActsKeepAwayIsAnAlert(t *testing.T) {
 	was := backupAgain
 	backupAgain = time.Millisecond
 	t.Cleanup(func() { backupAgain = was })
 	b := newActFx(t).b
-	try, works := 0, make(chan bool)
-	b.scheduled(fxCalendar, fxCalendar, func() error { // (one try after the other)
-		try++
-		if got := alertsOf(t, b, "backup-failed"); (len(got) == 1) != (try > keptAway) || try > keptAway && got[0] != "apps/calendar: The scheduled backup of apps/calendar failed: main's data is being reset" {
-			t.Errorf("at the start of try %d: %q", try, got)
-		}
-		if try == 2*keptAway {
-			close(works)
-			return nil
-		}
-		return nsBusy(util.MainDeployment, nsResetting)
-	})
-	<-works
-	comes(t, "the alert goes", func() bool { return len(alertsOf(t, b, "backup-failed")) == 0 })
+	try, wanted := 0, true
+	kept := func() {
+		b.scheduled(fxCalendar, fxCalendar, func() bool { return wanted }, func() error {
+			try++
+			return nsBusy(util.MainDeployment, nsResetting)
+		})
+	}
+	kept()
+	if got := alertsOf(t, b, "backup-failed"); try != keptAway || len(got) != 1 || got[0] != "apps/calendar: The scheduled backup of apps/calendar failed: main's data is being reset" {
+		t.Errorf("after %d tries, want %d: %q", try, keptAway, got)
+	}
+	b.scheduled(fxCalendar, fxCalendar, nil, func() error { return nil }) // the next night's
+	if got := alertsOf(t, b, "backup-failed"); len(got) != 0 {
+		t.Errorf("after one that worked: %q", got)
+	}
+	try, wanted = 0, false // its schedule goes while it waits
+	kept()
+	if got := alertsOf(t, b, "backup-failed"); try != 1 || len(got) != 0 {
+		t.Errorf("after its schedule went: %d tries, %q", try, got)
+	}
 }
 
 // Once the data is gone and its keys are erased an archiver is asked to delete

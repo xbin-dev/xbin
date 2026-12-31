@@ -523,8 +523,8 @@ func TestAPausedTilesMarksWaitForTheDecision(t *testing.T) {
 	}
 }
 
-// What could not be read is read again soon: what it says, a mark perhaps, is
-// not known until then.
+// What could not be read is read again: what it says, a mark perhaps, is not
+// known until then.
 func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
 	f := newSweepFx(t)
 	ns, err := f.b.nsDir(f.ids[0])
@@ -544,8 +544,8 @@ func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.b.SweepNamespaces()
-		if n := f.after(nsSweepAgain); n != 1 || f.b.sweeps.over != 2 {
-			t.Errorf("%s can't be read: %d sweeps after a minute, %d in a row left something; want 1 and 2", p, n, f.b.sweeps.over)
+		if n := f.after(nsSweepRest); n != 1 || !f.b.sweeps.over {
+			t.Errorf("%s can't be read: %d sweeps after a day, want 1; something is left: %v", p, n, f.b.sweeps.over)
 		}
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)
@@ -555,15 +555,14 @@ func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if n, rest := f.after(2*nsSweepAgain), f.after(year); n != 1 || rest != 0 || f.marks() != each("-") {
-			t.Errorf("%s is there again: %d sweeps two minutes later and %d after that; want 1 and 0; %s", p, n, rest, f.marks())
+		if n, rest := f.after(nsSweepRest), f.after(year); n != 1 || rest != 0 || f.marks() != each("-") {
+			t.Errorf("%s is there again: %d sweeps a day later and %d after that; want 1 and 0; %s", p, n, rest, f.marks())
 		}
 	}
 }
 
-// What a sweep had to leave, because an act held it, is tried again: soon at
-// first, then less and less often, never less than once a day. No save tries
-// it.
+// What a sweep had to leave, because an act held it, is tried again once a day.
+// No save tries it.
 func TestWhatASweepLeavesIsTriedAgain(t *testing.T) {
 	f := newSweepFx(t)
 	b, id := f.b, f.ids[0]
@@ -581,21 +580,14 @@ func TestWhatASweepLeavesIsTriedAgain(t *testing.T) {
 	if orphan() != "" {
 		t.Fatal("a namespace was marked under an act's hold")
 	}
-	wait := nsSweepAgain << (b.sweeps.over - 1)
-	for range 4 {
-		if a, z := f.after(wait-time.Second), f.after(wait); a != 0 || z != 1 {
-			t.Errorf("%d sweeps before %v, %d after; want 0 and 1", a, wait, z)
+	for range 2 {
+		if a, z := f.after(nsSweepRest-time.Second), f.after(nsSweepRest); a != 0 || z != 1 {
+			t.Errorf("%d sweeps before a day is over, %d after; want 0 and 1", a, z)
 		}
-		wait *= 2
 	}
 	release()
-	if n := f.after(wait); n != 1 || orphan() != orphanTileRemoved || b.sweeps.over != 0 {
-		t.Errorf("once the act was over: %d sweeps, %q, %d tries more", n, orphan(), b.sweeps.over)
-	}
-	b.SweepNamespaces()
-	b.sweeps.over = 200
-	if a, z := f.after(nsSweepRest-time.Second), f.after(nsSweepRest); a != 0 || z != 1 {
-		t.Errorf("after two hundred tries: %d sweeps before a day is over, %d after", a, z)
+	if n := f.after(nsSweepRest); n != 1 || orphan() != orphanTileRemoved || b.sweeps.over {
+		t.Errorf("once the act was over: %d sweeps, %q, something is left: %v", n, orphan(), b.sweeps.over)
 	}
 }
 
