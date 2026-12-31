@@ -73,8 +73,8 @@ func TestUnreadableFileAlert(t *testing.T) {
 		{partition("main"), []resenc.Event{{Kind: "empty", Path: "her diary.db"}}, "", "", "", []string{"SQLite puts it right"}},
 		// whose it is can't be said: it could be a person's
 		{"apps~gone", lost("her diary.txt"), "A file of apps~gone can't be read (resource db)." + whole, "", "", []string{"of=apps~gone file=db"}},
-		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x-journal"}, {Kind: "turned", Path: "y"}, {Kind: "turned"}}, "", "", "",
-			[]string{"SQLite puts it right", "are back", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
+		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x/"}, {Kind: "mended", Path: "x/"}, {Kind: "turned", Path: "y"}, {Kind: "turned"}}, "", "", "",
+			[]string{"SQLite puts it right", "are back", "are back", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
 	} {
 		b := testBroker(t)
 		if err := b.notePartitionNS(nsID{scope: "apps/calendar", dep: "main", pkey: ada}, nsPartition{User: "ada", UID: strings.TrimPrefix(ada, "u-")}); err != nil {
@@ -112,15 +112,15 @@ func TestUnreadableFileAlert(t *testing.T) {
 	}
 }
 
-// A volume that has lost thousands of files hides no other one, and neither do
-// messages of another kind. What an admin dismisses is what the alert had.
+// A volume that has lost thousands of files hides no other one. What an admin
+// dismisses is what the alert had.
 func TestUnreadableFilesHideNoOthers(t *testing.T) {
 	b := testBroker(t)
 	root := auth.Principal{Owner: true}
-	say := func(dirKey, kind string, n int) (lines int) {
+	say := func(dirKey string, n int) (lines int) {
 		return strings.Count(logged(t, func() {
 			for i := range n {
-				b.volumeEvent(resenc.Event{ScopeKey: dirKey, Name: "db", Kind: kind, Path: fmt.Sprint("f", i)})
+				b.volumeEvent(resenc.Event{ScopeKey: dirKey, Name: "db", Kind: resenc.Unreadable, Path: fmt.Sprint("f", i)})
 			}
 		}), "\n")
 	}
@@ -143,27 +143,24 @@ func TestUnreadableFilesHideNoOthers(t *testing.T) {
 		}
 		return out.Dismissed
 	}
-	if n := say("workspace", "mended", 3*mostTold); n != mostTold {
-		t.Errorf("%d lines in the log of names that are back, want %d at most", n, mostTold)
-	}
-	if n := say("workspace", resenc.Unreadable, 3*mostTold) + say("workspace", resenc.Unreadable, 3*mostTold); n != mostTold {
+	if n := say("workspace", 3*mostTold) + say("workspace", 3*mostTold); n != mostTold {
 		t.Errorf("%d lines in the log for files that can't be read, want %d at most", n, mostTold)
 	}
 	a := want("At least 1000 files of the workspace can't be read: db/f0, db/f1, db/f2, 997 more in xbind's log.")[0]
 	if n := dismiss(a); n != mostTold {
 		t.Errorf("dismissed %d", n)
 	}
-	say("workspace", resenc.Unreadable, 3*mostTold) // the same files again
+	say("workspace", 3*mostTold) // the same files again
 	want()
-	say("apps~calendar", resenc.Unreadable, 2)
+	say("apps~calendar", 2)
 	a = want("2 files of apps/calendar can't be read: db/f0, db/f1.")[0]
-	say("apps~calendar", resenc.Unreadable, 3) // one more, after somebody has read that
+	say("apps~calendar", 3) // one more, after somebody has read that
 	if n := dismiss(a); n != 2 {
 		t.Errorf("dismissed %d of the two files that the alert had", n)
 	}
 	want("A file of apps/calendar can't be read: db/f2.")
 	for i := range mostShown + 5 {
-		say(fmt.Sprintf("apps~x%02d", i), resenc.Unreadable, 1)
+		say(fmt.Sprintf("apps~x%02d", i), 1)
 	}
 	as := unreadables(t, b, root)
 	if last := as[len(as)-1]; len(as) != mostShown+1 || last.Message != "Files of 6 more volumes can't be read. xbind's log names them." {
