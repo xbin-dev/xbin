@@ -535,7 +535,9 @@ bx backup <component>                  snapshot to the bound @archive provider;
                                        partitions too — exits 1 when one
                                        isn't backed up (the tile's own
                                        archive is), warns when none can be
-                                       (plaintext-vault mode)
+                                       (plaintext-vault mode), and names what
+                                       the backup lacks because it can't be
+                                       read (docs/overview/14-lifecycle.md)
 bx backups <component>                 list archived versions
 bx restore <component> [--version V] [--file PATH] [--confirm DATE]
                                        restore a whole version, or one file;
@@ -544,7 +546,8 @@ bx restore <component> [--version V] [--file PATH] [--confirm DATE]
                                        with --confirm <the switch's date>
                                        (docs/partitions.md §Backups); an
                                        xbind without partitions refuses
-                                       --confirm (run it without)
+                                       --confirm (run it without). Warns about
+                                       what it couldn't bring back
 bx backups <tile> --partition [--user ID] [--partition-id u-…]
                                        a person's partition's archived
                                        versions: your own (your id now), or
