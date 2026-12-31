@@ -5,6 +5,8 @@ package resenc
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -80,10 +82,18 @@ func slowBuffer(t *testing.T, size int) ([]byte, *slowFile) {
 // SQLite uses its journal again (journal_mode=PERSIST, or DELETE with an
 // exclusive lock), and somebody looks at the folder while it writes a page
 // there: another connection, ls, a backup. gocryptfs empties the journal when
-// it is begun anew, and the kernel isn't told; so it learns the new length from
-// that look, and what lies behind it in its own memory it makes zeros, also
-// what the write has put there and gocryptfs hasn't got yet.
-func TestJournalUsedAgainWhileOthersLook(t *testing.T) {
+// it is begun anew. If it were shorter then, the kernel, which isn't told,
+// would learn the new length from that look, and make zeros of what lies behind
+// it in its own memory, also of what the write has put there and gocryptfs
+// hasn't got yet. So the journal stays as long as it was.
+func TestJournalUsedAgainWhileOthersLook(t *testing.T) { journalUsedAgain(t, false) }
+
+// The same, and the journal is closed and opened again in between, as when one
+// connection ends and the next one goes on: what the kernel hears of the
+// journal's length doesn't depend on who has it open.
+func TestJournalOpenedAgainWhileOthersLook(t *testing.T) { journalUsedAgain(t, true) }
+
+func journalUsedAgain(t *testing.T, again bool) {
 	v := newKillable(t)
 	mnt, _ := v.mount()
 	defer v.unmount()
@@ -119,6 +129,14 @@ func TestJournalUsedAgainWhileOthersLook(t *testing.T) {
 	// The second one
 	buf, slow := slowBuffer(t, 516+page) // its pages lie as those of the file do
 	write(head, 0)
+	if again {
+		// Another connection goes on with it: nobody has the journal open for a moment
+		f.Close()
+		if f, err = os.OpenFile(name, os.O_RDWR, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+	}
 	write(number, 512)
 	done := make(chan error)
 	go func() {
@@ -143,11 +161,175 @@ func TestJournalUsedAgainWhileOthersLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 516+page {
-		t.Fatalf("the journal has %d bytes, not %d", len(got), 516+page)
+	if len(got) != 516+page+4 { // as long as it was after its first use
+		t.Fatalf("the journal has %d bytes, not %d", len(got), 516+page+4)
 	}
-	if n := bytes.Count(got[516:], []byte("p")); n != page {
+	if n := bytes.Count(got[516:516+page], []byte("p")); n != page {
 		first := 516 + bytes.IndexFunc(got[516:], func(r rune) bool { return r != 'p' })
 		t.Errorf("of the page that was written into the journal %d of %d bytes are there; wrong from %d on (%q)", n, page, first, got[first])
 	}
+}
+
+// What others have of a journal that gocryptfs has emptied by itself, through
+// the kernel: for all of them it is as long as it was, with zeros where its
+// bytes were, until a program gives it another length. So the kernel, which
+// keeps the length and the pages of a file in its own memory, never hears of a
+// length that no program made. And it is so on the disk: nothing changes when
+// the last one closes the file, or with the next mount.
+func TestJournalThatWasEmptiedIsAsLongForAll(t *testing.T) {
+	v := newKillable(t)
+	mnt, _ := v.mount()
+	defer v.unmount()
+	const page = 65536
+	if err := os.WriteFile(filepath.Join(mnt, "x.db"), []byte("SQLite format 3\x00"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(mnt, "x.db-journal")
+	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	write := func(b []byte, at int64) {
+		t.Helper()
+		if _, err := f.WriteAt(b, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := make([]byte, 512)
+	head[12], head[19], head[22], head[25] = 7, 4, 2, 1 // as in the test above
+	write(head, 0)
+	write([]byte{0, 0, 0, 1}, 512)
+	write(bytes.Repeat([]byte("o"), page), 516)
+	write([]byte("sum."), 516+page)
+	write([]byte{0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7, 0, 0, 0, 1}, 0)
+	const was = 516 + page + 4
+	write(head, 0) // the second use: gocryptfs empties it here
+	want := append(bytes.Clone(head), make([]byte, was-len(head))...)
+
+	long := func(who string, n int64, err error) {
+		t.Helper()
+		if err != nil || n != int64(len(want)) {
+			t.Errorf("%s: the journal has %d bytes (%v), want %d", who, n, err, len(want))
+		}
+	}
+	size := func(fi os.FileInfo, err error) (int64, error) {
+		if err != nil {
+			return 0, err
+		}
+		return fi.Size(), nil
+	}
+	is := func(who string, got []byte, err error) {
+		t.Helper()
+		if err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s: %d bytes (%v), of which %d are right; want %d", who, len(got), err, sameBytes(got, want), len(want))
+		}
+	}
+	// Who has it open, who asks by its name, and who opens it only now
+	n, err := size(f.Stat())
+	long("its writer", n, err)
+	n, err = size(os.Stat(name))
+	long("by its name", n, err)
+	g, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	n, err = size(g.Stat())
+	if long("opened later", n, err); n != was {
+		return // (a file that is shorter can't be mapped as far)
+	}
+	n, err = g.Seek(0, io.SeekEnd)
+	long("its end", n, err)
+	if _, err = g.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(g)
+	is("read", got, err)
+	if m, err := unix.Mmap(int(g.Fd()), 0, was, unix.PROT_READ, unix.MAP_SHARED); err != nil {
+		t.Error(err)
+	} else {
+		is("mapped", m, nil)
+		unix.Munmap(m)
+	}
+	// A copy made by the kernel
+	if c, err := os.Create(filepath.Join(mnt, "copy")); err != nil {
+		t.Error(err)
+	} else {
+		var from, done int64
+		for err == nil && done < was {
+			var k int
+			if k, err = unix.CopyFileRange(int(g.Fd()), &from, int(c.Fd()), nil, int(was-done), 0); k == 0 {
+				break
+			}
+			done += int64(k)
+		}
+		c.Close()
+		if errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EXDEV) || errors.Is(err, unix.EOPNOTSUPP) {
+			t.Logf("no copy_file_range here: %v", err)
+		} else {
+			got, err2 := os.ReadFile(filepath.Join(mnt, "copy"))
+			is("copied", got, errors.Join(err, err2))
+		}
+	}
+	// What a second connection writes goes where it says, and is read there
+	write([]byte{0, 0, 0, 2}, 512)
+	copy(want[512:], []byte{0, 0, 0, 2})
+	got = make([]byte, was)
+	_, err = g.ReadAt(got, 0)
+	is("after a write", got, err)
+	// Who adds to it adds behind its end
+	a, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if _, err := a.Write([]byte("more")); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "more"...)
+	n, err = size(os.Stat(name))
+	long("added to", n, err)
+	got, err = os.ReadFile(name)
+	is("added to", got, err)
+	// A program cuts it: that is its length for all
+	if err := a.Truncate(100); err != nil {
+		t.Fatal(err)
+	}
+	want = want[:100]
+	n, err = size(f.Stat())
+	long("cut by a program", n, err)
+	got, err = os.ReadFile(name)
+	is("cut by a program", got, err)
+	// And made longer again: nothing comes back
+	if err := os.Truncate(name, 5000); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, make([]byte, 4900)...)
+	got, err = os.ReadFile(name)
+	is("made longer", got, err)
+	// Emptied once more, all closed, and another mount: as long as it was
+	write(head, 0)
+	write([]byte{0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7, 0, 0, 0, 1}, 0)
+	write(make([]byte, 28), 0)
+	want = make([]byte, 5000)
+	f.Close()
+	g.Close()
+	a.Close()
+	n, err = size(os.Stat(name))
+	long("with nobody who has it open", n, err)
+	v.unmount()
+	mnt, _ = v.mount()
+	got, err = os.ReadFile(filepath.Join(mnt, "x.db-journal"))
+	is("in the next mount", got, err)
+}
+
+// sameBytes is how many bytes of a and b are the same, at the same place.
+func sameBytes(a, b []byte) (n int) {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] == b[i] {
+			n++
+		}
+	}
+	return n
 }

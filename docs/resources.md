@@ -199,6 +199,13 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   fastest, here as anywhere. `XBIN_VOLUME_UNDO=off` in xbind's environment
   ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
   homes, from xbind's next start.
+- **A journal that SQLite uses again** (`journal_mode=PERSIST`, or a rollback
+  journal with `locking_mode=EXCLUSIVE`) stays as long as its largest
+  transaction made it, as on any disk. xbin's gocryptfs takes away what is in
+  it each time SQLite ends or begins it, so that nothing of the last
+  transaction is in the way after a power cut, and leaves a hole there: the
+  file reads as zeros behind what the present transaction has written, and
+  takes no room for them. `PRAGMA journal_size_limit` cuts it as ever.
 - **On a full disk** a write fails ("no space left on device", SQLite's
   "database or disk is full"), and what was there before stays as it was. Where
   the file system has no room even to put that back (btrfs), gocryptfs keeps it

@@ -22,9 +22,12 @@ other file costs anything.
   - What lies behind the place where SQLite begins to write is of no use to it
     any more. So the first block there that can't be read ends the file, and
     only the old bytes of the block a write begins in are kept.
-  - A journal begins as an empty file each time, with a new ID, so that
-    nothing of the last one can be taken for a part of it. For those who have
-    it open it stays as long as it was (0006, xbin_length.go).
+  - A journal begins with nothing in it each time, with a new ID, so that
+    nothing of the last one can be taken for a part of it, and no block of it
+    that was written half stays in the way. It stays as long as it was, with a
+    hole where its bytes were (0006, xbin_length.go). What counts of it ends
+    where SQLite has written to since, not where the file ends, and that is
+    the place a record names.
   - The log is there while a volume is mounted that has such files, and has a
     megabyte at most. A clean end takes it away; for that a mount with
     -xbin-fuse-fd, which is never unmounted, ends on SIGUSR2.
@@ -111,19 +114,21 @@ index 1050b05..3e94e95 100644
  	// (xbin_events.go). NewRootNode sets one that tells nobody.
  	Events *Events
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 79adba4..01f12f3 100644
+index 285a0d0..92041e6 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
-@@ -53,6 +53,8 @@ type File struct {
+@@ -53,6 +53,10 @@ type File struct {
  	// xbin: the node it was opened by, for its name and its place in the
  	// tree.
  	node *Node
 +	// xbin: a change of it is under way that the undo log knows of (xbin_undo.go)
 +	undoing bool
++	// xbin: the write that is under way has emptied it (journalAnew)
++	nothing bool
  }
  
  // NewFile returns a new go-fuse File instance based on an already-open file
-@@ -201,6 +203,9 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+@@ -201,6 +205,9 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
  		}
  		return nil, fs.ToErrno(err)
  	}
@@ -133,7 +138,7 @@ index 79adba4..01f12f3 100644
  	// The ReadAt came back empty. We can skip all the decryption and return early.
  	if n == 0 {
  		f.rootNode.contentEnc.CReqPool.Put(ciphertext)
-@@ -304,6 +309,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -306,6 +313,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	dataBuf := bytes.NewBuffer(data)
  	blocks := f.rootNode.contentEnc.ExplodePlainRange(uint64(off), uint64(len(data)))
  	toEncrypt := make([][]byte, len(blocks))
@@ -141,7 +146,7 @@ index 79adba4..01f12f3 100644
  	for i, b := range blocks {
  		blockData := dataBuf.Next(int(b.Length))
  		// Incomplete block -> Read-Modify-Write
-@@ -314,6 +320,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -316,6 +324,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  				tlog.Warn.Printf("ino%d fh%d: RMW read failed: errno=%d", f.qIno.Ino, f.intFd(), errno)
  				return 0, errno
  			}
@@ -149,7 +154,7 @@ index 79adba4..01f12f3 100644
  			// Modify
  			blockData = f.rootNode.contentEnc.MergeBlocks(oldData, blockData, int(b.Skip))
  			tlog.Debug.Printf("len(oldData)=%d len(blockData)=%d", len(oldData), len(blockData))
-@@ -325,6 +332,11 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -327,6 +336,11 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	}
  	// Encrypt all blocks
  	ciphertext := f.rootNode.contentEnc.EncryptBlocks(toEncrypt, blocks[0].BlockNo, f.fileTableEntry.ID)
@@ -161,7 +166,7 @@ index 79adba4..01f12f3 100644
  	// Preallocate so we cannot run out of space in the middle of the write.
  	// This prevents partially written (=corrupt) blocks.
  	var err error
-@@ -351,14 +363,16 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -353,14 +367,16 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  		}
  	}
  	// Write
@@ -179,7 +184,7 @@ index 79adba4..01f12f3 100644
  	return uint32(len(data)), 0
  }
  
-@@ -391,6 +405,13 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
+@@ -393,6 +409,13 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
  	f.fileTableEntry.ContentLock.Lock()
  	defer f.fileTableEntry.ContentLock.Unlock()
  	tlog.Debug.Printf("ino%d: FUSE Write: offset=%d length=%d", f.qIno.Ino, off, len(data))
@@ -193,7 +198,7 @@ index 79adba4..01f12f3 100644
  	// If the write creates a file hole, we have to zero-pad the last block.
  	// But if the write directly follows an earlier write, it cannot create a
  	// hole, and we can save one Stat() call.
-@@ -417,7 +438,24 @@ func (f *File) fsyncFd() syscall.Errno {
+@@ -419,7 +442,24 @@ func (f *File) fsyncFd() syscall.Errno {
  	if f.released {
  		return syscall.EBADF
  	}
@@ -219,7 +224,7 @@ index 79adba4..01f12f3 100644
  }
  
  // Release - FUSE call, close file
-@@ -427,9 +465,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
+@@ -429,9 +469,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
  		log.Panicf("ino%d fh%d: double release", f.qIno.Ino, f.intFd())
  	}
  	f.released = true
@@ -307,7 +312,7 @@ index 765aa7b..221c9c9 100644
  			return
  		}
 diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
-index e4abf26..f8d0f2f 100644
+index 6157417..9c0a47b 100644
 --- a/internal/fusefrontend/node.go
 +++ b/internal/fusefrontend/node.go
 @@ -180,6 +180,7 @@ func (n *Node) Unlink(ctx context.Context, name string) (errno syscall.Errno) {
@@ -918,10 +923,10 @@ index 0000000..347ecd5
 +}
 diff --git a/internal/fusefrontend/xbin_undo.go b/internal/fusefrontend/xbin_undo.go
 new file mode 100644
-index 0000000..0154537
+index 0000000..8f059f6
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo.go
-@@ -0,0 +1,995 @@
+@@ -0,0 +1,1041 @@
 +package fusefrontend
 +
 +// xbin: an undo log for what SQLite adds to its files.
@@ -948,8 +953,9 @@ index 0000000..0154537
 +// No other file costs anything.
 +//
 +// A journal is used over and over, and what is left in it from last time would
-+// be in the way of all this. So each time it begins as an empty file
-+// (journalAnew).
++// be in the way of all this. So each time it begins with nothing in it
++// (journalAnew). It stays as long as it was, for the kernel has that length and
++// must not hear of another that no program made (xbin_length.go).
 +
 +import (
 +	"bytes"
@@ -1039,7 +1045,7 @@ index 0000000..0154537
 +	journal bool
 +	dirty   bool   // it was written to since its last sync
 +	unsure  bool   // nobody knows who wrote what is in it, and whether that is on the disk
-+	synced  int64  // a journal's length at its last sync
++	synced  int64  // where what counts of a journal ended at its last sync
 +	from    int64  // the records there are cover all that is written from here on; -1: there are none
 +	since   uint64 // the first of these records
 +	path    string // where they say the file is
@@ -1060,8 +1066,13 @@ index 0000000..0154537
 +	half int64
 +	last int64 // where the last write to it ended
 +	// high is the furthest place that was written in it since a whole commit was
-+	// seen there last, or since it began.
++	// seen there last, or since it began. Of a journal: since gocryptfs emptied
++	// it, if anew says that it has.
 +	high int64
++
++	// Of a journal: gocryptfs has emptied it in this mount (journalAnew), and
++	// behind high there is nothing in it, however long it is.
++	anew bool
 +}
 +
 +// toldIn is a commit in a log that isn't synced: where it ends (undoFile.told).
@@ -1276,10 +1287,16 @@ index 0000000..0154537
 +// the beginning of that frame, the commit's own sync adds nothing to it, and a
 +// cut in the next write takes the transaction.
 +func (w *undoWrite) wrote(data []byte, off int64) {
-+	if w == nil || w.e.journal {
++	if w == nil {
 +		return
 +	}
 +	e, end := w.e, off+int64(len(data))
++	if e.journal {
++		if end > e.high {
++			e.high = end
++		}
++		return
++	}
 +	last := e.last
 +	e.last = end
 +	if off == 0 {
@@ -1375,15 +1392,19 @@ index 0000000..0154537
 +// journalAnew empties a journal when SQLite begins it anew: it writes the head
 +// without its magic number. And when SQLite is done with it: it writes 28 zeros
 +// over the head. Then the answer is true, and they needn't be written. In both
-+// cases all that is in the journal is of no use any more. An empty file gets a
-+// new ID, so nothing of the old journal can pass for a part of the new one.
++// cases all that is in the journal is of no use any more. It is cut to nothing
++// and made as long again (emptied), so it has a new ID, and nothing of the old
++// journal can pass for a part of the new one, nor a block of it that was
++// written half stay in the way.
 +//
 +// It has to be a journal that is there: SQLite leaves one with its magic number
 +// at the beginning, or with zeros. Another program's file with such a name
 +// keeps every byte, whatever is written to it.
 +func (f *File) journalAnew(data []byte, off int64) bool {
++	f.nothing = false
++	u := &f.rootNode.undo
 +	ends := len(data) == 28 && bytes.Equal(data, make([]byte, 28))
-+	if off != 0 || f.rootNode.undo.rn == nil || !ends && !isJournalHead(data) {
++	if off != 0 || u.rn == nil || !ends && !isJournalHead(data) {
 +		return false
 +	}
 +	if size, err := f.statPlainSize(); err != nil || size == 0 {
@@ -1392,13 +1413,40 @@ index 0000000..0154537
 +	if x, journal, dir := f.sqliteName(); !journal || !dir.has(x) {
 +		return false
 +	}
++	if u.nothingIn(f.qIno, false) { // it was emptied, and nothing was written to it since
++		return false
++	}
 +	head, err := f.rootNode.head(f.intFd())
 +	alive := err == nil && bytes.HasPrefix(head, journalMagic)
 +	dead := err != nil || len(head) >= 8 && binary.BigEndian.Uint64(head) == 0 // (what can't be read was being written)
 +	if !alive && (ends || !dead) {
 +		return false
 +	}
-+	return f.keepLength() && f.truncate(0) == 0 && ends
++	if !f.emptied(func() bool { return f.truncate(0) == 0 }) {
++		return false
++	}
++	f.nothing = true
++	u.nothingIn(f.qIno, true)
++	return ends
++}
++
++// nothingIn reports whether gocryptfs has emptied the journal qi and nothing was
++// written to it since. With now it is noted that this is so: making it as long
++// as it was may have written its last block.
++func (u *undoLog) nothingIn(qi inomap.QIno, now bool) bool {
++	if u.file(qi) == nil {
++		return false
++	}
++	u.mu.Lock()
++	defer u.mu.Unlock()
++	e := u.file(qi)
++	if e == nil || !e.journal {
++		return false
++	}
++	if now {
++		e.anew, e.high = true, 0
++	}
++	return e.anew && e.high == 0
 +}
 +
 +// isJournalHead: b begins as a journal does before its magic number is there,
@@ -1557,7 +1605,7 @@ index 0000000..0154537
 +	u.files.Store(f.qIno, e)
 +	u.known.Add(1)
 +	size, err := f.statPlainSize()
-+	if err != nil || size == 0 {
++	if e.anew, f.nothing = journal && f.nothing, false; err != nil || size == 0 || e.anew {
 +		return e, err
 +	}
 +	if !journal {
@@ -1789,6 +1837,9 @@ index 0000000..0154537
 +	fi, err := e.fd.Stat()
 +	if err == nil {
 +		e.synced, e.dirty, e.unsure = int64(u.rn.contentEnc.CipherSizeToPlainSize(uint64(fi.Size()))), false, false
++		if e.journal && e.anew && e.high < e.synced {
++			e.synced = e.high // behind that it is as gocryptfs emptied it: nothing to keep, and nothing to end the file for
++		}
 +		e.from, e.told, e.before = -1, 0, 0
 +	}
 +	return err
@@ -3242,14 +3293,15 @@ index 0000000..c7ce4ff
 +}
 diff --git a/internal/fusefrontend/xbin_undo_mend_test.go b/internal/fusefrontend/xbin_undo_mend_test.go
 new file mode 100644
-index 0000000..351cd98
+index 0000000..141814d
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend_test.go
-@@ -0,0 +1,776 @@
+@@ -0,0 +1,879 @@
 +package fusefrontend
 +
 +import (
 +	"bytes"
++	"encoding/binary"
 +	"encoding/json"
 +	"fmt"
 +	"maps"
@@ -3339,6 +3391,17 @@ index 0000000..351cd98
 +		for from = 0; d.moments[from].files[name] == nil; from++ {
 +		}
 +	}
++	// A file that was emptied was cut to nothing first: no file system leaves a
++	// page from before that beside one from after it. So it is all from before,
++	// or all from then on
++	for e := k; e > from; e-- {
++		if emptied(d.moments[e-1].files[name], d.moments[e].files[name]) {
++			if from = e; rnd.Intn(3) == 0 {
++				return d.moments[e-1].files[name]
++			}
++			break
++		}
++	}
 +	pick := func() []byte {
 +		switch rnd.Intn(4) {
 +		case 0:
@@ -3373,7 +3436,7 @@ index 0000000..351cd98
 +			pages = append(pages, p)
 +		}
 +	}
-+	if len(pages) < 2 || len(is) < len(was) {
++	if len(pages) < 2 || len(is) < len(was) || emptied(was, is) {
 +		return was
 +	}
 +	b := bytes.Clone(was)
@@ -3542,6 +3605,12 @@ index 0000000..351cd98
 +		d.t.Errorf("%s: the journal has %d bytes, and of the %d that were synced %d are as they were", what, len(is), len(want), same(is, want))
 +	}
 +	return mended
++}
++
++// emptied reports whether gocryptfs has emptied a file between was and is: it
++// has another header.
++func emptied(was, is []byte) bool {
++	return len(was) >= 18 && len(is) >= 18 && !bytes.Equal(was[:18], is[:18])
 +}
 +
 +// same is how many bytes a and b begin with that are the same.
@@ -3879,6 +3948,91 @@ index 0000000..351cd98
 +	}
 +}
 +
++// A journal that this mount hasn't met yet is emptied when SQLite begins it.
++// Nothing of it has to be on the disk for that, and no record is made of it: it
++// has nothing in it that counts.
++func TestXbinUndoOfAJournalMetAsItBegins(t *testing.T) {
++	dir := t.TempDir()
++	rn := undoVolume(t, dir, Args{})
++	j := newJournal(t, rn, "x", 4096)
++	j.part(3)
++	j.count(true)
++	j.part(1)
++	kill(rn, j.f)
++	rn = undoVolume(t, dir, Args{})
++	n, f := lookupOpen(t, rn, "x-journal")
++	synced := tally(t, rn, map[string]*Node{"journal": n})
++	head := make([]byte, 512)
++	binary.BigEndian.PutUint32(head[20:], 512)
++	binary.BigEndian.PutUint32(head[24:], 4096)
++	write(t, f, head, 0)
++	write(t, f, []byte{0, 0, 0, 1}, 512)
++	write(t, f, bytes.Repeat([]byte("p"), 9000), 516)
++	if got := synced(); got != "" {
++		t.Errorf("a journal that begins was synced: %q", got)
++	}
++	if _, err := os.Stat(filepath.Join(dir, undoName)); err == nil {
++		t.Errorf("a journal that begins has the records %v", recordsOf(t, rn))
++	}
++	// The first sync of it: what counts ends where it was written to
++	if errno := n.Fsync(ctx, f, 0); errno != 0 {
++		t.Fatal(errno)
++	}
++	write(t, f, []byte("more"), 9516)
++	if rs := recordsOf(t, rn); len(rs) != 1 || rs[0].P != 9516 {
++		t.Errorf("the records of what was added after its first sync are %v; want one that says that nothing counts behind 9516", rs)
++	}
++}
++
++// A journal that was emptied is as long as it was, with nothing behind what
++// SQLite has written since. What counts of it ends there, not where the file
++// ends: a block behind that which was being written when the power went ends
++// the file, as in a journal that is no longer than what is in it. Left there, it
++// would be an error for SQLite where it looks for the next part of the journal,
++// and the database wouldn't open.
++func TestXbinUndoOfAJournalThatIsLongerThanWhatCounts(t *testing.T) {
++	args := Args{}
++	told, _ := listen(t, &args)
++	told()
++	dir := t.TempDir()
++	rn := undoVolume(t, dir, args)
++	j := newJournal(t, rn, "x", 4096)
++	j.part(9)
++	j.count(true)
++	path := cipherPath(t, j.n)
++	long, err := os.ReadFile(path)
++	must(t, err)
++	j.end()
++	emptied, err := os.ReadFile(path)
++	must(t, err)
++	if len(emptied) != len(long) || bytes.Equal(emptied[:18], long[:18]) {
++		t.Fatalf("at its end the journal has %d bytes on the disk, and the same ID: %v; want %d, and another",
++			len(emptied), bytes.Equal(emptied[:18], long[:18]), len(long))
++	}
++	j.part(1)
++	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now[:18], emptied[:18]) {
++		t.Errorf("a journal with nothing in it was emptied once more when it began (%v)", err)
++	}
++	j.count(true)
++	counts := len(j.is)
++	j.part(1)
++	rs := recordsOf(t, rn)
++	if len(rs) == 0 || rs[len(rs)-1].P != int64(counts) {
++		t.Fatalf("the records of its second part are %v; want one that says that nothing counts behind %d (the file has %d bytes)", rs, counts, len(long))
++	}
++	kill(rn, j.f)
++	tear(t, path, 2) // the block that part ends in, behind what was synced
++	rn = undoVolume(t, dir, args)
++	if got := told(); got != `{"kind":"cut","path":"x-journal","block":2}`+"\n" {
++		t.Errorf("told %q", got)
++	}
++	_, f := lookupOpen(t, rn, "x-journal")
++	if got, errno := read(f, 1<<17, 0); errno != 0 || len(got) != 2*4096 || !bytes.Equal(got[:counts], j.is[:counts]) {
++		t.Errorf("after the next mount the journal reads as %d bytes, %v, of which %d are as they were synced; want %d, with the %d that count",
++			len(got), errno, same(got, j.is[:counts]), 2*4096, counts)
++	}
++}
++
 +// A mount doesn't look at a log for longer than it may. What it did is synced.
 +func TestXbinUndoTakesNoTime(t *testing.T) {
 +	dir := t.TempDir()
@@ -4024,10 +4178,10 @@ index 0000000..351cd98
 +}
 diff --git a/internal/fusefrontend/xbin_undo_order_test.go b/internal/fusefrontend/xbin_undo_order_test.go
 new file mode 100644
-index 0000000..94b2cb3
+index 0000000..3bba938
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_order_test.go
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,216 @@
 +package fusefrontend
 +
 +import (
@@ -4168,9 +4322,8 @@ index 0000000..94b2cb3
 +		write(t, f, head, 0)
 +		want := append(bytes.Clone(head), c.is[min(len(head), len(c.is)):]...)
 +		disk := len(want)
-+		if c.emptied { // what is gone is zeros for those who have it open (xbin_length.go)
++		if c.emptied { // where its bytes were there is a hole (xbin_length.go)
 +			copy(want[len(head):], make([]byte, len(want)))
-+			disk = len(head)
 +		}
 +		if got, errno := read(f, 20000, 0); errno != 0 || !bytes.Equal(got, want) {
 +			t.Errorf("%s: after the beginning of a journal was written to it, it has %d bytes (%v), of which %d are as they should be; want %d",
@@ -4247,10 +4400,10 @@ index 0000000..94b2cb3
 +}
 diff --git a/internal/fusefrontend/xbin_undo_test.go b/internal/fusefrontend/xbin_undo_test.go
 new file mode 100644
-index 0000000..91c94bd
+index 0000000..3514062
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_test.go
-@@ -0,0 +1,1019 @@
+@@ -0,0 +1,1031 @@
 +package fusefrontend
 +
 +import (
@@ -4382,8 +4535,8 @@ index 0000000..91c94bd
 +	check("it ends in the middle of that: rolled back", "y-journal")
 +}
 +
-+// A journal begins as an empty file each time, and so gets a new ID. Only a
-+// journal, and only what begins or ends one.
++// A journal begins with nothing in it each time, and so gets a new ID. It stays
++// as long as it was. Only a journal, and only what begins or ends one.
 +func TestXbinJournalsBeginEmpty(t *testing.T) {
 +	head := make([]byte, 512)
 +	binary.BigEndian.PutUint32(head[20:], 4096)
@@ -4406,9 +4559,9 @@ index 0000000..91c94bd
 +		length int  // afterwards, on the disk
 +		new    bool // it has another ID
 +	}{
-+		{"its end", "x-journal", journal(5, 4096), make([]byte, 28), 0, 0, true},
-+		{"a new head over an old journal", "x-journal", journal(5, 4096), head, 0, 512, true},
-+		{"a new head over a dead one", "x-journal", dead, head, 0, 512, true},
++		{"its end", "x-journal", journal(5, 4096), make([]byte, 28), 0, 3 * 4096, true},
++		{"a new head over an old journal", "x-journal", journal(5, 4096), head, 0, 3 * 4096, true},
++		{"a new head over a dead one", "x-journal", dead, head, 0, 3 * 4096, true},
 +		{"28 zeros over something else", "x-journal", bytes.Repeat([]byte("n"), 9000), make([]byte, 28), 0, 9000, false},
 +		{"28 zeros over a dead one", "x-journal", dead, make([]byte, 28), 0, 3 * 4096, false},
 +		{"29 zeros", "x-journal", journal(5, 4096), make([]byte, 29), 0, 3 * 4096, false},
@@ -4432,7 +4585,7 @@ index 0000000..91c94bd
 +		write(t, f, c.data, c.off)
 +		want := slices.Clone(c.is)
 +		copy(want[c.off:], c.data)
-+		if c.new { // what is gone is zeros for those who have it open
++		if c.new { // where its bytes were there is a hole
 +			want = make([]byte, len(want))
 +			copy(want, c.data)
 +		}
@@ -4452,10 +4605,12 @@ index 0000000..91c94bd
 +}
 +
 +// SQLite uses one journal for all its transactions (PERSIST, or an exclusive
-+// lock). It gets longer with them and never shorter for those who look, as on
-+// any disk, whatever is left of it here (xbin_length.go).
++// lock). It gets longer with them and never shorter, as on any disk: gocryptfs
++// empties it each time, and leaves it as long as it was (xbin_length.go). What
++// is told of its length is what is on the disk, at every moment.
 +func TestXbinAJournalThatIsKeptGetsNoShorter(t *testing.T) {
-+	rn := undoVolume(t, t.TempDir(), Args{})
++	dir := t.TempDir()
++	rn := undoVolume(t, dir, Args{})
 +	j := newJournal(t, rn, "x", 4096)
 +	longest := 0
 +	j.step = func() {
@@ -4463,41 +4618,51 @@ index 0000000..91c94bd
 +		if now < longest {
 +			t.Fatalf("a journal that was %d bytes long is told to have %d", longest, now)
 +		}
++		if got := onDisk(t, j.n); got != now {
++			t.Fatalf("the journal is told to have %d bytes, and %d are on the disk", now, got)
++		}
 +		longest = now
 +	}
-+	check := func(when string, disk int) {
++	check := func(when string) {
 +		t.Helper()
-+		if got := onDisk(t, j.n); got != disk {
-+			t.Errorf("%s: %d bytes are on the disk, want %d", when, got, disk)
-+		}
 +		want := make([]byte, longest)
 +		copy(want, j.is)
 +		if got, errno := read(j.f, longest+1, 0); errno != 0 || !bytes.Equal(got, want) {
-+			t.Errorf("%s: it reads as %d bytes, %v; want the %d that are there, and zeros up to %d", when, len(got), errno, len(j.is), longest)
++			t.Errorf("%s: it reads as %d bytes, %v; want the %d that were written, and zeros up to %d", when, len(got), errno, len(j.is), longest)
 +		}
 +	}
 +	most := 0
 +	for _, pages := range []int{1, 9, 2, 5} {
 +		j.part(pages)
-+		check("a transaction", len(j.is))
++		check("a transaction")
 +		j.count(true)
 +		j.part(1)
 +		j.count(false)
-+		check("its second part", len(j.is))
++		check("its second part")
 +		if len(j.is) > most {
 +			most = len(j.is)
 +		}
 +		j.end()
-+		check("its end", 0)
++		check("its end")
 +		if longest != most {
 +			t.Errorf("the longest one had %d bytes, and it is told to have %d", most, longest)
 +		}
 +	}
-+	if errno := setSize(j.n, j.f, 1000); errno != 0 {
++	// Nobody has it open, and another gocryptfs serves it: the same
++	kill(rn, j.f)
++	rn = newVolume(t, dir, Args{})
++	n, f := lookupOpen(t, rn, "x-journal")
++	if got := told(t, rn, "x-journal", n, f); got != most {
++		t.Errorf("in the next mount it is told to have %d bytes, want %d", got, most)
++	}
++	if got, errno := read(f, most+1, 0); errno != 0 || !bytes.Equal(got, make([]byte, most)) {
++		t.Errorf("in the next mount it reads as %d bytes, %v; want %d zeros", len(got), errno, most)
++	}
++	if errno := setSize(n, f, 1000); errno != 0 {
 +		t.Fatal(errno)
 +	}
-+	if got := told(t, rn, "x-journal", j.n, j.f); got != 1000 {
-+		t.Errorf("SQLite has cut it to 1,000 bytes (journal_size_limit), and it is told to have %d", got)
++	if got := told(t, rn, "x-journal", n, f); got != 1000 || onDisk(t, n) != 1000 {
++		t.Errorf("SQLite has cut it to 1,000 bytes (journal_size_limit), and it is told to have %d, with %d on the disk", got, onDisk(t, n))
 +	}
 +}
 +
@@ -5271,10 +5436,10 @@ index 0000000..91c94bd
 +
 +func inoOf(st *syscall.Stat_t) inoKey { return inomap.QInoFromStat(st) }
 diff --git a/internal/openfiletable/open_file_table.go b/internal/openfiletable/open_file_table.go
-index 30a3045..46663e9 100644
+index da0655d..889c8dc 100644
 --- a/internal/openfiletable/open_file_table.go
 +++ b/internal/openfiletable/open_file_table.go
-@@ -111,8 +111,9 @@ func Register(qi inomap.QIno) *Entry {
+@@ -114,8 +114,9 @@ func Register(qi inomap.QIno) *Entry {
  }
  
  // Unregister decrements the reference count for "qi" and deletes the entry from
@@ -5286,9 +5451,9 @@ index 30a3045..46663e9 100644
  	t.Lock()
  	defer t.Unlock()
  
-@@ -120,7 +121,9 @@ func Unregister(qi inomap.QIno) {
- 	e.refCount--
+@@ -124,7 +125,9 @@ func Unregister(qi inomap.QIno) {
  	if e.refCount == 0 {
+ 		e.LengthIsBack() // xbin: nobody is left whom it could be told
  		delete(t.entries, qi)
 +		return true
  	}

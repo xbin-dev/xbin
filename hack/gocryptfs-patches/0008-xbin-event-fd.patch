@@ -98,7 +98,7 @@ index 4097c3e..1050b05 100644
 +	Events *Events
  }
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 2a9a456..79adba4 100644
+index af2670d..285a0d0 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -170,6 +170,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
@@ -127,7 +127,7 @@ index 2a9a456..79adba4 100644
  		return nil, syscall.EIO
  	}
  
-@@ -287,6 +292,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -289,6 +294,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  		} else if err != nil {
  			// Other errors mean readFileID() found a corrupt header
  			tlog.Warn.Printf("doWrite %d: corrupt header: %v", f.qIno.Ino, err)
@@ -472,7 +472,7 @@ index 643e6be..0e31aba 100644
  }
  
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
-index 12e4386..63624f2 100644
+index 74e3f31..83de57e 100644
 --- a/internal/fusefrontend/xbin_sqlite.go
 +++ b/internal/fusefrontend/xbin_sqlite.go
 @@ -88,7 +88,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
