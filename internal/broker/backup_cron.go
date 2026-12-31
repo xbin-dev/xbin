@@ -117,7 +117,8 @@ var backupAgain = time.Minute
 const keptAway = 10
 
 // scheduled does the scheduled backup of what of tile, and says how it went.
-func (b *Broker) scheduled(tile, what string, backup func() error) {
+// wanted says whether it is still to be done when it is tried again.
+func (b *Broker) scheduled(tile, what string, wanted func() bool, backup func() error) {
 	for try := 1; ; try++ {
 		err := backup()
 		act := (*deployments.Error)(nil)
@@ -127,8 +128,8 @@ func (b *Broker) scheduled(tile, what string, backup func() error) {
 			return
 		}
 		slog.Info("scheduled backup: an act on the data is under way; it is tried again", "of", what, "err", err)
-		if time.Sleep(backupAgain); b.sweeps.ending.Load() {
-			return // xbind stops
+		if time.Sleep(backupAgain); b.sweeps.ending.Load() || !wanted() {
+			return // xbind stops, or its schedule is gone
 		}
 	}
 }
@@ -141,7 +142,13 @@ func (b *Broker) runScheduledBackup(s backupSchedule) {
 	if b.offloadedRefusal(s.Component) != nil {
 		return
 	}
-	b.scheduled(s.Component, s.Component, func() error { return b.scheduledBackup(s) })
+	wanted := func() bool {
+		b.cron.mu.Lock()
+		defer b.cron.mu.Unlock()
+		_, ok := b.cron.backups[s.Component]
+		return ok
+	}
+	b.scheduled(s.Component, s.Component, wanted, func() error { return b.scheduledBackup(s) })
 }
 
 func (b *Broker) scheduledBackup(s backupSchedule) error {
@@ -578,7 +585,8 @@ func (b *Broker) runDeploymentBackup(tile, dep string) {
 		slog.Warn("scheduled deployment backup: no archiver bound", "tile", tile, "deployment", dep)
 		return
 	}
-	b.scheduled(tile, deploymentOf(tile, dep), func() error {
+	wanted := func() bool { _, ok := b.depBackupSchedule(tile, dep); return ok }
+	b.scheduled(tile, deploymentOf(tile, dep), wanted, func() error {
 		defer b.holdBackups(tile)()
 		if !b.hasDeployment(tile, dep) {
 			return nil // it went meanwhile

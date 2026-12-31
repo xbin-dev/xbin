@@ -425,7 +425,7 @@ func TestAScheduledBackupBeginsAgainAfterAnAct(t *testing.T) {
 	tries, over := make(chan bool, keptAway), make(chan bool)
 	go func() {
 		defer close(over)
-		f.b.scheduled(fxCalendar, fxCalendar, func() error {
+		f.b.scheduled(fxCalendar, fxCalendar, func() bool { return true }, func() error {
 			tries <- true
 			return f.b.scheduledBackup(backupSchedule{Component: fxCalendar, Retention: 3})
 		})
@@ -467,17 +467,25 @@ func TestABackupThatActsKeepAwayIsAnAlert(t *testing.T) {
 	backupAgain = time.Millisecond
 	t.Cleanup(func() { backupAgain = was })
 	b := newActFx(t).b
-	try := 0
-	b.scheduled(fxCalendar, fxCalendar, func() error {
-		try++
-		return nsBusy(util.MainDeployment, nsResetting)
-	})
+	try, wanted := 0, true
+	kept := func() {
+		b.scheduled(fxCalendar, fxCalendar, func() bool { return wanted }, func() error {
+			try++
+			return nsBusy(util.MainDeployment, nsResetting)
+		})
+	}
+	kept()
 	if got := alertsOf(t, b, "backup-failed"); try != keptAway || len(got) != 1 || got[0] != "apps/calendar: The scheduled backup of apps/calendar failed: main's data is being reset" {
 		t.Errorf("after %d tries, want %d: %q", try, keptAway, got)
 	}
-	b.scheduled(fxCalendar, fxCalendar, func() error { return nil }) // the next night's
+	b.scheduled(fxCalendar, fxCalendar, nil, func() error { return nil }) // the next night's
 	if got := alertsOf(t, b, "backup-failed"); len(got) != 0 {
 		t.Errorf("after one that worked: %q", got)
+	}
+	try, wanted = 0, false // its schedule goes while it waits
+	kept()
+	if got := alertsOf(t, b, "backup-failed"); try != 1 || len(got) != 0 {
+		t.Errorf("after its schedule went: %d tries, %q", try, got)
 	}
 }
 
