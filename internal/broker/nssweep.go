@@ -14,10 +14,10 @@ package broker
 //   - after a save, at once, if a tile, a scope or a deployment came or went
 //     since the last sweep (SweepMoved, for the watch loop);
 //   - by the clock (StartNamespaceSweeps), if one of them came or went without a
-//     save (a deployment added or removed by the API), if something was left
-//     over, and, once a day at most, if a mark's time is up. In a workspace
-//     where nothing is marked and nothing moves, the clock sweeps never. It
-//     looks every minute, and like a save it reads no file for that.
+//     save (a deployment added or removed by the API), and, once a day at most,
+//     if something was left over or a mark's time is up. In a workspace where
+//     nothing is marked and nothing moves, the clock sweeps never. It looks
+//     every minute, and like a save it reads no file for that.
 //
 // Nothing gets lost in between: each sweep asks again who claims what, right
 // before it marks, clears or deletes. (One thing waits for a sweep with another
@@ -34,9 +34,8 @@ import (
 )
 
 const (
-	nsSweepLook  = time.Minute    // between two looks at whether there is something to sweep for
-	nsSweepAgain = time.Minute    // until what a sweep left over is tried again; twice as long after each more of them
-	nsSweepRest  = 24 * time.Hour // the longest of those waits, and the shortest between two sweeps for marks whose time is up
+	nsSweepLook = time.Minute    // between two looks at whether there is something to sweep for
+	nsSweepRest = 24 * time.Hour // the shortest between two sweeps for what was left over, or for marks whose time is up
 )
 
 // claimant is a tile as the sweep's rules see it: a deployment's namespace is
@@ -67,7 +66,7 @@ type nsSweeps struct {
 	last  time.Time   // when the last one began
 	there []claimant  // who was there then …
 	known atomic.Bool // … and since then nothing was marked, cleared or left half done, by it or beside it
-	over  int         // how many in a row left something over
+	over  bool        // it left something over
 	runs  int         // how many there were (tests)
 
 	due  atomic.Int64  // when the time of the first mark is up (Unix nanoseconds); 0: nothing is marked
@@ -110,16 +109,10 @@ func (b *Broker) lookAtNamespaces(now time.Time) {
 	s := &b.sweeps
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	switch due, rested := s.due.Load(), now.Sub(s.last); {
-	case b.claimantsMoved():
-	case s.over > 0 && rested >= min(nsSweepRest, nsSweepAgain<<min(s.over-1, 16)): // what was left over
-	case rested < nsSweepRest:
-		return
-	case due != 0 && now.UnixNano() >= due: // a mark's time is up
-	default:
-		return
+	due := s.due.Load()
+	if b.claimantsMoved() || now.Sub(s.last) >= nsSweepRest && (s.over || due != 0 && now.UnixNano() >= due) {
+		b.sweepLocked(now)
 	}
-	b.sweepLocked(now)
 }
 
 // keeps tells the clock of a mark that a sweep found, set at stamp and kept for
@@ -172,12 +165,7 @@ func (b *Broker) sweepLocked(now time.Time) {
 	}
 	b.sweepPartitionNamespaces(now) // user partitions' namespaces, by their own rules (partitionns.go)
 	s.runs++
-	s.last, s.there = now, there
-	if s.left.Load() == left {
-		s.over = 0
-	} else {
-		s.over++
-	}
+	s.last, s.there, s.over = now, there, s.left.Load() != left
 }
 
 // StartNamespaceSweeps starts the clock: once the workspace is served.
