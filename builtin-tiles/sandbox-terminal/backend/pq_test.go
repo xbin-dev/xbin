@@ -183,6 +183,50 @@ func TestOpenSSH(t *testing.T) {
 	}
 }
 
+// Only OpenSSH is told the host keys: sshd, too, keeps that message from old
+// Tera Terms, which can't take it.
+func TestOnlyOpenSSHIsTold(t *testing.T) {
+	t.Parallel()
+	if !postQuantum {
+		t.Skip("built with a Go older than 1.27: there is one host key, and nobody is told")
+	}
+	r := newRig(t)
+	k := r.register("alice")
+	for version, want := range map[string]bool{"SSH-2.0-OpenSSH_10.6": true, "SSH-2.0-OpenSSH_for_Windows_9.5": true, "SSH-2.0-TTSSH/2.72 Win32": false, "SSH-2.0-PuTTY_Release_0.83": false} {
+		nc, err := net.Dial("tcp", r.sshAddr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = nc.SetDeadline(time.Now().Add(hangGuard))
+		c, chans, reqs, err := ssh.NewClientConn(nc, r.sshAddr, &ssh.ClientConfig{ClientVersion: version, User: "x",
+			HostKeyAlgorithms: []string{ssh.KeyAlgoED25519}, HostKeyCallback: ssh.FixedHostKey(r.hostPub), Auth: []ssh.AuthMethod{ssh.PublicKeys(k)}})
+		if err != nil {
+			t.Fatalf("%s: %v", version, err)
+		}
+		go func() {
+			for ch := range chans {
+				_ = ch.Reject(ssh.Prohibited, "")
+			}
+		}()
+		told := make(chan bool, 1)
+		go func() {
+			said := false
+			for q := range reqs {
+				said = said || q.Type == hostKeysRequest
+			}
+			told <- said
+		}()
+		// (answered after what the tile says by itself at the login)
+		if _, _, err := c.SendRequest("nothing@example.com", true, nil); err != nil {
+			t.Fatalf("%s: %v", version, err)
+		}
+		c.Close()
+		if got := <-told; got != want {
+			t.Errorf("%s: told %v, want %v", version, got, want)
+		}
+	}
+}
+
 // Only the tile's own host keys are proved, each once, in the order asked.
 func TestProveHostKeys(t *testing.T) {
 	t.Parallel()

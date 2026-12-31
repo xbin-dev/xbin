@@ -409,7 +409,7 @@ func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig, hostKeys []ssh.Sig
 		go t.touchKey(lc.key)
 		go keepalive(sc)
 		go t.watchAccess(ctx, lc)
-		go tellHostKeys(sc, hostKeys)
+		tellHostKeys(sc, hostKeys)
 	}
 	go serveRequests(sc, reqs, hostKeys)
 	var wg sync.WaitGroup
