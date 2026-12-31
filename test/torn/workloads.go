@@ -93,6 +93,7 @@ var workloads = []*workload{
 	{name: "other files", run: otherFiles, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 	{name: "agent", run: agent, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
 	{name: "new folder", run: newFolder, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
+	{name: "folder of an earlier mount", run: earlierFolder, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
 	{name: "long name", run: longName, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
 	{name: "new volume", fromInit: true, run: newVolume, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 }
@@ -440,6 +441,21 @@ func newFolder(s *session) {
 	s.fileStep("make a folder", request{Do: "mkdir", Path: "new"})
 	s.fileStep("rename the folder", request{Do: "rename", Path: "new", To: "data"})
 	s.fileStep("make a folder", request{Do: "mkdir", Path: "data/deep"})
+	newDatabase(s, "data/deep/t.db")
+}
+
+// earlierFolder is a database in folders that were made just before the volume
+// was unmounted and mounted again, as xbind does when nobody uses it. They
+// aren't on the disk yet, and the program that serves the volume now can't know
+// that.
+func earlierFolder(s *session) {
+	s.rest()
+	s.fileStep("make a folder", request{Do: "mkdir", Path: "data"})
+	s.fileStep("make a folder", request{Do: "mkdir", Path: "data/deep"})
+	if s.prog != nil {
+		s.unmount()
+		s.mount()
+	}
 	newDatabase(s, "data/deep/t.db")
 }
 

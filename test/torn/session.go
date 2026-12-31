@@ -147,6 +147,7 @@ type session struct {
 	prog  *program // nil: no encryption, the files lie in the recorded folder itself
 	kind  helperKind
 	rec   *recorder
+	seen  string // the recorded folder
 	view  string
 	procs map[int]*helper
 	dbs   []*database
@@ -186,6 +187,24 @@ func (s *session) step(what string, db int, f func()) {
 	begin := s.rec.mark()
 	f()
 	s.stmts = append(s.stmts, stmt{what, begin, s.rec.mark(), db})
+}
+
+// mount has the program serve the volume, which it makes if there is none.
+func (s *session) mount() {
+	s.step("mount", -1, func() {
+		check(s.prog.ensureInit(s.seen, s.rec))
+		var err error
+		s.mnt, err = s.prog.mount(s.seen, s.view, s.rec)
+		check(err)
+	})
+}
+
+func (s *session) unmount() {
+	s.step("unmount", -1, func() {
+		m := s.mnt
+		s.mnt = nil
+		check(m.unmount())
+	})
 }
 
 // rest is a minute in which nothing happens: the kernel writes everything out.
@@ -405,12 +424,8 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 	if p == nil {
 		s.view, s.rec.mapped = seen, true
 	} else {
-		s.view = view
-		s.step("mount", -1, func() {
-			check(p.ensureInit(seen, s.rec))
-			s.mnt, err = p.mount(seen, view, s.rec)
-			check(err)
-		})
+		s.seen, s.view = seen, view
+		s.mount()
 		for _, d := range s.dbs { // nobody has seen anything before
 			d.bounds[len(d.bounds)-1].end = s.rec.mark()
 		}
@@ -420,11 +435,7 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 		h.stop()
 	}
 	if s.mnt != nil {
-		s.step("unmount", -1, func() {
-			m := s.mnt
-			s.mnt = nil
-			check(m.unmount())
-		})
+		s.unmount()
 	}
 	if s.rec.err != nil {
 		return nil, s.rec.err
