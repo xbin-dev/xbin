@@ -50,6 +50,7 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 	s.mu.Lock()
 	r.markLocked(s) // together.go
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
+	follows := s.followLocked(context.Background()) // stopped.go
 	s.mu.Unlock()
 	// Don't respawn a disabled/offloaded component on a file change (Ensure would
 	// refuse anyway; this just skips the pointless goroutine + build).
@@ -60,7 +61,7 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 		r.background(func() { // counted: activity.go
 			defer done()
 			defer ended()
-			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(withCause(follows, tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.Ensure(ctx, c)
 		})

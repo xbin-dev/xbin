@@ -280,6 +280,10 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 				return nil, ctx.Err()
 			}
 		}
+		if s.followsNoneLocked(ctx) { // stopped.go
+			s.mu.Unlock()
+			return nil, errStoppedWait
+		}
 		run := r.takeLocked(ctx, c, s) // together.go
 		s.askedLocked()                // this caller waits for it
 		s.mu.Unlock()

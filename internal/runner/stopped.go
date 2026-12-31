@@ -12,6 +12,7 @@ package runner
 // the tile may not run any more, it fails.
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -26,6 +27,24 @@ type stops struct {
 	n     int       // how often it was stopped
 	began int       // …and had been when its build, or its deploy, was taken
 	comes *instance // the version that build has spawned and not installed
+}
+
+// A rebuild that a change asks for follows what runs. Where that has been
+// stopped since, nobody asks for another, and it would start what whoever
+// stopped it wants down: it goes on neither with the build it waited for nor
+// after one of its own. A request does, somebody waits for its answer.
+
+type followsKey struct{}
+
+// followLocked is ctx for such a rebuild of s; the caller holds s.mu.
+func (s *state) followLocked(ctx context.Context) context.Context {
+	return context.WithValue(ctx, followsKey{}, s.stops.n)
+}
+
+// followsNoneLocked: ctx is such a rebuild's, and s was stopped since.
+func (s *state) followsNoneLocked(ctx context.Context) bool {
+	n, ok := ctx.Value(followsKey{}).(int)
+	return ok && n != s.stops.n
 }
 
 // takenLocked: a build of s, or a deploy, begins.

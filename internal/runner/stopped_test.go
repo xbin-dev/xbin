@@ -47,10 +47,13 @@ func (g *togRig) down(when string) {
 // the build hears of its end, and the next request starts it.
 func TestStoppedOnItsWay(t *testing.T) {
 	onItsWay(t, func(t *testing.T, g *togRig, reached, open func()) {
-		go func() { _ = g.ask("a") }() // (a first start, so that the tile ran when it was saved)
+		first := make(chan string, 1)
+		go func() { first <- g.ask("a") }() // (a first start, so that the tile ran when it was saved)
 		reached()
 		open()
-		g.until("a to run", func() bool { return statusOf(g.r, "apps/a") == "healthy g1" })
+		if got := <-first; got != "g1" { // (answered: a request that waits asks for another start)
+			t.Fatalf("the first request is answered %s", got)
+		}
 		settle(t, g.r, g.f)
 		for _, kind := range bothWaits {
 			reached, open := g.park(kind + " a")
@@ -76,6 +79,47 @@ func TestStoppedOnItsWay(t *testing.T) {
 			settle(t, g.r, g.f)
 		}
 	})
+}
+
+// A save's rebuild follows what runs. One that waits for the build before it,
+// or that looks once more after its own, doesn't start again what was stopped
+// meanwhile; the next request does. (Stopped by an admin, a tile that was just
+// being saved ran again a moment later.)
+func TestARebuildLeavesWhatWasStopped(t *testing.T) {
+	for name, dep := range map[string]string{"the primary": "main", "another deployment": "dev"} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := newDepFake(t, "apps/x")
+			f.set("apps/x", "dev", "worktree")
+			f.ensure("apps/x", dep)
+			f.settle()
+			s := f.r.existingStateOf("apps/x", dep)
+			// two saves, one after the other: the second one's rebuild waits
+			hold := make(chan struct{})
+			f.mu.Lock()
+			f.holdFor, f.hold = dk("apps/x", dep), hold
+			f.mu.Unlock()
+			f.r.ChangedDeployment(f.comps["apps/x"], dep)
+			waitFor(t, "the first one's build", func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.holdFor == "" })
+			f.r.ChangedDeployment(f.comps["apps/x"], dep)
+			s.mu.Lock()
+			after := s.followLocked(t.Context()) // the first one's, which looks once more after its own build
+			s.mu.Unlock()
+			f.takeLog()
+			f.r.Stop("apps/x")
+			close(hold)
+			waitFor(t, "the rebuilds to end", func() bool { busy, _ := f.r.Activity(); return !busy })
+			if _, err := f.r.ensureState(after, f.comps["apps/x"], s); !errors.Is(err, errStoppedWait) {
+				t.Errorf("a look after its own build: %v", err)
+			}
+			if got, want := f.takeLog(), []string{"stop apps/x " + dep + " g1"}; !slices.Equal(got, want) {
+				t.Errorf("after the stop: %q, want %q", got, want)
+			}
+			if got := f.ensure("apps/x", dep); got != "g2" {
+				t.Errorf("the next request is answered %s", got)
+			}
+			f.settle()
+		})
+	}
 }
 
 // A tile that is disabled while a first request starts it doesn't start, for

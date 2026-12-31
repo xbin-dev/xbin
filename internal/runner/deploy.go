@@ -358,12 +358,13 @@ func (r *Runner) changedState(c *registry.Component, s *state) {
 	s.mu.Lock()
 	r.markLocked(s) // together.go
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
+	follows := s.followLocked(context.Background()) // stopped.go
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {
 		ended := s.askedRebuild(true) // settling.go
 		r.background(func() {         // counted: activity.go
 			defer ended()
-			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(withCause(follows, tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: the one ChangedDeployment or ChangedTile named (07-runtime §1.3)
 		})
