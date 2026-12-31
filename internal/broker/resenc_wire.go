@@ -19,7 +19,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/jsonc"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
-	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vault"
 )
@@ -128,36 +127,27 @@ func (b *Broker) fsResPath(scope, name string, sqlite bool) string {
 	return b.resMount(k, sqlite)
 }
 
-// EncryptionHold reports whether the tile's primary may not start because the
-// data it depends on isn't accessible: a file or kv resource while the vault
-// is sealed or gocryptfs is missing, or data that an act is changing. Whether
-// its volumes can be mounted is no part of it: a start finds that out, and one
-// that failed for it keeps nobody from trying again.
-func (b *Broker) EncryptionHold(comp string) bool { return b.EncryptionHoldReason(comp) != "" }
-
-// EncryptionHoldReason is why EncryptionHold holds comp ("" when it doesn't):
-// what a refused call to its backend says, instead of a bare "not enabled".
+// EncryptionHoldReason is why the tile's primary may not start for its data: a
+// file or kv resource while the vault is sealed or gocryptfs is missing, or data
+// that an act is changing. "" when it may. A refused call to its backend says it.
+// Whether its volumes can be mounted is no part of it: a start finds that out,
+// and one that failed for it keeps nobody from trying again.
 func (b *Broker) EncryptionHoldReason(comp string) string {
-	return b.deploymentHoldReason(comp, b.primaryOf(comp))
+	return b.holdReasonIn(comp, b.primaryOf(comp), "")
 }
 
-// DeploymentEncryptionHold is EncryptionHold for deployment dep of tile, per
-// data namespace (08-data §3.6): each resource its uses name resolves in the
-// namespace dep reaches (its own scope's in dep's, any other in the scope
-// primary's), against that namespace's declared set (D127n).
+// DeploymentEncryptionHold reports whether deployment dep of tile may not start
+// for its data, per data namespace (08-data §3.6): each resource its uses name
+// resolves in the namespace dep reaches (its own scope's in dep's, any other in
+// the scope primary's), against that namespace's declared set (D127n).
 func (b *Broker) DeploymentEncryptionHold(tile, dep string) bool {
-	return b.deploymentHoldReason(tile, dep) != ""
+	return b.holdReasonIn(tile, dep, "") != ""
 }
 
-// deploymentHoldReason is why DeploymentEncryptionHold holds deployment dep
-// of tile ("" when it doesn't).
-func (b *Broker) deploymentHoldReason(tile, dep string) string {
-	return b.holdReasonIn(tile, dep, "")
-}
-
-// holdReasonIn is deploymentHoldReason for user partition pkey of dep ("" is
-// the deployment's own): its own scope's resources that aren't shared are in
-// the partition's namespace (plans/partitions/03 §B.6).
+// holdReasonIn is EncryptionHoldReason for deployment dep, and for user
+// partition pkey of it ("" is the deployment's own): its own scope's resources
+// that aren't shared are in the partition's namespace (plans/partitions/03
+// §B.6).
 func (b *Broker) holdReasonIn(tile, dep, pkey string) string {
 	c, ok := b.Reg.Component(tile)
 	if !ok {
@@ -312,36 +302,16 @@ func (b *Broker) tryMount() {
 
 // DeploymentEnv is the runner's EnvFor hook (runner.DeploymentHooks): the env
 // of deployment dep's generation of c, its view, is EnvFor's, the same values
-// in every deployment for every resource both declare (D127j). main's remap is
-// nil: every resource path is backed by itself. Every other deployment's says
-// what backs each folder its env names in dep's namespace (volumesOf). A
-// workspace-level filesystem or sqlite resource of a workspace-scope tile is an
-// edge: main's data at its own path for the primary (D127a), no bind at all
-// for the others, whose env var stays (D127o). It mounts nothing: HoldVolumes
-// does, and answers the same.
-func (b *Broker) DeploymentEnv(c *registry.Component, dep string) ([]string, map[string]runner.ResBind) {
+// in every deployment for every resource both declare (D127j). What is behind
+// each folder that it names is HoldVolumes' to say.
+func (b *Broker) DeploymentEnv(c *registry.Component, dep string) []string {
 	dep = cmp.Or(dep, util.MainDeployment)
-	c = b.viewIn(c, dep)
-	env := b.EnvFor(c)
-	if dep == util.MainDeployment {
-		return env, nil
-	}
-	if c.Scope != "" {
+	if dep != util.MainDeployment && c.Scope != "" {
 		if _, err := b.declaredIn(c.Scope, dep); err != nil {
 			slog.Warn("resources: not provisioned", "tile", c.Path, "deployment", dep, "err", err)
 		}
 	}
-	uses, _ := b.volumesOf(c, dep, "") // (a folder without an entry ends its start)
-	return env, remapOf(uses)
-}
-
-// remapOf is what backs the folders of uses, by their paths.
-func remapOf(uses []volumeUse) map[string]runner.ResBind {
-	out := map[string]runner.ResBind{}
-	for _, u := range uses {
-		out[u.path] = u.bind
-	}
-	return out
+	return b.EnvFor(b.viewIn(c, dep))
 }
 
 // declaredIn is D(scope, dep), the resources scope's data namespace in

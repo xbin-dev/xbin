@@ -229,11 +229,7 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 	realGocryptfs(t, b)
 	c, _ := b.Reg.Component("apps/docs")
 	run := &runner.Runner{Root: w.root, Reg: b.Reg}
-	run.PartitionEnv = func(c *registry.Component, dep, part string) []string {
-		env, _ := b.PartitionEnv(c, dep, part)
-		return env
-	}
-	run.HoldVolumes = b.HoldVolumes
+	run.PartitionEnv, run.HoldVolumes = b.PartitionEnv, b.HoldVolumes
 
 	pkey, uid, err := b.PartitionIdent("apps/docs", "user:alice")
 	if err != nil {

@@ -223,14 +223,14 @@ func TestPersonalBindEnv(t *testing.T) {
 		t.Fatalf("no XBIN_IFACE_MCP in %v", env)
 		return nil
 	}
-	env, _ := w.b.PartitionEnv(c, util.MainDeployment, "user:alice")
+	env := w.b.PartitionEnv(c, util.MainDeployment, "user:alice")
 	got := iface(env)
 	if len(got) != 2 || got[0]["provider"] != "users/bob/mcp" || got[0]["personal"] != nil ||
 		got[1]["provider"] != "users/alice/mcp" || got[1]["personal"] != true || got[1]["url"] != "http://xbin/api/users/alice/mcp" || got[1]["service"] != "mcp" {
 		t.Errorf("alice's partition: %v", got)
 	}
 	for _, part := range []string{"user:bob", "global", ""} {
-		env, _ := w.b.PartitionEnv(c, util.MainDeployment, part)
+		env := w.b.PartitionEnv(c, util.MainDeployment, part)
 		if got := iface(env); len(got) != 1 || got[0]["provider"] != "users/bob/mcp" {
 			t.Errorf("partition %q: %v", part, got)
 		}

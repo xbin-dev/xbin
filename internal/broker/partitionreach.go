@@ -24,7 +24,6 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -234,35 +233,24 @@ func writeNamespaceRefusal(w http.ResponseWriter, err error) {
 
 // PartitionEnv is the runner's env hook for an instance of partition part
 // ("user:<id>" or "global"; "" is today's) of deployment dep of c
-// (03 §B.4). The global instance's is DeploymentEnv's exactly: it keeps
-// today's keys (PD-04). A user partition's env is EnvFor's, the same
-// canonical paths and ids in every partition (so its code is identical),
-// plus its personal binds (partitionIfaceEnvSeam); its remap backs each
-// file resource of its own scope at the canonical path by its own volume
-// (volumesOf): a shared one by today's volume, marked Shared (the runner
-// re-derives that from the registry, and binds a "read" one read-only), and a
-// workspace-level one not at all (an edge absent in a partition). A person
-// whose partition key can't be told has no entry: the start fails closed. It
-// mounts nothing: HoldVolumes does, and answers the same.
-func (b *Broker) PartitionEnv(c *registry.Component, dep, part string) ([]string, map[string]runner.ResBind) {
-	user, isUser := strings.CutPrefix(part, "user:")
+// (03 §B.4). The global instance's is DeploymentEnv's exactly. A user
+// partition's is EnvFor's, the same canonical paths and ids in every
+// partition (so its code is identical), plus its personal binds
+// (partitionIfaceEnvSeam). What is behind the paths is HoldVolumes' to say.
+func (b *Broker) PartitionEnv(c *registry.Component, dep, part string) []string {
 	if part == "" || part == partGlobalKey {
 		return b.DeploymentEnv(c, dep)
 	}
 	dep = cmp.Or(dep, util.MainDeployment)
+	if user, ok := strings.CutPrefix(part, "user:"); ok && user != "" {
+		if pkey, uid, err := b.partitionKeyOf(user); err != nil {
+			slog.Warn("partitions: no data namespace for the partition", "tile", c.Path, "partition", part, "err", err)
+		} else {
+			b.notePartitionStart(c.Path, dep, part, pkey, uid) // the partition's record (partitionrecords.go)
+		}
+	}
 	c = b.viewIn(c, dep)
-	env := partitionIfaceEnvSeam(b, c, dep, part, b.EnvFor(c))
-	if !isUser || user == "" {
-		return env, map[string]runner.ResBind{}
-	}
-	pkey, uid, err := b.partitionKeyOf(user)
-	if err != nil {
-		slog.Warn("partitions: no data namespace for the partition", "tile", c.Path, "partition", part, "err", err)
-		return env, map[string]runner.ResBind{}
-	}
-	b.notePartitionStart(c.Path, dep, part, pkey, uid) // the partition's record (partitionrecords.go)
-	uses, _ := b.volumesOf(c, dep, pkey)               // (a folder without an entry ends its start)
-	return env, remapOf(uses)
+	return partitionIfaceEnvSeam(b, c, dep, part, b.EnvFor(c))
 }
 
 // PartitionEncryptionHoldReason is DeploymentEncryptionHold's reason for

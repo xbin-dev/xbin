@@ -739,16 +739,15 @@ func nsEnv(env []string) map[string]string {
 }
 
 // covers D127c D127d D127j D127n D127o SC-DATA PO-11 — EnvFor per deployment: main's env,
-// with a record, is today's, and its remap nil (every path at itself);
+// with a record, is today's;
 // dev's view gets the same XBIN_RES_* value for every resource both declare
 // (the canonical path, main's mount, or the canonical id) and the same
 // XBIN_IFACE_*_URL, plus the variables of the resources only its own code
-// declares, and no XBIN_DEPLOYMENT (spawnSetup adds it). dev's remap backs the
-// canonical directories by its own volumes, none in main's data; a
-// workspace-level filesystem of a workspace-scope tile keeps its variable and
-// binds nothing (block, D127o). None of it mounts anything: a start holds what
-// the remap names, each volume made and mounted for it, and is refused where
-// one can't be.
+// declares, and no XBIN_DEPLOYMENT (spawnSetup adds it). It mounts nothing.
+// dev's start has its own volumes behind the canonical directories, none in
+// main's data, each made and mounted for it; a workspace-level filesystem of a
+// workspace-scope tile keeps its variable and binds nothing (block, D127o); and
+// it is refused where one can't be mounted.
 func TestEnvForPerDeployment(t *testing.T) {
 	b, f := newNSBroker(t)
 	root := b.Reg.Root
@@ -762,9 +761,8 @@ func TestEnvForPerDeployment(t *testing.T) {
 	f.set(t, b, fxChat, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": cpChat})
 	for tile, want := range today {
 		c, _ := b.Reg.Component(tile)
-		env, remap := b.DeploymentEnv(c, util.MainDeployment)
-		if !slices.Equal(env, want) || remap != nil {
-			t.Errorf("%s main: env %q remap %v, want today's %q and no remap", tile, env, remap, want)
+		if env := b.DeploymentEnv(c, util.MainDeployment); !slices.Equal(env, want) {
+			t.Errorf("%s main: env %q, want today's %q", tile, env, want)
 		}
 	}
 
@@ -776,7 +774,7 @@ func TestEnvForPerDeployment(t *testing.T) {
 		}
 		return v
 	}
-	env, remap := b.DeploymentEnv(view(cal, cpDev), "dev")
+	env := b.DeploymentEnv(view(cal, cpDev), "dev")
 	mainEnv, devEnv := nsEnv(today[fxCalendar]), nsEnv(env)
 	for k, v := range mainEnv {
 		if devEnv[k] != v {
@@ -800,22 +798,12 @@ func TestEnvForPerDeployment(t *testing.T) {
 	ns := func(name string) string {
 		return filepath.Join(root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs", name)
 	}
-	wantRemap := map[string]runner.ResBind{mount("files"): {Src: ns("files")}, mount("db"): {Src: ns("db")}, mount("devonly"): {Src: ns("devonly")}}
-	if !maps.Equal(remap, wantRemap) {
-		t.Errorf("dev's remap %v, want %v", remap, wantRemap)
-	}
-	for canon, rb := range remap {
-		if strings.Contains(rb.Src, filepath.Join(".xbin", "resenc", "apps~calendar")) ||
-			strings.Contains(rb.Src, filepath.Join("data", "resources-enc", "apps~calendar")) || rb.Src == canon {
-			t.Errorf("dev binds %s from main's data (%s)", canon, rb.Src)
-		}
-	}
 	if log() != "" {
 		t.Errorf("asking for the env mounted:\n%s", log())
 	}
 	h := startOf(t, b, fxCalendar, view(cal, cpDev), "dev", "")
-	if !maps.Equal(h.Binds, wantRemap) || len(h.Held) != 3 {
-		t.Errorf("dev's start holds %v (%d volumes), want what its remap names: %v", h.Binds, len(h.Held), wantRemap)
+	if want := (map[string]runner.ResBind{mount("files"): {Src: ns("files")}, mount("db"): {Src: ns("db")}, mount("devonly"): {Src: ns("devonly")}}); !maps.Equal(h.Binds, want) || len(h.Held) != 3 {
+		t.Errorf("dev's start has %v (%d volumes), want %v", h.Binds, len(h.Held), want)
 	}
 	h.Release()
 	for _, name := range []string{"files", "db", "devonly"} {
@@ -825,13 +813,14 @@ func TestEnvForPerDeployment(t *testing.T) {
 		}
 	}
 
-	chatEnv, chatRemap := b.DeploymentEnv(view(chat, cpChat), "dev")
-	if !slices.Equal(chatEnv, today[fxChat]) {
+	if chatEnv := b.DeploymentEnv(view(chat, cpChat), "dev"); !slices.Equal(chatEnv, today[fxChat]) {
 		t.Errorf("apps/chat dev env %q, want main's %q: interface URLs and resource paths are the same", chatEnv, today[fxChat])
 	}
 	ws := filepath.Join(root, ".xbin", "resenc", "workspace", "wsfiles")
-	if want := (map[string]runner.ResBind{ws: {Src: ws, Omit: true}}); !maps.Equal(chatRemap, want) {
-		t.Errorf("apps/chat dev remap %v, want %v: a workspace-level filesystem is blocked, its variable kept", chatRemap, want)
+	h = startOf(t, b, fxChat, view(chat, cpChat), "dev", "")
+	defer h.Release()
+	if want := (map[string]runner.ResBind{ws: {Src: ws, Omit: true}}); !maps.Equal(h.Binds, want) {
+		t.Errorf("apps/chat dev has %v, want %v: a workspace-level filesystem is blocked, its variable kept", h.Binds, want)
 	}
 
 	b.resenc = resenc.New(root, "", nil) // encryption can't run: nothing mounts
@@ -1339,7 +1328,7 @@ func TestNamespaceVolumes(t *testing.T) {
 	ns := func(name string) string {
 		return filepath.Join(root, "data", "resources-enc", ".deployments", "apps~calendar", "dev", "fs", name)
 	}
-	if b.DeploymentEncryptionHold(fxCalendar, "dev") || b.EncryptionHold(fxCalendar) {
+	if b.DeploymentEncryptionHold(fxCalendar, "dev") || b.EncryptionHoldReason(fxCalendar) != "" {
 		t.Error("dev or the primary is held with volumes that can be mounted")
 	}
 	if log() != "" {

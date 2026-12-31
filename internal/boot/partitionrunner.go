@@ -31,10 +31,7 @@ func (st *State) wirePartitionRunner() {
 	run.ShouldRunPartition = func(tile, dep, part, uid string) bool {
 		return brk.ShouldRunPartition(tile, dep, part, uid) && brk.PartitionEncryptionHoldReason(tile, dep, part) == ""
 	}
-	run.PartitionEnv = func(c *registry.Component, dep, part string) []string { // XBIN_PARTITION is the runner's own
-		env, _ := brk.PartitionEnv(c, dep, part)
-		return env
-	}
+	run.PartitionEnv = brk.PartitionEnv // XBIN_PARTITION is the runner's own
 	run.RegisterPartitionInstance = st.registerPartitionInstance
 	run.PartitionEvent = brk.PublishPartitionState
 	run.PartitionExit = brk.NotePartitionExit // partition.json's crash metadata (F5)

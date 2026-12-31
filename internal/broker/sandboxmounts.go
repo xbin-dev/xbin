@@ -13,11 +13,8 @@ import (
 // sandboxes (D120, plans/tile-sandbox-runtime.md §5), resolved the way
 // EnvFor resolves a backend's: the same path, the same grant.
 type SandboxMount struct {
-	Src       string // the resource's root on the host: its decrypted view, there while a hold of it is (HoldResourceMount)
-	Role      string // the tile's effective role on it; a reader's mount is read-only
-	Kind      string // the resource's type (only "filesystem" resolves)
-	Encrypted bool   // file-backed resources always are
-	Ready     bool   // it can be mounted now: the vault is open, and there is a gocryptfs
+	Role string // the tile's effective role on it; a reader's mount is read-only
+	Kind string // the resource's type (only "filesystem" resolves)
 }
 
 // ResourceMount resolves res for a sandbox of tile. It is refused unless
@@ -70,8 +67,7 @@ func (b *Broker) sandboxVolume(tile, res string) (SandboxMount, volumeUse, error
 	if err != nil {
 		return no("%w", err)
 	}
-	return SandboxMount{Src: b.resMount(k, false), Role: role, Kind: r.Type, Encrypted: true, Ready: b.encryptionReady()},
-		volumeUse{rt: rt, typ: r.Type, ns: nsOf(rt.Scope, util.MainDeployment), k: k}, nil
+	return SandboxMount{Role: role, Kind: r.Type}, volumeUse{rt: rt, typ: r.Type, ns: nsOf(rt.Scope, util.MainDeployment), k: k}, nil
 }
 
 // HoldResourceMount is ResourceMount for the start of a tile sandbox: the view

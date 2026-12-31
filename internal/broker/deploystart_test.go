@@ -82,7 +82,7 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 	mount := func(name string) string {
 		return filepath.Join(b.Reg.Root, ".xbin", "resenc", "apps~calendar", name)
 	}
-	env, remap := b.DeploymentEnv(v, util.MainDeployment)
+	env := b.DeploymentEnv(v, util.MainDeployment)
 	got := nsEnv(env)
 	for k, want := range map[string]string{
 		"XBIN_RES_DB": filepath.Join(mount("db"), "db.sqlite"), "XBIN_RES_EVENTS": "res:apps/calendar/events",
@@ -92,9 +92,6 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 		if got[k] != want {
 			t.Errorf("the starting version's %s = %q, want %q", k, got[k], want)
 		}
-	}
-	if remap != nil {
-		t.Errorf("main's remap %v, want none: every path at itself", remap)
 	}
 	for _, name := range []string{"db", "extra", "dir"} { // (shots is a blob: mounted at its first write)
 		if _, bound := hold.Binds[mount(name)]; !bound || !strings.Contains(log(), "mount "+filepath.Join(b.Reg.Root, "data", "resources-enc", "apps~calendar", name)+"\n") {
@@ -266,11 +263,13 @@ func TestStartingVersionBesideThePrimary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, remap := b.DeploymentEnv(v, "dev")
+	hold := startOf(t, b, fxCalendar, v, "dev", "")
+	defer hold.Release()
+	env := b.DeploymentEnv(v, "dev")
 	canon := filepath.Join(b.Reg.Root, ".xbin", "resenc", "apps~calendar", "extra")
 	own := filepath.Join(b.Reg.Root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs", "extra")
-	if nsEnv(env)["XBIN_RES_EXTRA"] != filepath.Join(canon, "extra.sqlite") || remap[canon].Src != own {
-		t.Errorf("dev's extra: env %v, remap %v; want the same path, bound from dev's own volume", env, remap)
+	if nsEnv(env)["XBIN_RES_EXTRA"] != filepath.Join(canon, "extra.sqlite") || hold.Binds[canon].Src != own {
+		t.Errorf("dev's extra: env %v, has %v; want the same path, bound from dev's own volume", env, hold.Binds)
 	}
 	if c, body := nsKV(t, b, "PUT", p, "res:apps/calendar/notes/k", "v"); c != 200 {
 		t.Errorf("dev's new kv: %d %s", c, body)
@@ -520,7 +519,7 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 		util.MainDeployment: version(t, fxShop, "", nil), "dev": version(t, fxShop, `"extra":{"type":"sqlite"}`, []string{"extra"})})
 	b.Provision()
 	for _, at := range [][2]string{{fxCalendar, util.MainDeployment}, {fxShop, util.MainDeployment}, {fxShop, "dev"}} {
-		if why := b.deploymentHoldReason(at[0], at[1]); why != "" {
+		if why := b.holdReasonIn(at[0], at[1], ""); why != "" {
 			t.Errorf("%s+%s, unsealed: %s", at[0], at[1], why)
 		}
 	}
@@ -539,14 +538,14 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 		t.Errorf("the seal stopped %v, want the pinned main and the tile whose dev has a database among them", stopped)
 	}
 	for at, res := range map[[2]string]string{{fxCalendar, util.MainDeployment}: "res:apps/calendar/db", {fxShop, "dev"}: "res:apps/shop/extra", {fxShop, util.MainDeployment}: ""} {
-		if why := b.deploymentHoldReason(at[0], at[1]); (why == "") != (res == "") || !strings.Contains(why, res) || res != "" && !strings.Contains(why, "the vault is sealed") {
+		if why := b.holdReasonIn(at[0], at[1], ""); (why == "") != (res == "") || !strings.Contains(why, res) || res != "" && !strings.Contains(why, "the vault is sealed") {
 			t.Errorf("%s+%s, sealed: %q, want it held for %q", at[0], at[1], why, res)
 		}
 	}
 
 	// main isn't the primary: by its own code, not the primary's
 	f.set(t, b, fxCalendar, "dev", map[string]string{util.MainDeployment: none, "dev": uses})
-	if why := b.deploymentHoldReason(fxCalendar, util.MainDeployment); why != "" {
+	if why := b.holdReasonIn(fxCalendar, util.MainDeployment, ""); why != "" {
 		t.Errorf("main, whose code uses none, beside a primary that does: %q", why)
 	}
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: ""})

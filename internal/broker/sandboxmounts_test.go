@@ -49,8 +49,7 @@ func TestResourceMount(t *testing.T) {
 	}
 
 	m, err := b.ResourceMount("apps/mgr", "res:apps/mgr/work")
-	if err != nil || m.Role != "writer" || m.Kind != "filesystem" || !m.Encrypted || m.Ready ||
-		m.Src != b.fsResPath("apps/mgr", "work", false) {
+	if err != nil || m.Role != "writer" || m.Kind != "filesystem" {
 		t.Fatalf("own writer resource: %+v %v", m, err)
 	}
 	if m, err := b.ResourceMount("apps/mgr", "res:apps/mgr/cache"); err != nil || m.Role != "reader" {

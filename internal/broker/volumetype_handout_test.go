@@ -57,7 +57,7 @@ func TestHandOutRecordsTheType(t *testing.T) {
 		}
 		redeclare(t, fx.b, filepath.Join(fx.root, "apps", "calendar", "scope.json"), "pics", "filesystem")
 		cal, _ := fx.b.Reg.Component(fxCalendar)
-		env, _ := fx.b.DeploymentEnv(cal, util.MainDeployment)
+		env := fx.b.DeploymentEnv(cal, util.MainDeployment)
 		if !strings.Contains(strings.Join(env, "\n"), "XBIN_RES_PICS="+fx.mount(t, "pics")) {
 			t.Fatalf("fixture: main's env doesn't name pics' directory: %v", env)
 		}
@@ -80,15 +80,14 @@ func TestHandOutRecordsTheType(t *testing.T) {
 	t.Run("tile sandbox", func(t *testing.T) {
 		fx := newBlobFx(t)
 		redeclare(t, fx.b, filepath.Join(fx.root, "apps", "calendar", "scope.json"), "pics", "filesystem")
-		m, err := fx.b.ResourceMount(fxCalendar, "res:apps/calendar/pics")
-		if err != nil || m.Src != fx.mount(t, "pics") {
-			t.Fatalf("ResourceMount: %+v %v", m, err)
+		if _, err := fx.b.ResourceMount(fxCalendar, "res:apps/calendar/pics"); err != nil {
+			t.Fatal(err)
 		}
 		if got := fx.b.volumeType(fx.keys(t, "pics")); got != "blob" {
 			t.Errorf("the question alone recorded pics as %q", got)
 		}
 		held, err := fx.b.HoldResourceMount(fxCalendar, "res:apps/calendar/pics", "sandbox s1", 0)
-		if err != nil || held.Dir != m.Src {
+		if err != nil || held.Dir != fx.mount(t, "pics") {
 			t.Fatalf("HoldResourceMount: %+v %v", held, err)
 		}
 		defer held.Release()

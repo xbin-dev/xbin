@@ -228,8 +228,8 @@ func TestABlobVolumeThatCantBeMounted(t *testing.T) {
 	if w := zeroDataCall(t, b.apiBlobPut, "PUT", "res:apps/calendar/pics/a", "A", calMain); w.Code != 503 {
 		t.Errorf("a write to a volume that can't be mounted: %d %s", w.Code, w.Body)
 	}
-	if b.EncryptionHold(fxCalendar) || b.EncryptionHoldReason(fxCalendar) != "" {
-		t.Errorf("its tile is held for it: %q", b.EncryptionHoldReason(fxCalendar))
+	if why := b.EncryptionHoldReason(fxCalendar); why != "" {
+		t.Errorf("its tile is held for it: %q", why)
 	}
 }
 

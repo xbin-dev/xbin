@@ -144,7 +144,10 @@ func (b *Broker) HoldVolumes(v *registry.Component, dep, part, who string, wait 
 	if err != nil {
 		return nil, b.heldFor(v.Path, res, err)
 	}
-	hold := &runner.VolumeHold{Binds: remapOf(uses), Held: held}
+	hold := &runner.VolumeHold{Binds: map[string]runner.ResBind{}, Held: held}
+	for _, u := range uses {
+		hold.Binds[u.path] = u.bind
+	}
 	// Counted first, looked at after: an act that has the data by now waits
 	// for this version, and one that is over may have left it partial.
 	if len(held) > 0 && b.dataHeld(v, dep, pkey) {

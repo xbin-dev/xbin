@@ -155,11 +155,11 @@ func TestEncryptionHoldReason(t *testing.T) {
 	}
 	t.Cleanup(b.Close)
 	why := b.EncryptionHoldReason("apps/mgr") // its sqlite db: never mounted here
-	if !b.EncryptionHold("apps/mgr") || !strings.HasPrefix(why, "is held: ") || !strings.Contains(why, "res:apps/mgr/db") {
+	if !strings.HasPrefix(why, "is held: ") || !strings.Contains(why, "res:apps/mgr/db") {
 		t.Fatalf("the hold: %q", why)
 	}
 	for _, c := range []string{"apps/plain", "apps/nothing"} {
-		if why := b.EncryptionHoldReason(c); why != "" || b.EncryptionHold(c) {
+		if why := b.EncryptionHoldReason(c); why != "" {
 			t.Fatalf("%s: no encrypted state, no hold: %q", c, why)
 		}
 	}

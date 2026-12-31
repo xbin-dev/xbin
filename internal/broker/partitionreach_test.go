@@ -2,11 +2,11 @@ package broker
 
 import (
 	"encoding/json"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -372,21 +372,20 @@ func TestBusPartitionStampWired(t *testing.T) {
 }
 
 // covers PD-04 PD-05 C7 — PartitionEnv: the global instance's is today's; a
-// user partition's env is EnvFor's byte for byte, and its remap binds its
-// own volumes at the canonical paths, a shared resource from today's volume
-// (Shared, RO for "read"). Its start has what the remap names, and records
-// whose the namespace is before anything is in it.
+// user partition's env is EnvFor's byte for byte. Its start has its own
+// volumes behind the canonical paths, today's volume behind a shared one
+// (Shared, RO for "read"), and records whose the namespace is before anything
+// is in it.
 func TestPartitionEnv(t *testing.T) {
 	w := partFx(t)
 	b := w.b
 	nsFakeVolumes(t, b)
 	c, _ := b.Reg.Component("apps/docs")
-	wantEnv, wantRemap := b.DeploymentEnv(c, util.MainDeployment)
-	env, remap := b.PartitionEnv(c, "", "global")
-	if strings.Join(env, "\n") != strings.Join(wantEnv, "\n") || remap != nil || wantRemap != nil {
-		t.Errorf("global's env/remap: %v %v", env, remap)
+	env := b.PartitionEnv(c, "", "global")
+	if !slices.Equal(env, b.DeploymentEnv(c, util.MainDeployment)) {
+		t.Errorf("global's env: %v", env)
 	}
-	env, remap = b.PartitionEnv(c, util.MainDeployment, "user:alice")
+	env = b.PartitionEnv(c, util.MainDeployment, "user:alice")
 	if strings.Join(env, "\n") != strings.Join(b.EnvFor(c), "\n") {
 		t.Errorf("alice's env differs from EnvFor's:\n%s", strings.Join(env, "\n"))
 	}
@@ -399,7 +398,12 @@ func TestPartitionEnv(t *testing.T) {
 		return b.resMount(k, false)
 	}
 	canon := func(name string) string { return b.fsResPath("apps/docs", name, false) }
-	got, _ := json.Marshal(remap)
+	if n := len(b.resenc.Mounts()); n != 0 {
+		t.Errorf("asking for the env mounted %d volumes", n)
+	}
+	h := startOf(t, b, "apps/docs", c, util.MainDeployment, "user:alice")
+	h.Release()
+	got, _ := json.Marshal(h.Binds)
 	for name, want := range map[string]struct {
 		src          string
 		shared, ro   bool
@@ -410,22 +414,14 @@ func TestPartitionEnv(t *testing.T) {
 		"team":  {canon("team"), true, false, true},
 		"conf":  {canon("conf"), true, true, true},
 	} {
-		rb, ok := remap[canon(name)]
+		rb, ok := h.Binds[canon(name)]
 		if !ok || rb.Src != want.src || rb.Shared != want.shared || rb.RO != want.ro || rb.Omit {
-			t.Errorf("%s: %+v (remap %s)", name, rb, got)
+			t.Errorf("%s: %+v (in %s)", name, rb, got)
 		}
 	}
-	if len(remap) != 4 {
-		t.Errorf("remap has %d entries: %s", len(remap), got)
+	if len(h.Binds) != 4 || len(h.Held) != 4 {
+		t.Errorf("alice's start has %s (%d volumes), want four", got, len(h.Held))
 	}
-	if n := len(b.resenc.Mounts()); n != 0 {
-		t.Errorf("asking for the env mounted %d volumes", n)
-	}
-	h := startOf(t, b, "apps/docs", c, util.MainDeployment, "user:alice")
-	if !maps.Equal(h.Binds, remap) || len(h.Held) != 4 {
-		t.Errorf("alice's start has %v (%d volumes), want what her remap names: %s", h.Binds, len(h.Held), got)
-	}
-	h.Release()
 	if m, ok, _ := b.readNS(partNS("apps/docs", util.MainDeployment, pkey)); !ok || m.Partition == nil || m.Partition.User != "alice" {
 		t.Errorf("alice's namespace isn't recorded: %+v", m)
 	}

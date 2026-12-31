@@ -768,8 +768,7 @@ func (st *State) stepProxy() error {
 	dp := st.Deployments
 	dp.TileEnv = brk.EnvFor
 	run.DeploymentHooks = runner.DeploymentHooks{CodeFor: dp.CodeFor, SettledCodeFor: dp.SettledCodeFor, Primary: dp.Primary,
-		View: dp.View, Materialize: dp.Materialize, Prepare: brk.PrepareStart,
-		EnvFor:    func(c *registry.Component, dep string) []string { env, _ := brk.DeploymentEnv(c, dep); return env },
+		View: dp.View, Materialize: dp.Materialize, Prepare: brk.PrepareStart, EnvFor: brk.DeploymentEnv,
 		LimitsFor: dp.LimitsFor, Retained: dp.RetainedTrees}
 	run.HoldVolumes = brk.HoldVolumes          // its files and databases, mounted while it runs
 	run.AlwaysOnSwitched = dp.AlwaysOnSwitched // a non-primary deployment's alwaysOn switch (07-runtime §11)
@@ -790,7 +789,7 @@ func (st *State) stepProxy() error {
 	// currently accessible (the vault unsealed) — see plans/vault-data.md
 	// — and its primary isn't paused by its partition mode (pending or
 	// invalid, plans/partitions/01 §2.3).
-	refused := func(comp string) string {
+	run.HoldReason = func(comp string) string {
 		if s := reg.LifecycleState(comp); s != registry.StateEnabled {
 			return "is " + s
 		}
@@ -799,18 +798,12 @@ func (st *State) stepProxy() error {
 		if why := st.sealedAdmit(comp); why != "" {
 			return why
 		}
-		return brk.PartitionHoldReason(comp)
-	}
-	run.HoldReason = func(comp string) string {
-		if why := refused(comp); why != "" {
+		if why := brk.PartitionHoldReason(comp); why != "" {
 			return why
 		}
 		return brk.EncryptionHoldReason(comp)
 	}
-	// The question is asked at every request and apart from the words: those
-	// may tell of a volume that couldn't be mounted the last time, which stops
-	// nobody whose backend runs, nor a start, which tries (runner.ErrHeld).
-	run.ShouldRun = func(comp string) bool { return refused(comp) == "" && !brk.EncryptionHold(comp) }
+	run.ShouldRun = func(comp string) bool { return run.HoldReason(comp) == "" }
 	// ...per deployment: the hold of the namespaces that deployment reaches;
 	// the partition hold is the primary's alone (non-primary deployments keep
 	// running while a mode switch is pending).

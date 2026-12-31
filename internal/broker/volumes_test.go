@@ -130,7 +130,7 @@ func TestWhoGetsWhichVolume(t *testing.T) {
 					t.Errorf("%s isn't mounted", rel(one.Dir))
 				}
 			}
-			env, remap := b.DeploymentEnv(tile, c.dep)
+			env := b.DeploymentEnv(tile, c.dep)
 			named := map[string]bool{}
 			for _, e := range env {
 				if name, v, _ := strings.Cut(e, "="); strings.HasPrefix(name, "XBIN_RES_") && filepath.IsAbs(v) {
@@ -142,9 +142,6 @@ func TestWhoGetsWhichVolume(t *testing.T) {
 			}
 			if !slices.Equal(slices.Sorted(maps.Keys(named)), slices.Sorted(maps.Keys(c.want))) {
 				t.Errorf("its env names %v, want the folders of %v", slices.Sorted(maps.Keys(named)), c.want)
-			}
-			if c.dep != "" && c.dep != util.MainDeployment && !maps.Equal(remap, h.Binds) {
-				t.Errorf("its remap %v isn't what it has, %v", remap, h.Binds)
 			}
 		})
 	}
@@ -430,23 +427,23 @@ func TestTheQuestionOnlyAnswers(t *testing.T) {
 	reads := resenc.TableReads()
 	ask := func() {
 		for range 3 {
-			if b.EncryptionHold(fxCalendar) || b.DeploymentEncryptionHold(fxCalendar, "dev") || b.EncryptionHoldReason(fxCalendar) != "" {
+			if b.EncryptionHoldReason(fxCalendar) != "" || b.DeploymentEncryptionHold(fxCalendar, "dev") {
 				t.Error("held with volumes that can be mounted")
 			}
-			if m, err := b.ResourceMount(fxCalendar, "res:apps/calendar/files"); err != nil || !m.Ready {
-				t.Errorf("a tile sandbox may mount them: %+v %v", m, err)
+			if _, err := b.ResourceMount(fxCalendar, "res:apps/calendar/files"); err != nil {
+				t.Errorf("a tile sandbox may mount them: %v", err)
 			}
-			_, _ = b.DeploymentEnv(mustComp(t, b, fxCalendar), "dev")
+			_ = b.DeploymentEnv(mustComp(t, b, fxCalendar), "dev")
 		}
 	}
 	ask()
 	b.Provision()
 	b.barrier.Seal()
-	if !b.EncryptionHold(fxCalendar) || !b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.EncryptionHoldReason(fxCalendar) == "" || !b.DeploymentEncryptionHold(fxCalendar, "dev") {
 		t.Error("not held while the vault is sealed")
 	}
-	if m, err := b.ResourceMount(fxCalendar, "res:apps/calendar/files"); err != nil || m.Ready {
-		t.Errorf("a tile sandbox's mount while the vault is sealed: %+v %v", m, err)
+	if _, err := b.ResourceMount(fxCalendar, "res:apps/calendar/files"); err != nil { // (it stays the tile's; only a start needs it now)
+		t.Errorf("a tile sandbox's mount while the vault is sealed: %v", err)
 	}
 	if err := b.UnsealOrInit("namespace-pass"); err != nil {
 		t.Fatal(err)
