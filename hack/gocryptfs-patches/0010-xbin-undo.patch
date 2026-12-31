@@ -2384,10 +2384,10 @@ index 0000000..3626d41
 +}
 diff --git a/internal/fusefrontend/xbin_undo_mend.go b/internal/fusefrontend/xbin_undo_mend.go
 new file mode 100644
-index 0000000..bd5fd5f
+index 0000000..053a576
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend.go
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,442 @@
 +package fusefrontend
 +
 +// xbin: what a mount does with an undo log (xbin_undo.go) that is still there.
@@ -2619,7 +2619,9 @@ index 0000000..bd5fd5f
 +// undoRecords reads the log until something is no record of it: what was just
 +// being written, or is left from before the log began again.
 +func (rn *RootNode) undoRecords(log io.Reader) (rs []undoRecord, err error) {
-+	b, err := io.ReadAll(io.LimitReader(log, 2*undoMost))
++	// (it is looked whether it is too long before a write, not before each record:
++	// undoFiles more can follow, with two blocks each)
++	b, err := io.ReadAll(io.LimitReader(log, undoMost+undoFiles*3*4128))
 +	for err == nil && len(b) > 4 {
 +		r := undoRecord{no: uint64(len(rs))}
 +		n := uint64(binary.BigEndian.Uint32(b))
@@ -3612,10 +3614,10 @@ index 0000000..351cd98
 +}
 diff --git a/internal/fusefrontend/xbin_undo_test.go b/internal/fusefrontend/xbin_undo_test.go
 new file mode 100644
-index 0000000..7222494
+index 0000000..2310088
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_test.go
-@@ -0,0 +1,923 @@
+@@ -0,0 +1,962 @@
 +package fusefrontend
 +
 +import (
@@ -4104,6 +4106,45 @@ index 0000000..7222494
 +	}
 +	if again < 3 {
 +		t.Errorf("it began again %d times", again)
++	}
++}
++
++// Hundreds of databases that commit at once: the undo log gets longer than it may
++// before anybody writes again, and the next mount reads all of it.
++func TestXbinUndoOfManyAtOnce(t *testing.T) {
++	rn := undoVolume(t, t.TempDir(), Args{})
++	fdatasync = func(int) error { return nil }
++	defer func() { fdatasync = unix.Fdatasync }()
++	var ws []*logWriter
++	for i := 0; i < undoFiles; i++ {
++		w := newLog(t, rn, fmt.Sprint("x", i), 512)
++		w.begin()
++		w.commit(7) // it ends near the end of a block
++		ws = append(ws, w)
++	}
++	for rn.undo.end < undoMost-10000 {
++		ws[0].commit(1)
++		ws[0].synced()
++	}
++	for _, w := range ws[1:] {
++		w.synced()
++	}
++	if rn.undo.end < 2*undoMost {
++		t.Fatalf("the log has %d bytes, which says nothing", rn.undo.end)
++	}
++	rs := recordsOf(t, rn)
++	last := map[string]int64{}
++	for _, r := range rs {
++		last[r.Name] = r.P
++	}
++	missing := 0
++	for _, w := range ws {
++		if name, _ := w.n.Parent(); last[name] != int64(w.told) {
++			missing++
++		}
++	}
++	if missing > 0 {
++		t.Errorf("a mount reads %d records of %d, and nothing of the last commit of %d databases", len(rs), rn.undo.seq, missing)
 +	}
 +}
 +
