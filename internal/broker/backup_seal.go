@@ -78,16 +78,25 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 			return "", "", fmt.Errorf("backup key: %w", err)
 		}
 	}
+	// One that takes nothing any more, or doesn't answer, is an error in the end,
+	// and somebody hears of it: the backup would never be through, nor another one
+	// of the tile.
+	ctx, giveUp := context.WithCancelCause(b.backupCtx(s.tile))
+	defer giveUp(nil)
+	idle := time.AfterFunc(archiverIdle, func() {
+		giveUp(fmt.Errorf("archiver %s has taken nothing of it for %v, and hasn't answered", provider, archiverIdle))
+	})
+	defer idle.Stop()
 	pr, pw := io.Pipe()
 	var lost backup.Unreadable
 	written := make(chan error, 1)
 	go func() {
 		err := func() error {
-			var out io.Writer = pw
+			var out io.Writer = takenBy{pw, idle}
 			var sw io.WriteCloser
 			if sealed {
 				var err error
-				sw, err = backup.NewSealedWriter(pw, subkey, id, s.kind)
+				sw, err = backup.NewSealedWriter(out, subkey, id, s.kind)
 				clear(subkey) // the archive's key is derived; the subkey isn't needed again
 				if err != nil {
 					return err
@@ -107,14 +116,13 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 		pw.CloseWithError(err)
 		written <- err
 	}()
-	ctx := b.backupCtx(s.tile)
 	code, resp, err := b.archiveCall(ctx, "PUT", provider, "/archive/"+key, pr, id)
 	pr.Close() // an archiver that answers without reading the body releases the writer
 	werr := <-written
 	var out struct{ Version string }
 	_ = json.Unmarshal(resp, &out)
 	switch cut := errors.Is(werr, io.ErrClosedPipe); {
-	case ctx.Err() != nil: // an act needed what it had, whoever noticed
+	case ctx.Err() != nil: // an act needed what it had, or nobody is at the other end, whoever noticed
 		err = context.Cause(ctx)
 	case werr != nil && !cut:
 		err = werr
@@ -134,6 +142,22 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 	}
 	b.noteArchived(provider, s, key, out.Version, lost)
 	return out.Version, id, nil
+}
+
+// archiverIdle is how long an archiver may take nothing of an archive, or not
+// answer once it has all of it.
+var archiverIdle = time.Hour
+
+// takenBy is the writing end of an upload: what is written was taken.
+type takenBy struct {
+	*io.PipeWriter
+	idle *time.Timer
+}
+
+func (w takenBy) Write(p []byte) (int, error) {
+	n, err := w.PipeWriter.Write(p)
+	w.idle.Reset(archiverIdle)
+	return n, err
 }
 
 // headerBackupSubkey is proxy.HeaderBackupSubkey (the proxy's tests import

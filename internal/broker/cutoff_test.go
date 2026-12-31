@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -394,6 +395,21 @@ func TestAHungArchiverEndsNoErase(t *testing.T) {
 		t.Errorf("the reset: %d %s", w.Code, w.Body)
 	}
 	f.backup()
+}
+
+// An archiver that hangs is given up in the end: the night's backup fails, and
+// that is an alert. It never came to an end, and nobody heard of it.
+func TestAHungArchiverIsGivenUp(t *testing.T) {
+	was := archiverIdle
+	archiverIdle = 20 * time.Millisecond
+	t.Cleanup(func() { archiverIdle = was })
+	f := newActFx(t)
+	f.b.ProxyHandler = hung(f.arch, "PUT", "")
+	f.b.runScheduledBackup(backupSchedule{Component: fxCalendar, Retention: 3})
+	want := []string{"apps/calendar: The scheduled backup of apps/calendar failed: archiving its data: archiver apps/archiver has taken nothing of it for 20ms, and hasn't answered"}
+	if got := alertsOf(t, f.b, alertBackupFailed); !slices.Equal(got, want) {
+		t.Errorf("alerts %q, want %q", got, want)
+	}
 }
 
 // A value that a client is still sending while its data is removed isn't

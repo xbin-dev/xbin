@@ -297,7 +297,10 @@ DELETE /api/xbin/blob/res:apps/thing/files/a/b.png
 
 A PUT replaces the blob whole: the new bytes are written beside it and put
 in its place, so a reader sees the old file or the new one, and a failed
-upload leaves the old one. Only the API writes a blob volume, so it holds
+upload leaves the old one. An upload that is still under way ten seconds after
+somebody has reset, restored or deleted the data is answered 503 ("cut off, and
+nothing was written …", with `Retry-After`), and a download ends short of its
+`Content-Length`. Only the API writes a blob volume, so it holds
 regular files and directories only: a symbolic link or a FIFO in it (left
 there while the volume was another type's, below) is never followed or
 opened — a read of it answers 404, a PUT at its name replaces it, a DELETE

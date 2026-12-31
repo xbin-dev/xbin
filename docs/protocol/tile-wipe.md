@@ -63,9 +63,9 @@ GET    /tiles/deleted/{id}/archive/{ticket}
                                      use, whoever tries it; an unknown,
                                      spent, expired or another session's
                                      link: 404. 409 when the wipe or a
-                                     restore began meanwhile, or a volume of
-                                     it can't be mounted (the error names it;
-                                     nothing is sent). A wipe asked now and a
+                                     restore began meanwhile, or no volume
+                                     can be mounted at that moment (nothing
+                                     is sent). A wipe asked now and a
                                      restore cut a download under way (the
                                      stream ends short: no tar or age reader
                                      takes it whole).
@@ -109,8 +109,8 @@ it, and the last entry, `UNREADABLE.txt`, says which: the file, the block. A
 folder that can't be listed is named there too, and what was in it is
 missing. Such a file is in the tar twice; unpacking leaves the second one,
 which has everything that can be read. A kv value that doesn't decrypt is
-named there and isn't in the archive. A volume whose key is gone (its
-`gocryptfs.conf`) isn't either: `README.txt` names it.
+named there and isn't in the archive; nor is a kv file that can't be opened,
+or a volume that nothing opens any more. `README.txt` says of that one why.
 
 Decrypted data needs the vault unsealed (409 otherwise). The tar is made
 by confined tools from the held tree (a throwaway sandbox that sees only

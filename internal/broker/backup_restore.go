@@ -187,6 +187,9 @@ func (b *Broker) restoreData(tile string, r dataRestore) (out dataRestored, err 
 	if err == nil {
 		err = archivedDataOK(br.M, tile, r.from)
 	}
+	if err == nil && r.replace && !br.Sealed() { // (a sealed one was authenticated)
+		_, err = b.readThrough(body) // before what it replaces goes: one that is cut short has less to put there
+	}
 	if err == nil && !r.tileRestore { // POST /deployments/restore: no confirmation (backup_preswitch.go)
 		err = b.preSwitchRestore(tile, br.M, r.from, "")
 		if pre, ok := err.(preSwitchError); ok {
