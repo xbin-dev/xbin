@@ -9,6 +9,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -223,6 +224,32 @@ func TestAGuestStartsBesideNobody(t *testing.T) {
 			g.end()
 		})
 	}
+}
+
+// A setup script can take minutes, and whoever wants a volume of the tile
+// meanwhile would wait for it: it runs before the volumes are had.
+func TestTheSetupScriptRunsFirst(t *testing.T) {
+	g := newVolRig(t, goMan, "db")
+	g.r.Rootfs = t.TempDir()
+	g.up()
+	man := goMan
+	man.Setup = "apt-get install -y ffmpeg"
+	c := *g.c
+	c.Manifest = man
+	layer := g.r.envLayerDirIn(&c, g.r.envLayers(c.Path))
+	runs := layerLock(layer) // somebody runs the same script
+	runs.Lock()
+	g.save(man, "db")
+	waitFor(t, "the build", func() bool { return len(g.f.takeLogPeek()) > 0 })
+	time.Sleep(20 * time.Millisecond) // for one that doesn't wait
+	g.expectLog([]string{bld}, false)
+	if err := errors.Join(os.MkdirAll(filepath.Join(layer, "upper"), 0o755), os.WriteFile(filepath.Join(layer, ".ok"), nil, 0o644)); err != nil {
+		t.Error(err)
+	}
+	runs.Unlock()
+	g.settle()
+	g.expectLog([]string{asks, st(2), sp(1)}, false)
+	g.end()
 }
 
 // A stop forgets a person's state, and their next request makes a new one. It

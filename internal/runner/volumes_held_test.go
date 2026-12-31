@@ -72,7 +72,8 @@ func TestATileWhoseVolumeCantBeHad(t *testing.T) {
 }
 
 // The same where it is found out later: after a build, or by a restart. Who
-// heard that a build began hears of its end, and not of a failure.
+// heard that a build began hears of its end, and not of a failure. What was
+// built is as good as before, and the next start takes it.
 func TestAVolumeThatGoesMeanwhile(t *testing.T) {
 	t.Run("while it is built", func(t *testing.T) {
 		g := newVolRig(t, goMan, "db")
@@ -83,11 +84,19 @@ func TestAVolumeThatGoesMeanwhile(t *testing.T) {
 			g.r.engine.build = build
 			return build(c)
 		}
+		gocache, _ := goCaches(g.r.Root, "apps/x")
+		built := lastBuildFile(gocache) // what is written down of the last build
+		if err := errors.Join(os.MkdirAll(filepath.Dir(built), 0o755), os.WriteFile(built, nil, 0o644)); err != nil {
+			t.Fatal(err)
+		}
 		if got := g.ensure(); got != "error: "+heldWord {
 			t.Errorf("answered %s", got)
 		}
 		g.settle()
 		g.expectTape([]string{bs, bo})
+		if _, err := os.Stat(built); err != nil {
+			t.Errorf("its next start builds it once more: %v", err)
+		}
 		if got := statusOf(g.r, "apps/x"); got != "idle g0" {
 			t.Errorf("the status: %s", got)
 		}
@@ -329,6 +338,27 @@ func TestAPersonsVolumeThatCantBeHad(t *testing.T) {
 	}
 	if b, err := os.ReadFile(log); err != nil || len(b) > 0 {
 		t.Errorf("the tile's log says %q (%v)", b, err)
+	}
+	vs.nobody()
+}
+
+// A restart of everybody's instances can come to a person whom a stop has
+// taken out since: their data may be gone by then, and a mount would make a
+// volume for it anew.
+func TestAForgottenPersonHasNoVolumes(t *testing.T) {
+	w := newPartWorld(t, userOnly, goMan)
+	vs := giveVolumes(t, w.r)
+	w.r.PartitionEnv = func(*registry.Component, string, string) []string {
+		return []string{"XBIN_RES_DB=" + vs.view("workspace", "db") + "/db.sqlite"}
+	}
+	if got := w.ensure("user:ana"); got != "g1" {
+		t.Fatal(got)
+	}
+	s := w.state("user:ana")
+	w.r.StopPartition("apps/x", "main", "user:ana")
+	vs.told = func(what string) { t.Errorf("asked for her volumes: %s", what) }
+	if _, err := w.r.ensureState(t.Context(), w.c, s); !errors.Is(err, ErrPartitionRefused) {
+		t.Errorf("her restart: %v", err)
 	}
 	vs.nobody()
 }
