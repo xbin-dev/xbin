@@ -153,7 +153,9 @@ ssh -t api-dev@sbx.example.com -p 2222 htop  # a command, in a terminal
   aren't taken. A key belongs to one person, and logs them in only while
   they may use this tile (below). Post-quantum keys need the tile built with
   Go 1.27 or later: xbin's own is, and a server with an older one in
-  `/usr/local/go` refuses them, saying so.
+  `/usr/local/go` refuses them, saying so. A tile that goes back to such a
+  Go, or to a version before 22, keeps the ones it has and lets nobody in by
+  them.
 - **Access is checked at every login** — and for every session a
   connection opens, and every 30 s while it lives: xbind says what the
   key's person may do on this tile now (`GET /api/xbin/access/<user>`,
@@ -191,20 +193,30 @@ ssh -t api-dev@sbx.example.com -p 2222 htop  # a command, in a terminal
   lines. Your ssh asks for the type it knows this host by, else for Ed25519.
   When you log in by the Ed25519 one, OpenSSH 10.6 adds the other to its
   `known_hosts` (`UpdateHostKeys`, on by default), so it still knows the tile
-  should the first be given up one day. To have the post-quantum one checked
-  from now on, let your ssh know that one alone: `ssh-keygen -R
-  '[sbx.example.com]:2222'`, then add the line that the page copies to
-  `~/.ssh/known_hosts`.
+  should the first be given up one day. Until then anybody who has broken the
+  Ed25519 key can still pose as the tile. If that matters to you, have your
+  ssh ask for the post-quantum one alone, once `known_hosts` has it
+  (`~/.ssh/config`):
+
+  ```
+  Host sbx.example.com
+    HostKeyAlgorithms ssh-mldsa44-ed25519
+  ```
+
+  It then doesn't log in to a tile without that key ("no matching host key
+  type found"): one built with an older Go, or gone back to a version before
+  22.
 - **A connection's secret** is agreed on with X25519 and ML-KEM-768 together
-  (`mlkem768x25519-sha256`: OpenSSH 9.9 or later, PuTTY 0.83), so what is
-  recorded today can't be read with a quantum computer later. An older client
-  gets one of `ecdh-sha2-nistp384`, `-nistp521`, `curve25519-sha256`,
-  `ecdh-sha2-nistp256` and `diffie-hellman-group14-sha256`.
-- **Limits.** 10 s to authenticate, 6 attempts a connection, 10 sessions
-  a connection. At most 32 connections in their handshake at once; a new
-  one over that drops a **random older** one still in its handshake
-  (randomized early drop) rather than being refused, so connections that
-  never finish can't keep people out. Failed key attempts are rate-limited
+  (`mlkem768x25519-sha256`: OpenSSH 9.9 or later, PuTTY 0.83), against
+  somebody who records it today and has a quantum computer later. An older
+  client isn't protected against that; it gets one of `ecdh-sha2-nistp384`,
+  `-nistp521`, `curve25519-sha256`, `ecdh-sha2-nistp256` and
+  `diffie-hellman-group14-sha256`.
+- **Limits.** 10 s to authenticate, 6 attempts a connection (a client may
+  offer 11 other keys before the right one), 10 sessions a connection. At
+  most 32 connections in their handshake at once; a new one over that drops a
+  **random older** one still in its handshake (randomized early drop) rather
+  than being refused, so connections that never finish can't keep people out. Failed key attempts are rate-limited
   per source address **and user name** (a burst of 20, then one every 2 s;
   an attempt over the rate is answered 2 s late — a tarpit, never a
   lockout: a good key is never slowed). xbind's port relay presents one

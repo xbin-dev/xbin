@@ -180,6 +180,12 @@ func TestOpenSSH(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: it knows the tile by %v afterwards, want %v", tc.key, got, want)
 		}
+		// and one that knows both can ask for the post-quantum one alone
+		if len(want) == 2 {
+			if out, said, err := login("echo in", "-o", "HostKeyAlgorithms=ssh-mldsa44-ed25519"); err != nil || out != "in\n" || said != "" {
+				t.Errorf("%s, by the post-quantum host key alone: %v %q, and it said %q", tc.key, err, out, said)
+			}
+		}
 	}
 }
 
