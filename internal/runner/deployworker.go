@@ -390,15 +390,15 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	if err != nil {
 		// The record didn't take the new code: its previous generation keeps
 		// serving what the record names; the new one stops.
+		back := false
 		s.mu.Lock()
-		back := s.cur == inst && way.old != nil && alive(way.old)
-		if back {
-			s.setCurLocked(way.old)
-		} else {
-			if s.cur == inst { // (else it was stopped meanwhile)
+		if s.cur == inst {
+			if back = way.old != nil && alive(way.old); back {
+				s.setCurLocked(way.old)
+			} else {
 				s.setCurLocked(nil)
+				s.dirty = true // the next request starts what the record names
 			}
-			s.dirty = true // the next request starts what the record names
 		}
 		s.mu.Unlock()
 		if back {
@@ -506,6 +506,9 @@ func checkpointEntry(v *registry.Component) error {
 func (r *Runner) keepFailure(s *state, err error, tell bool) {
 	s.mu.Lock()
 	s.failedLocked(err)
+	if s.cur == nil && s.stoppedLocked() {
+		s.dirty = true // stopped meanwhile: its next request starts what the record names, whatever became of this
+	}
 	waits := s.waitsLocked(err)
 	s.mu.Unlock()
 	switch {

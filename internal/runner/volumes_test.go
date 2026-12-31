@@ -681,6 +681,7 @@ func TestADeployThatMeetsAStop(t *testing.T) {
 		"a restart, and its data is reset as it comes up":               {at: PhaseSwap, meets: act, restart: true, tape: []string{bs, bo}},
 		"its view goes as it is about to serve":                         {at: PhaseSwap, back: true, meets: func(g *volRig) { g.vs.k.Die(g.dir("db")) }}, // (or by a seal that is over again)
 		"it is stopped as its record is written, which doesn't take it": {meets: func(g *volRig) { g.r.Stop("apps/x") }},
+		"it is stopped as the one before gets its place back":           {at: "back", meets: func(g *volRig) { g.r.Stop("apps/x") }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newVolRig(t, goMan, "db")
@@ -690,8 +691,15 @@ func TestADeployThatMeetsAStop(t *testing.T) {
 			if tc.restart {
 				code = Code{WorkTree: true}
 			}
-			if tc.at == "" {
+			switch tc.at {
+			case "":
 				commit = func() error { tc.meets(g); return errors.New("the disk is full") }
+			case "back": // that one is given a moment then (linger)
+				commit = func() error { return errors.New("the disk is full") }
+				g.r.engine.linger, g.r.engine.after = lingerFor, func(_ time.Duration, f func()) func() bool {
+					go func() { tc.meets(g); f() }()
+					return func() bool { return true }
+				}
 			}
 			met := false
 			err := g.r.deploy(t.Context(), g.c, "main", code, commit, func(phase, result string, _ error) {
