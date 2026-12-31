@@ -215,6 +215,9 @@ func TestAPersonsFileIsHersToKnow(t *testing.T) {
 		t.Errorf("mounted for the backup, and left: %v", up)
 	}
 	const confirm = `"confirm":"apps/pk user:alice"}`
+	if code, res := f.restore(personP(t, f.partWS, "alice"), `{"tile":"apps/pk","dryRun":true}`); code != 200 || res["unreadable"] != "files/mail/box, block 4; files/shut/" {
+		t.Errorf("before she says yes to it: %d %v", code, res)
+	}
 	code, res := f.restore(personP(t, f.partWS, "alice"), `{"tile":"apps/pk",`+confirm)
 	if code != 200 || res["unreadable"] != "files/mail/box, block 4; files/shut/" {
 		t.Errorf("her restore answers %d %v", code, res)
@@ -266,14 +269,15 @@ func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 		}
 		return f.fetch(adm, link["url"].(string))
 	}
-	// one that is there and can't be mounted: said, before anything is sent
-	if w := download(); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "deployments/dev/files/files can't be mounted to be archived: ") || strings.Contains(w.Body.String(), f.root) {
-		t.Errorf("with dev's key unreadable: %d %s", w.Code, w.Body)
-	}
 	rec, err := f.b.tdel().area.Load(id)
 	must(t, err)
-	must(t, os.Remove(filepath.Join(f.root, heldPath(rec, "data/resources-enc/"+dev.volume()), "gocryptfs.conf")))
 	must(t, os.Remove(filepath.Join(f.root, heldPath(rec, "data/resources-enc/"+dev.NS+"/kv.db")))) // the fixture's, no bbolt
+	// one whose key is there and doesn't open it: named, and the rest is there
+	if _, files := untar(t, download().Body); !strings.Contains(files["README.txt"], "  - deployments/dev/files/files/: it can't be opened: ") ||
+		strings.Contains(files["README.txt"], f.root) || !strings.Contains(files["UNREADABLE.txt"], "  deployments/dev/files/files/\n") || len(under(files, "data/files/files/")) != len(want) {
+		t.Errorf("with dev's key unreadable: %s\n%s", files["README.txt"], files["UNREADABLE.txt"])
+	}
+	must(t, os.Remove(filepath.Join(f.root, heldPath(rec, "data/resources-enc/"+dev.volume()), "gocryptfs.conf")))
 	w := download()
 	if w.Code != http.StatusOK {
 		t.Fatalf("the download: %d %s", w.Code, w.Body)
@@ -282,7 +286,7 @@ func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	if got := under(files, "data/files/files/"); !maps.Equal(got, want) {
 		t.Errorf("it unpacks to %d files, want %d; the damaged one as it should be: %v", len(got), len(want), got["mail/box"] == want["mail/box"])
 	}
-	if last := names[len(names)-1]; last != "UNREADABLE.txt" || !strings.Contains(files[last], "  data/files/files/mail/box, block 4\n  data/files/files/shut/\n") {
+	if last := names[len(names)-1]; last != "UNREADABLE.txt" || !strings.Contains(files[last], "  data/files/files/mail/box, block 4\n  data/files/files/shut/\n  deployments/dev/files/files/\n") {
 		t.Errorf("the last entry, %s: %s", last, files[last])
 	}
 	if !strings.Contains(files["README.txt"], "  - deployments/dev/files/files/: its key is gone") {

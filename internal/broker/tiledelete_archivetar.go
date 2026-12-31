@@ -50,11 +50,12 @@ import (
 // held file of xbind's own, an encrypted volume (decrypted view), or a kv
 // file (decrypted values), under its archive path.
 type archiveSource struct {
-	kind   string // tree | file | volume | kv | shut (a volume whose key is gone)
+	kind   string // tree | file | volume | kv | shut (a volume that nothing opens)
 	prefix string // its path in the archive ("x/" a directory, else a file)
 	rel    string // workspace-relative, in the holding area
 	label  string // volume: its key's label; kv: the label prefix of its buckets
 	view   string // volume: where its view is mounted, absolute (mountHeld)
+	why    string // shut: why
 }
 
 // heldDirs lists the directories in the held workspace-relative directory
@@ -92,7 +93,8 @@ func (b *Broker) archiveSources(rec *tiledelete.Record, part, user string) ([]ar
 			if len(b.existing(fsDir+"/"+name+"/gocryptfs.conf")) > 0 {
 				add("volume", prefix+"files/"+name+"/", fsDir+"/"+name, label+"/"+name)
 			} else if len(b.listDir(fsDir+"/"+name)) > 0 { // (one never written has no key, and nothing to read)
-				add("shut", prefix+"files/"+name+"/", fsDir+"/"+name, "")
+				out = append(out, archiveSource{kind: "shut", prefix: prefix + "files/" + name + "/", rel: fsDir + "/" + name,
+					why: "its key is gone (no gocryptfs.conf is with its encrypted files), so nothing opens it"})
 			}
 		}
 	}
@@ -196,7 +198,7 @@ func archiveReadme(rec *tiledelete.Record, part string, src []archiveSource, by 
 	w.WriteString("\nWhat is not in it, and why:\n")
 	for _, s := range src {
 		if s.kind == "shut" {
-			fmt.Fprintf(&w, "  - %s: its key is gone (no gocryptfs.conf is with its encrypted files), so nothing opens it\n", s.prefix)
+			fmt.Fprintf(&w, "  - %s: %s\n", s.prefix, s.why)
 		}
 	}
 	if part == partMine {
@@ -270,6 +272,8 @@ func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete
 			err = b.tarVolume(ctx, tw, s, there, &lost)
 		case "kv":
 			err = b.kvHeld(tw, s, rec.Tile, now, &lost)
+		case "shut":
+			lost.Lacks(s.prefix)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.prefix, err)
@@ -414,9 +418,11 @@ var heldViews atomic.Int64
 
 // mountHeld mounts a read-only view of each held volume of src under the
 // record's views/ (in data/deleted/<id>, where no sandbox looks), until done.
-// That is before the first byte is sent: one that can't be mounted is an
-// answer in words then, and no download that ends short. there says whether a
-// seal took them since: a read that it cuts short fails as at a damaged block.
+// That is before the first byte is sent. Where nothing can be mounted now, that
+// is an answer in words then, and no download that ends short. Where it is this
+// volume alone, it will never be: the archive goes without it, and says so. there
+// says whether a seal took them since: a read that it cuts short fails as at a
+// damaged block.
 func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done func(), there func() error, err error) {
 	var ends []func() error
 	var seals uint64
@@ -450,6 +456,11 @@ func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done fu
 			s.view = at(view)
 			end, err = b.resenc.MountView(s.label, at(s.rel), s.view)
 		}
+		if err != nil && b.canMount() && there() == nil {
+			slog.Warn("tile archive: a volume of its data can't be opened; the archive says so and goes on", "tile", rec.Tile, "id", rec.ID, "volume", s.prefix, "err", err)
+			s.kind, s.why = "shut", "it can't be opened: "+b.hostErr(err).Error()
+			continue
+		}
 		if err != nil {
 			done()
 			return nil, nil, fmt.Errorf("%s can't be mounted to be archived: %w", strings.TrimSuffix(s.prefix, "/"), b.hostErr(err))
@@ -458,6 +469,18 @@ func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done fu
 	}
 	return done, there, nil
 }
+
+// canMount reports whether a volume can be mounted now, whichever.
+func (b *Broker) canMount() bool {
+	if b.resenc == nil {
+		return false
+	}
+	probing.Lock() // (they all mount at one place)
+	defer probing.Unlock()
+	return b.resenc.Probe(false) == nil
+}
+
+var probing sync.Mutex
 
 // tarVolume puts the files of the held volume s, read through its view. From a
 // block on that can't be read, tar fills a file with zeros. Such a file comes
@@ -521,7 +544,8 @@ func damagedAgain(ctx context.Context, tw *tar.Writer, s archiveSource, there fu
 // sealed under labels of the vault's key) at <prefix><resource>/<key>,
 // decrypted: one value in memory at a time. Its buckets are the tile's
 // scope's resources, res:<scope>/<resource>; any other is left out. A value that
-// doesn't decrypt is left out, too, and noted in lost.
+// doesn't decrypt, or a file that can't be opened, is left out, too, and noted in
+// lost.
 func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.Time, lost *backup.Unreadable) error {
 	f, err := fsutil.OpenNoSymlinks(b.Reg.Root, s.rel) // reached with no link on the way; bbolt opens the path
 	if err != nil {
@@ -529,8 +553,10 @@ func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.
 	}
 	f.Close()
 	db, err := bolt.Open(filepath.Join(b.Reg.Root, filepath.FromSlash(s.rel)), 0o600, &bolt.Options{ReadOnly: true, Timeout: 5 * time.Second})
-	if err != nil {
-		return err
+	if err != nil { // a damaged one: the rest of the archive is no worse for it
+		slog.Warn("tile archive: a kv file can't be opened", "file", s.rel, "err", err)
+		lost.Lacks(s.prefix)
+		return nil
 	}
 	defer db.Close()
 	return db.View(func(tx *bolt.Tx) error {
