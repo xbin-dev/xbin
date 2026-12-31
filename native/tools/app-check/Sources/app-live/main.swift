@@ -14,7 +14,11 @@
 // then the web ticket through its "Continue as" page to a cookie session
 // (or its fallback) and minting a code that enrolls a second device.
 // APPLIVE_RESTART=<command that restarts xbind> adds the restart checks (the
-// app re-signs once; frame tokens outlive the restart). On an xbind that
+// app re-signs once; frame tokens outlive the restart); a command that puts
+// another xbind in its place tries an upgrade or the way back.
+// APPLIVE_RELAY=<address> APPLIVE_RELAY_SPOOL=<its -spool-dir> (relay/cmd/
+// xbin-relay, the workspace's push turned on with it) sends notifications
+// through that relay and opens them with the app's own code. On an xbind that
 // serves native runtime documents (whoami native.runtime), a tile with a
 // native entry is also loaded as the app's hidden runtime document would be.
 // Not run by CI — it needs a running xbind.
@@ -128,8 +132,8 @@ struct Transport: APITransport {
     }
 }
 
-/// The simulator's key store: software keys in memory, and the second key
-/// beside the P-256 one unless `alone` (an app from before it).
+/// The simulator's key store: software keys in memory, the second one beside
+/// the P-256 key unless `alone` (an app from before it).
 actor SoftwareKeys: DeviceKeyStore {
     var keys: [String: SoftwareDeviceKey] = [:]
     let second = try! SoftwareSecondKey()

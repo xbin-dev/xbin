@@ -31,7 +31,8 @@ Three parties:
    extension may fetch a notification's picture from (§2.4). Rotating it = registering again with the new public key.
 
    **The secret** (`push-secret/1` in `features`). The relay and Apple see
-   every envelope and could keep them until X25519 is broken. So phone and
+   every envelope and could keep them until X25519 is broken; all they would
+   need then is the phone's public key, which nobody guards. So phone and
    workspace make a secret with one hybrid exchange, ML-KEM-768 and X25519,
    once the phone is registered, and every envelope's key comes of both, the
    secret and the X25519 agreement (§3):
