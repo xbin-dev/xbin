@@ -24,8 +24,9 @@ whose every mount takes longer, that is an hour.
   file, before. A blob volume that can't be mounted no longer holds its tile:
   only the calls for its blobs fail.
 - Granting or revoking `cap:containers`, or an org's policy that takes it away,
-  stops every backend of the tile's scope that has files and starts it again
-  with them mounted anew, and stops the tile sandboxes that mount them. A
+  stops every backend of the tile's scope that has a `filesystem` resource and
+  starts it again with that mounted anew, and stops the tile sandboxes that mount
+  one. A
   running backend went on before, and lost what it wrote: for some seconds the
   tile that got the grant, until its next start another tile of the scope.
 
