@@ -40,37 +40,26 @@ func (m *Manager) Probe(singleTenant bool) error {
 	return done()
 }
 
-// mountAlone mounts the view of cipher at dir for its caller, until done. It
-// is a volume that nobody can ask for: it takes its turn among the others'
-// mounts and is ended by a seal as they are. If done couldn't take it down,
-// the next one at dir does that first.
+// mountAlone has the view of cipher mounted at dir for its caller, until done.
+// It is a volume that nobody can ask for by a name: it takes its turn among
+// the others' mounts and is ended by a seal as they are. Two who want the same
+// view at once share it, and the last to be done takes it down. If that didn't
+// work, because somebody had a file of it open, the next one finds it there.
 func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, err error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	vol := m.volumes[dir] // under its folder's path, which is no volume's key
-	if vol == nil {
-		vol = &volume{scopeKey: v.ScopeKey, name: v.Name, key: dir, cipher: cipher, dir: dir, work: make(chan struct{}, 1), holds: map[*Held]bool{}}
+	if vol == nil || vol.cipher != cipher && vol.over() {
+		vol = newVolume(v.ScopeKey, v.Name, dir, cipher, dir)
+		m.volumes[dir] = vol
 	}
-	h := &Held{Dir: dir, m: m, vol: vol, who: "xbind", epoch: m.epoch}
-	if err = m.refusal(h); err == nil {
-		err = vol.take(0)
+	if vol.cipher != cipher {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("%s: another volume's view is there", dir)
 	}
-	if err != nil {
-		return nil, err
-	}
-	m.volumes[dir], vol.holds[h] = vol, true
-	if vol.view != nil {
-		m.out(func() { err = m.unmount(vol, 0, true) })
-	}
-	if err == nil {
-		err = m.mount(h, v)
-	}
-	vol.let()
-	if err != nil {
-		if delete(vol.holds, h); vol.view == nil && len(vol.left) == 0 { // or it is kept, for a seal to end
-			_ = os.Remove(dir)
-			delete(m.volumes, dir)
-		}
+	h := m.count(vol, "xbind")
+	m.mu.Unlock()
+	if err := m.enter(h, v, 0, nil); err != nil {
+		m.forget(vol)
 		return nil, err
 	}
 	return func() error {
@@ -79,6 +68,13 @@ func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, e
 			return err
 		}
 		defer vol.let()
+		m.mu.Lock()
+		last := len(vol.holds) == 0
+		vol.closing = last // judged and shut in one step, as an idle one is
+		m.mu.Unlock()
+		if !last {
+			return nil
+		}
 		if err := m.unmount(vol, busyGrace, false); err != nil {
 			return err
 		}
@@ -86,14 +82,26 @@ func (m *Manager) mountAlone(v Volume, cipher, dir string) (done func() error, e
 		for _, l := range m.settle(vol, exitGrace) { // who had it is to be done with it
 			err = errors.Join(err, l.server.End())
 		}
-		if err == nil {
-			m.settle(vol, 0)
-			m.mu.Lock()
-			delete(m.volumes, dir)
-			m.mu.Unlock()
-		}
+		m.settle(vol, 0)
+		m.forget(vol)
 		return err
 	}, nil
+}
+
+// forget drops the record of a view of mountAlone's once it is over.
+func (m *Manager) forget(vol *volume) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if vol.over() {
+		_ = os.Remove(vol.dir)
+		delete(m.volumes, vol.key)
+	}
+}
+
+// over: nobody has vol, and nothing of it is left that a seal would have to end
+// (mu held).
+func (vol *volume) over() bool {
+	return len(vol.holds) == 0 && vol.view == nil && len(vol.left) == 0
 }
 
 // UnmountUnder takes down every mount at dir or under it (absolute): a
