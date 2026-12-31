@@ -1,13 +1,14 @@
 package resenc
 
 // leftover.go: a volume whose making was cut short, by a power cut or by the
-// end of xbind. gocryptfs -init writes the volume's key and then the key of its
-// file names; ended before both were there, it left a folder that no gocryptfs
-// mounts and in which none makes a volume: the tile was held for good.
+// end of xbind. gocryptfs -init writes the volume's key as gocryptfs.conf.tmp,
+// syncs it, renames it to gocryptfs.conf, and writes the key of its file names
+// last. Ended in between it left a folder in which it makes no volume a second
+// time, or a volume in which nothing could be made: the tile was held for good.
 
 import (
 	"bytes"
-	"encoding/json"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -33,25 +34,29 @@ func OwnFile(name string) bool {
 	return slices.Contains([]string{confFile, confTemp, nameKey, undoFile}, name)
 }
 
-// clearUnmade removes what is there of a volume that was never whole, so that
-// it is made anew: its own files, each by its name, if one of the two keys is
-// missing or not whole and nothing else is in the folder. Nothing can have been
-// stored in such a volume. With anything else in the folder nothing is touched,
-// and without the volume's key that is an error.
+// clearUnmade puts right what a gocryptfs -init that was cut short left in a
+// volume's ciphertext folder, where nothing else is in it: it removes a
+// gocryptfs.conf.tmp, which is in the way of the next -init, and gives a volume
+// that has its key and no whole key of the names a new one.
+//
+// It never takes a key away, for the folder may be one that somebody is just
+// bringing back, file by file. Then the first of its files look like the rest
+// of a making, and the others are encrypted with them. A volume without its
+// gocryptfs.conf is an error for that reason, even if there is nothing in it.
 //
 // Not whole is also a file of zeros: after a power cut a file can have its
 // length and not its bytes.
 func clearUnmade(cipher string) error {
-	conf, err := os.ReadFile(filepath.Join(cipher, confFile))
+	_, err := os.Stat(filepath.Join(cipher, confFile))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err // it is there, and can't be read now
+		return err // it may be there
 	}
+	keyed := err == nil
 	names, err := os.ReadFile(filepath.Join(cipher, nameKey))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	keyed := json.Valid(conf)
-	if keyed && len(names) == 16 && bytes.Count(names, []byte{0}) < 16 {
+	if keyed && len(names) >= 16 && bytes.Count(names, []byte{0}) < len(names) {
 		return nil // whole
 	}
 	dir, err := os.Open(cipher)
@@ -64,20 +69,46 @@ func clearUnmade(cipher string) error {
 		return err
 	}
 	for _, e := range entries {
-		if e.Name() != confFile && e.Name() != confTemp && e.Name() != nameKey {
-			if keyed {
-				return nil // gocryptfs knows best what to do about the names
-			}
-			return fmt.Errorf("the volume at %s has files and lost its key, %s: nothing in it is changed. Bring that file back from a copy of the folder", cipher, confFile)
+		switch n := e.Name(); {
+		case n == confTemp, keyed && (n == confFile || n == nameKey):
+		case keyed:
+			return nil // gocryptfs knows best what to do about the names
+		default:
+			return fmt.Errorf("the volume at %s has lost its key, %s, and the folder isn't empty: nothing in it is changed. "+
+				"Bring that file back from a copy of the folder. If nothing in the volume is needed any more, move the folder away", cipher, confFile)
 		}
 	}
-	for _, e := range entries {
-		if err := os.Remove(filepath.Join(cipher, e.Name())); err != nil {
-			return err
-		}
+	switch {
+	case keyed:
+		err = newNameKey(dir)
+	case len(entries) > 0:
+		err = os.Remove(filepath.Join(cipher, confTemp))
+	default:
+		return nil // there is no volume yet
 	}
-	if len(entries) > 0 {
-		slog.Warn("resource encryption: a volume whose making was cut short is made again; nothing was ever stored in it", "cipher", cipher)
+	if err == nil {
+		slog.Warn("resource encryption: the making of a volume was cut short, and is finished now", "cipher", cipher)
 	}
-	return nil
+	return err
+}
+
+// newNameKey writes the key of the names in a volume's top folder, dir, where
+// there is no name yet. It is as gocryptfs -init writes it, but for its mode: a
+// copy that is just being brought back can still write its own over it.
+func newNameKey(dir *os.File) error {
+	path := filepath.Join(dir.Name(), nameKey)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err // (what is there never got its bytes)
+	}
+	key := make([]byte, 16)
+	_, _ = rand.Read(key) // (it never fails)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(key)
+	_ = f.Sync() // (not every file system can)
+	err = errors.Join(err, f.Close())
+	_ = dir.Sync()
+	return err
 }
