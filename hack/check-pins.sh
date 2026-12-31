@@ -63,7 +63,7 @@ warn() { printf '  ! %s\n' "$*"; warns=$((warns + 1)); }
 fail() { printf '  \342\234\227 %s\n' "$*"; fails=$((fails + 1)); }
 
 head_ok() { curl -fsIL -o /dev/null --max-time 20 "$1"; }
-eol_of()  { curl -fsSL --max-time 20 "https://endoflife.date/api/$1/$2.json" 2>/dev/null | sed -n 's/.*"eol":"\([0-9-]*\)".*/\1/p'; }
+eol_of()  { curl -fsSL --max-time 20 "https://endoflife.date/api/$1/$2.json" 2>/dev/null | sed -n 's/.*"eol":"\([0-9-]*\)".*/\1/p' || true; } # (nothing where it can't be reached)
 
 # semver-ish compare: vge A B → A >= B (numeric, dot-separated)
 vge() {
