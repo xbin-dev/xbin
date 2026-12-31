@@ -47,7 +47,7 @@ func newRecord(t *testing.T, a *Area, tile string) *Record {
 // trips; a later schema is refused for every act.
 func TestRecordIDsAndRoundTrip(t *testing.T) {
 	seen := map[string]bool{}
-	for range 1000 {
+	for range 20 { // (of 1,000 with 32 random bits two are the same once in 8,600 runs; Create refuses the second)
 		id, err := NewID(time.Now())
 		if err != nil || !ValidID(id) || seen[id] {
 			t.Fatalf("id %q (%v)", id, err)
