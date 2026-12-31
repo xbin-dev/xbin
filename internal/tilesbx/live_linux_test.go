@@ -144,7 +144,7 @@ type liveEnv struct {
 	*testEnv
 	sbx       *sbx.Registry
 	k         Key
-	work, ro  string // the fixture tile's filesystem resources
+	work, ro  string // the views of the fixture tile's filesystem resources
 	books     int
 	booksHeld int
 	bookMu    sync.Mutex
@@ -154,12 +154,9 @@ func newLiveEnv(t *testing.T, bin, rootfs string, mut ...func(*Options)) *liveEn
 	t.Helper()
 	root := t.TempDir()
 	tile := filepath.Join(root, "apps", "mgr")
-	le := &liveEnv{sbx: sbx.New(), k: Key{Tile: "apps/mgr"},
-		work: filepath.Join(root, "res", "work"), ro: filepath.Join(root, "res", "ro")}
-	for _, d := range []string{tile, le.work, le.ro} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	le := &liveEnv{sbx: sbx.New(), k: Key{Tile: "apps/mgr"}}
+	if err := os.MkdirAll(tile, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	probe, _ := os.ReadFile(filepath.Join(bin, "probe"))
 	if err := os.WriteFile(filepath.Join(tile, "probe"), probe, 0o755); err != nil {
@@ -179,14 +176,15 @@ func newLiveEnv(t *testing.T, bin, rootfs string, mut ...func(*Options)) *liveEn
 		o.Root, o.UIDRange, o.Rootfs, o.BxPath = root, rangeOK, rootfs, filepath.Join(bin, "bx")
 		o.DiskUsage = confine.DiskUsage // the real measurement (newEnv's is a fake)
 		o.Deps.Mounts = fakeMounts{
-			"apps/mgr res:apps/mgr/work": {Src: le.work, Role: "writer", Kind: "filesystem", Ready: true},
-			"apps/mgr res:apps/mgr/ro":   {Src: le.ro, Role: "reader", Kind: "filesystem", Ready: true},
+			"apps/mgr res:apps/mgr/work": {Role: "writer", Kind: "filesystem"},
+			"apps/mgr res:apps/mgr/ro":   {Role: "reader", Kind: "filesystem"},
 		}
 		o.Deps.Sbx, o.Deps.Cgroup = le.sbx, liveCgroup
 		for _, f := range mut {
 			f(o)
 		}
 	})
+	le.work, le.ro = le.vols.up("apps/mgr", "res:apps/mgr/work"), le.vols.up("apps/mgr", "res:apps/mgr/ro")
 	admit := le.m.reserve // the real admission, counted
 	le.m.reserve = func(k Key, d *Def) (func(), error) {
 		release, err := admit(k, d)

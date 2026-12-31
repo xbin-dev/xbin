@@ -89,7 +89,7 @@ func (b *Broker) StandInHoldVolumes(c *registry.Component, dep, part, who string
 
 // StandInHoldMount is tilesbx.Mounts' HoldMount: the view of res, which tile
 // may mount into one of its sandboxes, had for who.
-func (b *Broker) StandInHoldMount(tile, res, who string) (*resenc.Held, error) {
+func (b *Broker) StandInHoldMount(tile, res, who string, wait time.Duration) (*resenc.Held, error) {
 	if _, err := b.ResourceMount(tile, res); err != nil {
 		return nil, err
 	}
@@ -97,7 +97,11 @@ func (b *Broker) StandInHoldMount(tile, res, who string) (*resenc.Held, error) {
 	if !ok || r == nil {
 		return nil, fmt.Errorf("%s is not a declared resource", res)
 	}
-	return b.standInUse(rt, r.Type, util.MainDeployment, "", nsPartition{}, who, 10*time.Second)
+	held, err := b.standInUse(rt, r.Type, util.MainDeployment, "", nsPartition{}, who, wait)
+	if err != nil {
+		return nil, fmt.Errorf("%s can't be mounted now: %w", res, err)
+	}
+	return held, nil
 }
 
 func (b *Broker) standInUse(rt resTarget, typ, dep, pkey string, person nsPartition, who string, wait time.Duration) (*resenc.Held, error) {
