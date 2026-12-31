@@ -49,11 +49,6 @@ const (
 	crashLimit    = 3
 )
 
-// BuildError carries compiler output to the error overlay.
-type BuildError struct{ Output string }
-
-func (e *BuildError) Error() string { return "build failed:\n" + e.Output }
-
 type instance struct {
 	gen          int
 	sock         string

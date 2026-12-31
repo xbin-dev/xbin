@@ -23,6 +23,11 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
+// BuildError carries compiler output to the error overlay.
+type BuildError struct{ Output string }
+
+func (e *BuildError) Error() string { return "build failed:\n" + e.Output }
+
 // build produces a runnable entry from c's work tree. For go it compiles,
 // or answers the release's own build of the same files (a sealed component,
 // a builtin tile nobody changed); for node/python it just validates the entry file exists (the interpreter
