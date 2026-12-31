@@ -60,8 +60,6 @@ type view struct {
 	single bool
 	kind   int    // cheap or dear
 	epoch  uint64 // Manager.epoch at its mount
-	first  *Held  // who had it mounted
-	shared bool   // somebody else has had it since
 	busy   bool   // it was said that it can't be unmounted (idle.go)
 }
 
@@ -301,7 +299,6 @@ func (m *Manager) tell(h *Held, v Volume) bool {
 	if w == nil || h.vol.closing || w.epoch != m.epoch || w.single != v.SingleTenant && !v.AsMounted || !w.server.Alive() {
 		return false
 	}
-	w.shared = w.shared || w.first != h
 	h.view = w
 	return true
 }
@@ -409,7 +406,7 @@ func (m *Manager) mount(h *Held, v Volume) error {
 		}
 		return m.cantMount(h, v, err)
 	}
-	vol.view, vol.used, vol.failed = &view{server: server, single: v.SingleTenant, kind: kind, epoch: h.epoch, first: h}, m.now(), nil
+	vol.view, vol.used, vol.failed = &view{server: server, single: v.SingleTenant, kind: kind, epoch: h.epoch}, m.now(), nil
 	m.up++
 	if h.epoch != m.epoch { // a seal came: it waits for us, and nobody was told
 		m.out(func() { err = m.end(vol) })
@@ -582,6 +579,26 @@ func (h *Held) Release() {
 	}
 }
 
+// Holds are all the volumes that somebody has.
+type Holds []*Held
+
+// Release lets them all go.
+func (hs Holds) Release() {
+	for _, h := range hs {
+		h.Release()
+	}
+}
+
+// Err says why one of them isn't there any more (Held.Err); nil while all are.
+func (hs Holds) Err() error {
+	for _, h := range hs {
+		if err := h.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Over reports whether h was let go.
 func (h *Held) Over() bool {
 	h.m.mu.Lock()
@@ -589,14 +606,12 @@ func (h *Held) Over() bool {
 	return !h.vol.holds[h]
 }
 
-// Drop is Release for who needed the volume once, a backup. If nobody else
-// has had it since it was mounted for h, it is unmounted at once and not only
-// when its time is up: the backup of a thousand people has one of their
-// volumes mounted at a time, not all.
+// Drop is Release for who needed the volume once, a backup: if nobody else has
+// it, it is unmounted at once and not only when its time is up. The backup of a
+// thousand people has one of their volumes mounted at a time, not all.
 func (h *Held) Drop() {
-	m := h.m
 	h.Release()
-	m.closeOne(h.vol, func() bool { return h.vol.view == h.view && !h.view.shared })
+	h.m.closeOne(h.vol, func() bool { return true })
 }
 
 // Err says why the view h was told isn't there any more: a seal and the stop

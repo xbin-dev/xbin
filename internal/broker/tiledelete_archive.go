@@ -353,9 +353,8 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	defer b.endArchive(rec.ID, run)
 	src, err := b.archiveSources(rec, t.part, p.UserID)
 	var unmount func()
-	var there func() error
 	if err == nil {
-		unmount, there, err = b.mountHeld(rec, src)
+		unmount, err = b.mountHeld(rec, src)
 	}
 	if err != nil {
 		server.WriteError(w, http.StatusConflict, err.Error(), tileWipeDocs)
@@ -375,7 +374,7 @@ func (b *Broker) apiTileArchive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	by := whoOf(p, time.Now())
-	if err := b.streamArchive(ctx, w, rec, t.part, src, there, t.password, by); err != nil {
+	if err := b.streamArchive(ctx, w, rec, t.part, src, t.password, by); err != nil {
 		// the status is sent: the stream ends short, which no tar or age
 		// reader takes for a whole archive
 		logArchiveCut(rec, cmp.Or(ctx.Err(), err))

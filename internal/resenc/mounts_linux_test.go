@@ -29,7 +29,7 @@ func TestMountedLooksAtOneFolder(t *testing.T) {
 	go func() {
 		up := true
 		for range 1000 {
-			up = up && m.Mounted(pinnedKey, "db") && IsMountPoint(mnt)
+			up = up && m.Mounted(pinnedKey, "db") && isMounted(mnt)
 		}
 		answered <- up
 	}()

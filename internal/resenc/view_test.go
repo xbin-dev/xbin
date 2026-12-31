@@ -47,11 +47,11 @@ func (r *rig) views(v resenc.Volume, at string) (view func() func() error) {
 	r.use(resenc.Volume{Label: key(v), ScopeKey: v.ScopeKey, Name: v.Name}, "apps/x").Drop()
 	return func() func() error {
 		r.t.Helper()
-		done, err := r.MountView(key(v), r.CipherDir(v.ScopeKey, v.Name), at)
+		h, err := r.MountView(key(v), r.CipherDir(v.ScopeKey, v.Name), at)
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		return done
+		return h.Unmount
 	}
 }
 
@@ -68,8 +68,8 @@ func TestAViewForTwo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done, err := r.MountView(key(files), r.CipherDir(files.ScopeKey, files.Name), at); err == nil {
-		t.Errorf("another volume's view at the same place: %v", done())
+	if h, err := r.MountView(key(files), r.CipherDir(files.ScopeKey, files.Name), at); err == nil {
+		t.Errorf("another volume's view at the same place: %v", h.Unmount())
 	}
 	if err := first(); err != nil || reads.Write() != nil || !r.k.Mounted(at) {
 		t.Errorf("the first one is done, %v: the second one reads %v, mounted %v", err, reads.Write(), r.k.Mounted(at))

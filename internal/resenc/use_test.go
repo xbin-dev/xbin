@@ -629,35 +629,23 @@ func TestMountsCounted(t *testing.T) {
 	}
 }
 
-// Drop closes at once what was mounted for him alone; what anybody else has,
-// or has had since, stays as if he had only let go.
+// Drop closes at once what nobody else has; what somebody has stays as if he
+// had only let go.
 func TestDrop(t *testing.T) {
 	r := newRig(t)
 	r.use(db, "a backup").Drop()
 	if r.Mounted("apps~x", "db") {
 		t.Error("a backup's own mount stays")
 	}
-	for name, also := range map[string]func(backup *resenc.Held) (after func()){
-		"somebody has it": func(*resenc.Held) func() { return r.use(db, "apps/x").Release },
-		"somebody had it": func(*resenc.Held) func() { r.use(db, "apps/x").Release(); return func() {} },
-		"it was mounted already": func(b *resenc.Held) func() {
-			b.Drop()
-			r.use(db, "apps/x").Release()
-			return r.use(db, "a backup").Drop
-		},
-	} {
-		b := r.use(db, "a backup")
-		after := also(b)
-		b.Drop()
-		if !r.Mounted("apps~x", "db") {
-			t.Errorf("%s: closed", name)
-		}
-		if after(); !r.Mounted("apps~x", "db") {
-			t.Errorf("%s: closed later", name)
-		}
-		if r.CloseIdle(r.later(time.Hour)); r.Mounted("apps~x", "db") {
-			t.Errorf("%s: it never closes", name)
-		}
+	b, h := r.use(db, "a backup"), r.use(db, "apps/x")
+	if b.Drop(); !r.Mounted("apps~x", "db") {
+		t.Error("it is closed under somebody who has it")
+	}
+	if h.Release(); !r.Mounted("apps~x", "db") {
+		t.Error("it is closed as he lets go")
+	}
+	if r.CloseIdle(r.later(time.Hour)); r.Mounted("apps~x", "db") {
+		t.Error("it never closes")
 	}
 }
 

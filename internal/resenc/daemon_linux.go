@@ -171,9 +171,6 @@ func outputFile() (*os.File, error) {
 // Serving implements Kernel.
 func (g *gocryptfs) Serving(folders ...string) map[string][]Server {
 	out := map[string][]Server{}
-	if noConnection() {
-		return out
-	}
 	for _, d := range daemons(func(cipher string) bool {
 		return slices.ContainsFunc(folders, func(f string) bool { return covers(f, cipher) })
 	}) {
@@ -236,21 +233,6 @@ func (d *daemon) End() error {
 // fuseConnections is where the kernel lists its FUSE connections, a folder
 // for each, named by the device number of its mount.
 const fuseConnections = "/sys/fs/fuse/connections"
-
-// noConnection says that no FUSE connection of the machine is this user's:
-// then nobody serves one of our volumes, and nobody has to be looked for.
-func noConnection() bool {
-	const fusectl = 0x65735543
-	var fs unix.Statfs_t
-	if err := unix.Statfs(fuseConnections, &fs); err != nil || fs.Type != fusectl {
-		return false // the list isn't mounted here (a container): that can't be said
-	}
-	list, err := os.ReadDir(fuseConnections)
-	return err == nil && !slices.ContainsFunc(list, func(c os.DirEntry) bool {
-		fi, err := c.Info()
-		return err != nil || fi.Sys().(*syscall.Stat_t).Uid == uint32(os.Getuid())
-	})
-}
 
 // noteView remembers d's connection from its view, which is mounted at dir.
 func (d *daemon) noteView(dir string) {

@@ -50,12 +50,12 @@ import (
 // held file of xbind's own, an encrypted volume (decrypted view), or a kv
 // file (decrypted values), under its archive path.
 type archiveSource struct {
-	kind   string // tree | file | volume | kv | shut (a volume that nothing opens)
-	prefix string // its path in the archive ("x/" a directory, else a file)
-	rel    string // workspace-relative, in the holding area
-	label  string // volume: its key's label; kv: the label prefix of its buckets
-	view   string // volume: where its view is mounted, absolute (mountHeld)
-	why    string // shut: why
+	kind   string       // tree | file | volume | kv | shut (a volume that nothing opens)
+	prefix string       // its path in the archive ("x/" a directory, else a file)
+	rel    string       // workspace-relative, in the holding area
+	label  string       // volume: its key's label; kv: the label prefix of its buckets
+	view   *resenc.Held // volume: its view (mountHeld)
+	why    string       // shut: why
 }
 
 // heldDirs lists the directories in the held workspace-relative directory
@@ -224,9 +224,9 @@ func archiveReadme(rec *tiledelete.Record, part string, src []archiveSource, by 
 	return w.String()
 }
 
-// streamArchive writes rec's archive of src, whose views are mounted (there:
-// mountHeld), to w: through age to password when one is given.
-func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete.Record, part string, src []archiveSource, there func() error, password []byte, by interface{ Name() string }) error {
+// streamArchive writes rec's archive of src, whose views are mounted
+// (mountHeld), to w: through age to password when one is given.
+func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete.Record, part string, src []archiveSource, password []byte, by interface{ Name() string }) error {
 	var out io.Writer = w
 	var enc io.WriteCloser
 	if len(password) > 0 {
@@ -269,7 +269,7 @@ func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete
 		case "file":
 			err = b.fileHeld(tw, s.prefix, s.rel, now)
 		case "volume":
-			err = b.tarVolume(ctx, tw, s, there, &lost)
+			err = b.tarVolume(ctx, tw, s, &lost)
 		case "kv":
 			err = b.kvHeld(tw, s, rec.Tile, now, &lost)
 		case "shut":
@@ -420,24 +420,14 @@ var heldViews atomic.Int64
 // record's views/ (in data/deleted/<id>, where no sandbox looks), until done.
 // That is before the first byte is sent. Where nothing can be mounted now, that
 // is an answer in words then, and no download that ends short. Where it is this
-// volume alone, it will never be: the archive goes without it, and says so. there
-// says whether a seal took them since: a read that it cuts short fails as at a
-// damaged block.
-func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done func(), there func() error, err error) {
-	var ends []func() error
-	var seals uint64
-	if b.resenc != nil {
-		seals = b.resenc.Seals()
-	}
-	there = func() error {
-		if b.resenc != nil && b.resenc.Seals() != seals {
-			return resenc.ErrMeanwhile
-		}
-		return nil
-	}
+// volume alone, it will never be: the archive goes without it, and says so.
+func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done func(), err error) {
 	done = func() {
-		for _, end := range ends {
-			if err := end(); err != nil {
+		for _, s := range src {
+			if s.view == nil {
+				continue
+			}
+			if err := s.view.Unmount(); err != nil {
 				slog.Warn("tile archive: a volume's view couldn't be taken down; the wipe takes it down first", "tile", rec.Tile, "id", rec.ID, "err", err)
 			}
 		}
@@ -449,25 +439,22 @@ func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done fu
 			continue
 		}
 		view := tiledelete.HoldRel(tiledelete.Dir, rec.ID) + "/views/" + strconv.FormatInt(heldViews.Add(1), 10)
-		var end func() error
 		if b.resenc == nil {
 			err = resenc.ErrNoGocryptfs
 		} else if err = fsutil.MkdirAllIn(b.Reg.Root, view, 0o700); err == nil {
-			s.view = at(view)
-			end, err = b.resenc.MountView(s.label, at(s.rel), s.view)
+			s.view, err = b.resenc.MountView(s.label, at(s.rel), at(view))
 		}
-		if err != nil && b.canMount() && there() == nil {
+		if err != nil && !errors.Is(err, resenc.ErrMeanwhile) && b.canMount() {
 			slog.Warn("tile archive: a volume of its data can't be opened; the archive says so and goes on", "tile", rec.Tile, "id", rec.ID, "volume", s.prefix, "err", err)
 			s.kind, s.why = "shut", "it can't be opened: "+b.hostErr(err).Error()
 			continue
 		}
 		if err != nil {
 			done()
-			return nil, nil, fmt.Errorf("%s can't be mounted to be archived: %w", strings.TrimSuffix(s.prefix, "/"), b.hostErr(err))
+			return nil, fmt.Errorf("%s can't be mounted to be archived: %w", strings.TrimSuffix(s.prefix, "/"), b.hostErr(err))
 		}
-		ends = append(ends, end)
 	}
-	return done, there, nil
+	return done, nil
 }
 
 // canMount reports whether a volume can be mounted now, whichever.
@@ -485,13 +472,14 @@ var probing sync.Mutex
 // tarVolume puts the files of the held volume s, read through its view. From a
 // block on that can't be read, tar fills a file with zeros. Such a file comes
 // a second time, with everything that can be read of it: of two entries with
-// one name an unpacked tar has the last. What it lacks is noted in lost.
-func (b *Broker) tarVolume(ctx context.Context, tw *tar.Writer, s archiveSource, there func() error, lost *backup.Unreadable) error {
-	err := b.confinedTar(ctx, tw, s.prefix, s.view)
+// one name an unpacked tar has the last. What it lacks is noted in lost. A view
+// that is gone (a seal took it) looks like a damaged block, too: it is asked.
+func (b *Broker) tarVolume(ctx context.Context, tw *tar.Writer, s archiveSource, lost *backup.Unreadable) error {
+	err := b.confinedTar(ctx, tw, s.prefix, s.view.Dir)
 	if readErrors(err) {
-		err = damagedAgain(ctx, tw, s, there, lost)
+		err = damagedAgain(ctx, tw, s, lost)
 	}
-	return cmp.Or(err, there())
+	return cmp.Or(err, s.view.Err())
 }
 
 // readErrors reports whether all that kept tar from ending well is that
@@ -516,13 +504,13 @@ func readErrors(err error) bool {
 	return found
 }
 
-func damagedAgain(ctx context.Context, tw *tar.Writer, s archiveSource, there func() error, lost *backup.Unreadable) error {
-	top, err := os.Open(s.view) // under data/deleted, xbind's own
+func damagedAgain(ctx context.Context, tw *tar.Writer, s archiveSource, lost *backup.Unreadable) error {
+	top, err := os.Open(s.view.Dir) // under data/deleted, xbind's own
 	if err != nil {
 		return err
 	}
 	defer top.Close()
-	return lost.Damaged(ctx, s.prefix, top, there, func(rel string, f *os.File, r io.Reader) error {
+	return lost.Damaged(ctx, s.prefix, top, s.view.Err, func(rel string, f *os.File, r io.Reader) error {
 		fi, err := f.Stat()
 		if err != nil {
 			return err

@@ -70,11 +70,6 @@ func (g *gocryptfs) Open(dir string) (*os.Root, error) {
 	return root, nil
 }
 
-// IsMountPoint reports whether dir is itself a mount point (an encrypted
-// view is up there), not the bare directory under it: the runner's check
-// before it binds a volume into a sandbox.
-func IsMountPoint(dir string) bool { return isMounted(dir) }
-
 // isMounted reports whether something is mounted at dir. It costs one call
 // (mountRootAt), so a request may ask it. Only a kernel that can't say has
 // its table of mounts read instead, which grows with every mount of the

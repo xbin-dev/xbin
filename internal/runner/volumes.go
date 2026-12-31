@@ -43,28 +43,22 @@ type VolumeHold struct {
 	Binds map[string]ResBind
 	// Held are the volumes behind them, mounted. A bind of anything else is
 	// refused.
-	Held []*resenc.Held
+	Held resenc.Holds
 }
 
 // Release lets the volumes go. Once is enough, more do no harm.
 func (h *VolumeHold) Release() {
 	if h != nil {
-		for _, v := range h.Held {
-			v.Release()
-		}
+		h.Held.Release()
 	}
 }
 
 // Err says why a volume isn't there any more; nil while all are.
 func (h *VolumeHold) Err() error {
-	if h != nil {
-		for _, v := range h.Held {
-			if err := v.Err(); err != nil {
-				return err
-			}
-		}
+	if h == nil {
+		return nil
 	}
-	return nil
+	return h.Held.Err()
 }
 
 // at is the volume of h whose view is at dir; nil: none is.
