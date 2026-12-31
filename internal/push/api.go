@@ -236,7 +236,7 @@ func (s *Service) APIList(w http.ResponseWriter, r *http.Request) {
 	// restored, an older app was put back, or somebody else has its session).
 	for _, d := range s.st.phoneHolds(user, auth.PrincipalOf(r), strings.Split(r.URL.Query().Get("secrets"), ",")) {
 		if d.Secret != nil {
-			s.o.Log.Info("push: a phone's notifications are sealed with a new secret", "user", d.User, "device", d.DeviceID, "secret", d.Secret.ID)
+			s.o.Log.Info("push: a phone's notifications are sealed with another secret", "user", d.User, "device", d.DeviceID, "secret", d.Secret.ID)
 		} else {
 			s.o.Log.Warn("push: a phone doesn't name the secret its notifications were sealed with; they are sealed to its X25519 key alone until it makes another",
 				"user", d.User, "device", d.DeviceID)

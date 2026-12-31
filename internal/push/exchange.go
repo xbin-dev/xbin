@@ -65,18 +65,24 @@ func (d *Device) secret() []byte {
 }
 
 // holds takes the phone's word for which secrets it has, by id: the one made
-// last is used from when the phone has it, the one in use stays while the
-// phone has it, and else there is none — the phone was restored from a
-// backup, or runs an app from before secrets, which names none. Reports
-// whether that changed anything.
+// last is used from when the phone has it, and the one in use stays while the
+// phone has it. A phone that names the one before it and not the one in use
+// gets the one before it again: it came back from a backup, or this look was
+// sent before it had the new one and came late (the app looks from several
+// places at once), and it must be none the worse for that. Else there is
+// none — the phone was restored from further back, or runs an app from
+// before secrets, which names none. Reports whether that changed anything.
 func (d *Device) holds(ids []string) bool {
+	has := func(s *Secret) bool { return s != nil && slices.Contains(ids, s.ID) }
 	switch {
-	case d.NextSecret != nil && slices.Contains(ids, d.NextSecret.ID):
-		d.Secret, d.NextSecret = d.NextSecret, nil
-	case d.Secret != nil && !slices.Contains(ids, d.Secret.ID):
-		d.Secret = nil
-	default:
+	case has(d.NextSecret):
+		d.PrevSecret, d.Secret, d.NextSecret = d.Secret, d.NextSecret, nil
+	case d.Secret == nil || has(d.Secret):
 		return false
+	case has(d.PrevSecret):
+		d.Secret, d.PrevSecret = d.PrevSecret, d.Secret
+	default:
+		d.Secret, d.PrevSecret = nil, nil
 	}
 	return true
 }

@@ -347,8 +347,10 @@ GET    /devices/push?secrets=<id>,…      a signed-in person. {workspace, enabl
                                          own. secrets: which secrets the calling
                                          app holds for its own registration, the
                                          ids; its pushes are sealed with none
-                                         but those, and with none at all when it
-                                         doesn't say (an app from before them).
+                                         but those (the one in use, else the
+                                         one before it), and with none at all
+                                         when it doesn't say (an app from before
+                                         them).
                                          secretId: the one in use; absent: the
                                          X25519 key alone.
                                          features: what this xbind's push

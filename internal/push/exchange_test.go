@@ -196,11 +196,31 @@ func TestSecretLost(t *testing.T) {
 	}
 	restore(now)
 
-	// The phone comes back from a backup of its own, without the last one.
+	// The phone comes back from a backup of its own, without the last one,
+	// or a look it sent before it had the last one comes late: the one before
+	// is used again, which it has. A look that names both changes nothing
+	// then, and the next secret takes over as ever.
 	had := ph.secrets
 	ph.secrets = had[1:]
+	if got := ph.look(); got != had[1].ID || ph.opens() != had[1].ID {
+		t.Fatalf("a phone with the secret before the one in use: listed %q, want %q", got, had[1].ID)
+	}
+	ph.secrets = had
+	if got := ph.look(); got != had[1].ID || ph.opens() != had[1].ID {
+		t.Fatalf("…and then with both: listed %q, want %q", got, had[1].ID)
+	}
+	keep()
+	if got := ph.look(); got != ph.secrets[0].ID {
+		t.Fatalf("the next secret: listed %q, want %q", got, ph.secrets[0].ID)
+	}
+
+	// From a backup further back, with neither of the two: the X25519 key
+	// alone, which it opens.
+	keep()
+	had = ph.secrets
+	ph.secrets = had[2:]
 	if got := ph.look(); got != "" || ph.opens() != "" {
-		t.Fatalf("a phone without the secret in use: listed %q", got)
+		t.Fatalf("a phone without the secret in use and the one before: listed %q", got)
 	}
 	ph.secrets = had
 	keep()
@@ -237,7 +257,7 @@ func TestSecretChangesAreLogged(t *testing.T) {
 	ph.secrets = []Secret{a}
 	ph.look()
 	ph.look() // (nothing changed: nothing said)
-	if n := count("sealed with a new secret"); n != 1 || !strings.Contains(logs.String(), "secret="+a.ID) || !strings.Contains(logs.String(), "device=dev-1") {
+	if n := count("sealed with another secret"); n != 1 || !strings.Contains(logs.String(), "secret="+a.ID) || !strings.Contains(logs.String(), "device=dev-1") {
 		t.Fatalf("a new secret: %d lines\n%s", n, logs.String())
 	}
 	if count("level=WARN") != 0 {

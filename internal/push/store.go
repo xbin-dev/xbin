@@ -39,9 +39,11 @@ type Device struct {
 	LastSent  int64    `json:"lastSent,omitempty"`
 	// Secret is what its pushes are sealed with beside PublicKey (nil: an app
 	// from before it), NextSecret one the phone hasn't said it has yet: not
-	// used until then (exchange.go).
+	// used until then, PrevSecret the one Secret took over from, for a phone
+	// that turns out to have that one alone (exchange.go).
 	Secret     *Secret `json:"secret,omitempty"`
 	NextSecret *Secret `json:"nextSecret,omitempty"`
+	PrevSecret *Secret `json:"prevSecret,omitempty"`
 	// Bound is the relay epoch (Service.epoch) the handle last delivered
 	// under: the relay bound it to that relay workspace, so under another
 	// one it can never deliver again.
@@ -238,7 +240,7 @@ func (s *store) upsert(d Device, now int64, start *string, agentStart ...*string
 		cur.StartHandle, cur.Activities, cur.AgentStartHandle = "", nil, ""
 	}
 	if cur.PublicKey != d.PublicKey { // the phone lost its keys: the secrets with them
-		cur.Secret, cur.NextSecret = nil, nil
+		cur.Secret, cur.NextSecret, cur.PrevSecret = nil, nil, nil
 	}
 	if d.NextSecret != nil {
 		cur.NextSecret = d.NextSecret

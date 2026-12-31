@@ -109,11 +109,16 @@ Three parties:
    That is what the workspace goes by, for this login's own registration:
    - the one made last is used from the first look that names it;
    - the one in use stays in use while it is named;
-   - a look that doesn't name it ends it: the phone came back from a backup,
-     or an app from before secrets was put back on it (its look has no
-     `secrets`). Its notifications are sealed to the X25519 key alone again,
-     which every app opens, until the next exchange. So does a registration
-     with another `publicKey`.
+   - a look that names the one before it and not the one in use puts the one
+     before it in use again: the phone came back from a backup, or the look
+     was sent before the phone had the new one and came late. The workspace
+     keeps that one former secret for this;
+   - a look that names neither ends it: the phone came back from a backup
+     further back, or an app from before secrets was put back on it (its
+     look has no `secrets`). Its notifications are sealed to the X25519 key
+     alone again, which every app opens, until the next exchange. So does a
+     registration with another `publicKey`. xbind's log has a line for each
+     change, a warning for this one.
 
    The answer's `secretId` is the one in use; none: the X25519 key alone. In
    the list:
@@ -429,7 +434,12 @@ it: `v` stays 1, for the relay takes no other.
 `S || shared` is a hybrid shared secret as NIST SP 800-56C Rev. 2 §2 has it.
 Whoever records envelopes needs `S`, which ML-KEM-768 protects. Whoever gets
 at `S` later, from the server's disk or a copy of it, still needs the
-agreement, whose `e` nobody has any more.
+agreement, whose `e` nobody has any more. Both together, a copy of the
+workspace's store and a way to break X25519, open what was recorded under
+the two secrets that copy holds, the one in use and the one before it: two
+weeks or so for a phone that is opened every week. A phone still opens what
+is sealed to its X25519 key alone, so the secret keeps envelopes closed; it
+does not prove who sealed one.
 
 Opening (the extension), with the device private key `r`, once with each
 secret the phone holds for the workspace and once without:
