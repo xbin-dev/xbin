@@ -40,6 +40,8 @@ const SDKModule = "github.com/xbin-dev/xbin/sdk"
 // buildGo is the lowest go line of a generated go.work, a build's and the
 // root's (goModules). A module the go.work uses whose go line is higher
 // raises it — the go command refuses a go.work older than a module it uses.
+// It decides which defaults of Go a tile's program has, too: before 1.24 its
+// TLS had no post-quantum key exchange (TestATilesTLSIsHybrid).
 const buildGo = "1.24"
 
 // Module is a Go module a tile's build may use.
