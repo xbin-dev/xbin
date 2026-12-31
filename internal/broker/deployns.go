@@ -113,6 +113,7 @@ type nsTable struct {
 	gates map[nsID]*sync.RWMutex
 	doors map[nsID]int             // how many acts wait for a gate: nobody new goes through it meanwhile
 	uses  map[nsID]map[*nsUse]bool // the requests and backups at work on it (cutoff.go)
+	part  map[nsID]bool            // main's data that an act left partial (partialAlerts)
 	kv    map[string]*sync.RWMutex // kvGate, by resKeys.quotaKey
 }
 
@@ -122,7 +123,7 @@ func (b *Broker) nsTab() *nsTable {
 	if t, ok := nsTables.Load(b.Reg.Root); ok {
 		return t.(*nsTable)
 	}
-	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, doors: map[nsID]int{}, uses: map[nsID]map[*nsUse]bool{}, kv: map[string]*sync.RWMutex{}})
+	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, doors: map[nsID]int{}, uses: map[nsID]map[*nsUse]bool{}, part: map[nsID]bool{}, kv: map[string]*sync.RWMutex{}})
 	return t.(*nsTable)
 }
 
@@ -275,10 +276,22 @@ func (b *Broker) nsStartBlockedID(id nsID) error {
 	case err != nil:
 		return err
 	case ok && m.State == nsPartial:
-		return fmt.Errorf("%s of %s for %s failed at %s: reset or seed again",
-			cmp.Or(m.Failed, "seed"), scope, id.dep, cmp.Or(m.Step, "an unknown step"))
+		return fmt.Errorf("%s of %s for %s failed at %s: %s",
+			cmp.Or(m.Failed, "seed"), scope, id.dep, cmp.Or(m.Step, "an unknown step"), b.again(id, m))
 	}
 	return nil
+}
+
+// again is what helps where an act left id's data partial. A primary's can only be
+// restored: nobody resets or seeds it.
+func (b *Broker) again(id nsID, m nsMeta) string {
+	switch {
+	case m.Failed != "restore":
+		return "reset or seed again"
+	case b.scopePrimary(id.scope) == id.dep:
+		return "restore it again"
+	}
+	return "restore it again, or reset or seed it"
 }
 
 // ---- ns.json ----
@@ -346,7 +359,11 @@ func (b *Broker) updateNS(id nsID, create bool, fn func(*nsMeta)) error {
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(filepath.Join(dir, nsMetaFile), append(data, '\n'), 0o600)
+	err = fsutil.WriteFileAtomic(filepath.Join(dir, nsMetaFile), append(data, '\n'), 0o600)
+	if err == nil {
+		b.notePartial(id, m)
+	}
+	return err
 }
 
 // ---- claimants and the state ----
@@ -725,6 +742,7 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	b.notePartial(id, m)
 	claimed, stamp := b.DeploymentsOf == nil || len(b.claimants(id.scope, id.dep)) > 0, nowStamp(now)
 	note := func(op string, set func(m *nsMeta)) error {
 		err := b.updateNS(id, false, func(m *nsMeta) {

@@ -21,7 +21,6 @@ package broker
 // its way that doesn't end it is refused, and the download beside it goes on.
 
 import (
-	"cmp"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -99,9 +98,8 @@ func (b *Broker) cutUsers(act string, used *resenc.InUseError, folders []string)
 		}
 	}
 	b.cutOff(act, func(id nsID, _ string) bool {
-		k, err := nsKeysFor(id.scope, id.dep, id.pkey)
-		at := cmp.Or(k.NS, k.DirKey) + "/"
-		return err == nil && slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(at, f+"/") || strings.HasPrefix(f+"/", at) })
+		at := nsFolder(id) + "/"
+		return at != "/" && slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(at, f+"/") || strings.HasPrefix(f+"/", at) })
 	})
 	return true
 }

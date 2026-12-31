@@ -19,6 +19,7 @@ package broker
 // archiver, is cut off after a while (cutoff.go).
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -118,6 +119,16 @@ func (b *Broker) gates(act string, ids ...nsID) (release func(), err error) {
 			return nil, nsErr(http.StatusConflict, deployments.KindState, "somebody is still writing to the data of "+b.whoseData(left[0])+", so nothing was changed. Try again when it is done")
 		}
 	}
+}
+
+// nsFolder is the folder of all of id's volumes, as an act names it; "": it can
+// have none.
+func nsFolder(id nsID) string {
+	k, err := nsKeysFor(id.scope, id.dep, id.pkey)
+	if err != nil {
+		return ""
+	}
+	return cmp.Or(k.NS, k.DirKey)
 }
 
 // waitForVolumes waits until nobody has the volumes in folders: they are

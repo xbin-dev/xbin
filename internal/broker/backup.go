@@ -690,7 +690,7 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		server.WriteError(w, http.StatusBadGateway, err.Error())
+		server.WriteError(w, restoreStatus(err), err.Error())
 		return
 	}
 	// A restored component is enabled + rescanned/provisioned.
@@ -706,6 +706,15 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	m.answer(out)
 	server.WriteJSON(w, http.StatusOK, out)
+}
+
+// restoreStatus is the status of a restore that failed: 409 while somebody else
+// is at the tile's data, else 502.
+func restoreStatus(err error) int {
+	if no := (*deployments.Error)(nil); errors.As(err, &no) {
+		return no.Status
+	}
+	return http.StatusBadGateway
 }
 
 // answer adds what a restore left out to its answer: sandboxesSkipped,

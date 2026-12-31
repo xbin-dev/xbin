@@ -1074,6 +1074,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    person's partition whose and the
                                    resource. No dismiss: it goes once a
                                    mount works, or with the volume.
+                                   Kind partial-data (warn, to the same): an act
+                                   on main's data of tile didn't come to its end
+                                   (it failed, or xbind was stopped in it), so
+                                   that isn't whole; the act, why, and what to
+                                   do. No dismiss: it goes with the act that puts
+                                   it right.
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's

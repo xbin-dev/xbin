@@ -613,7 +613,8 @@ own, so testing against it never touches what everyone else sees.
   requests answer 503 with `Retry-After`, the deployments using it don't
   start, and another such act answers 409. One cut short leaves the data
   partial, and its deployments refuse to start (`<act> of <scope> for <name>
-  failed at <step>: reset or seed again`) until a reset or a new seed. The
+  failed at <step>: reset or seed again`; after a restore: `restore it again, or
+  reset or seed it`) until one of those is done. The
   state shows as `original` (`main`, untouched), `empty`, `seeded`,
   `restored` or `partial`.
 - **Removal.** Removing a deployment deletes its data only with the scope's

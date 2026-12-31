@@ -190,8 +190,19 @@ func (v *unreadableVolume) text() string {
 }
 
 // volumeAlerts is what admins, and the shell an admin drives, see of encrypted
-// volumes.
-func (b *Broker) volumeAlerts() []Alert { return append(b.unmountable(), b.lostFiles.alerts()...) }
+// volumes, and of data that an act left half done (restoredata.go).
+func (b *Broker) volumeAlerts() []Alert {
+	return slices.Concat(b.unmountable(), b.lostFiles.alerts(), b.partialAlerts())
+}
+
+// brief is a reason as an alert has it: on one line, and not all of a long one.
+func brief(why string) string {
+	why = strings.Join(strings.Fields(why), " ")
+	if r := []rune(why); len(r) > mostOfWhy {
+		why = string(r[:mostOfWhy]) + "…"
+	}
+	return why
+}
 
 // alerts is what admins see: a volume each, and how many more there are.
 func (u *unreadableFiles) alerts() (out []Alert) {
@@ -236,10 +247,7 @@ func (b *Broker) unmountable() (out []Alert) {
 		if inner := errors.Unwrap(err); inner != nil {
 			err = inner // without the volume's name
 		}
-		why := strings.Join(strings.Fields(b.hostErr(err).Error()), " ")
-		if r := []rune(why); len(r) > mostOfWhy {
-			why = string(r[:mostOfWhy]) + "…"
-		}
+		why := brief(b.hostErr(err).Error())
 		of[why] = append(of[why], key)
 	}
 	whys := slices.Sorted(maps.Keys(of))
