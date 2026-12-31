@@ -139,7 +139,7 @@ import Testing
     @Test func bothKeysSign() async throws {
         let keys = FakeKeys()
         await keys.add(enrolledRecord().id)
-        for second in [DeviceSignature.Second(publicKey: Data([1, 2]), signature: Data([3])), nil] {
+        for second in [DeviceSignature.Second(publicKey: Data([1, 2]), signature: Data([3]), proof: Data([4])), nil] {
             let s = FakeServer()
             await deviceLoginRoutes(s)
             await keys.setSecond(second)
@@ -148,7 +148,7 @@ import Testing
             await auth.observeSignIns { e in lines.mutate { $0.append(e.logLine) } }
             _ = try await auth.signIn()
             let sent = body(try #require(await s.log.last { $0.path == "/login/device" }))
-            #expect(sent["mldsa65"] == (second == nil ? nil : ["publicKey": "AQI", "signature": "Aw"]))
+            #expect(sent["mldsa65"] == (second == nil ? nil : ["publicKey": "AQI", "signature": "Aw", "proof": "BA"]))
             #expect(lines.value.contains { $0.contains(second == nil ? "with the P-256 key;" : "with both keys (P-256, ML-DSA-65);") })
         }
     }

@@ -149,7 +149,7 @@ actor SoftwareKeys: DeviceKeyStore {
     func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature {
         prompts += 1
         guard let k = keys[workspace] else { throw SignInError.keyUnavailable("no key") }
-        return DeviceSignature(p256: try k.sign(message), mldsa65: alone ? nil : try second.sign(message))
+        return DeviceSignature(p256: try k.sign(message), mldsa65: alone ? nil : try second.sign(message, vouched: k))
     }
     func deleteKey(workspace: String) async { keys[workspace] = nil }
 }

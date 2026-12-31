@@ -37,6 +37,12 @@ import Testing
         #expect(spki.suffix(65) == x963)
         let sig = try #require(Base64URL.decode(try str("signature")))
         #expect(DeviceLogin.isDERSignature(sig))
+        // What the P-256 key signs for the second key: the message, a line
+        // of its own and the key's SHA-256.
+        let second = try #require(v["mldsa65"])
+        let secondKey = try #require(second["publicKey"]?.stringValue.flatMap(Base64URL.decode))
+        #expect(String(decoding: DeviceLogin.secondKeyMessage(msg, publicKey: secondKey), as: UTF8.self) == second["proofMessage"]?.stringValue)
+        #expect(second["proofMessage"]?.stringValue == (try str("message")) + "\nxbin-device-second-key-v1\n" + (second["digest"]?.stringValue ?? ""))
         // A trailing slash (or any other change) is a different message.
         #expect(try DeviceLogin.message(origin: str("origin") + "/", deviceId: str("deviceId"), nonce: str("nonce")) != msg)
 

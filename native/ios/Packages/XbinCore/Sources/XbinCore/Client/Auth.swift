@@ -98,10 +98,16 @@ public struct DeviceSignature: Sendable, Equatable {
     public struct Second: Sendable, Equatable {
         public var publicKey: Data
         public var signature: Data
+        /// The P-256 key's signature over
+        /// ``DeviceLogin/secondKeyMessage(_:publicKey:)``, ASN.1 DER: its
+        /// word that this key is the device's. The workspace takes no
+        /// second key without it.
+        public var proof: Data
 
-        public init(publicKey: Data, signature: Data) {
+        public init(publicKey: Data, signature: Data, proof: Data) {
             self.publicKey = publicKey
             self.signature = signature
+            self.proof = proof
         }
     }
 
@@ -550,7 +556,8 @@ public actor WorkspaceAuth {
                                            "signature": .string(Base64URL.encode(signature.p256))]
         if let second = signature.mldsa65 { // (an xbind from before it ignores it)
             fields["mldsa65"] = ["publicKey": .string(Base64URL.encode(second.publicKey)),
-                                 "signature": .string(Base64URL.encode(second.signature))]
+                                 "signature": .string(Base64URL.encode(second.signature)),
+                                 "proof": .string(Base64URL.encode(second.proof))]
         }
         let body = JSONValue.object(fields)
         let r = try await ask(.json("POST", AppAuthRoute.deviceLogin, body),

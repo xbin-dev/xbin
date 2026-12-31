@@ -47,8 +47,8 @@ struct EnclaveKeyStore: DeviceKeyStore {
             try await FakeSignInPrompt.ask(reason, workspace: workspace) // (a UI test's stand-in for the prompt, else nothing: D408)
             #endif
             do {
-                return DeviceSignature(p256: try SoftwareDeviceKey(rawRepresentation: blob).sign(message),
-                                       mldsa65: Self.second(message, workspace: workspace))
+                let key = try SoftwareDeviceKey(rawRepresentation: blob)
+                return DeviceSignature(p256: try key.sign(message), mldsa65: Self.second(message, workspace: workspace, first: key))
             } catch {
                 throw SignInError.keyUnavailable(error.localizedDescription)
             }
@@ -58,7 +58,7 @@ struct EnclaveKeyStore: DeviceKeyStore {
             do {
                 let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob, authenticationContext: ctx)
                 return DeviceSignature(p256: try key.signature(for: message).derRepresentation,
-                                       mldsa65: Self.second(message, workspace: workspace, confirmed: ctx))
+                                       mldsa65: Self.second(message, workspace: workspace, confirmed: ctx, first: key))
             } catch {
                 throw Self.map(error)
             }
@@ -66,21 +66,26 @@ struct EnclaveKeyStore: DeviceKeyStore {
         }.value
     }
 
-    /// The second key's signature; it is made when the workspace has none.
-    /// nil when it can't be had: the sign-in goes on with the first alone.
+    /// The second key's signature, and `first`'s that it is this device's
+    /// (`DeviceLogin.secondKeyMessage`); the key is made when the workspace
+    /// has none. nil when it can't be had: the sign-in goes on with the
+    /// first alone.
     #if targetEnvironment(simulator)
-    private static func second(_ message: Data, workspace: String) -> DeviceSignature.Second? {
+    private static func second(_ message: Data, workspace: String, first: SoftwareDeviceKey) -> DeviceSignature.Second? {
         if let seed = Keychain.read(service: secondService, account: workspace) {
-            return try? SoftwareSecondKey(seed: seed).sign(message)
+            return try? SoftwareSecondKey(seed: seed).sign(message, vouched: first)
         }
         guard let key = try? SoftwareSecondKey(), Keychain.write(key.seed, service: secondService, account: workspace) else { return nil }
-        return try? key.sign(message)
+        return try? key.sign(message, vouched: first)
     }
     #else
     /// `ctx` is what the person confirmed for the first key. It counts for
-    /// this one, too, and may show nothing more: one prompt, whatever happens.
-    private static func second(_ message: Data, workspace: String, confirmed ctx: LAContext) -> DeviceSignature.Second? {
+    /// this one and for the first key's second signature, too, and may show
+    /// nothing more: one prompt, whatever happens.
+    private static func second(_ message: Data, workspace: String, confirmed ctx: LAContext,
+                               first: SecureEnclave.P256.Signing.PrivateKey) -> DeviceSignature.Second? {
         ctx.interactionNotAllowed = true
+        let pub: Data, signature: Data
         do {
             let key: SecureEnclave.MLDSA65.PrivateKey
             if let blob = Keychain.read(service: secondService, account: workspace) {
@@ -89,7 +94,8 @@ struct EnclaveKeyStore: DeviceKeyStore {
                 key = try guarded { try .init(accessControl: $0, authenticationContext: ctx) }
                 guard Keychain.write(key.dataRepresentation, service: secondService, account: workspace) else { return nil }
             }
-            return .init(publicKey: key.publicKey.rawRepresentation, signature: try key.signature(for: message))
+            pub = key.publicKey.rawRepresentation
+            signature = try key.signature(for: message)
         } catch {
             // One that is no good is made anew at the next sign-in; not one
             // that only wanted to ask (a key from before Face ID was set up).
@@ -99,6 +105,9 @@ struct EnclaveKeyStore: DeviceKeyStore {
             }
             return nil
         }
+        // (the second key stays whatever becomes of this: it signed)
+        guard let proof = try? first.signature(for: DeviceLogin.secondKeyMessage(message, publicKey: pub)).derRepresentation else { return nil }
+        return .init(publicKey: pub, signature: signature, proof: proof)
     }
 
     /// A new enclave key that Face ID or Touch ID guards, with the biometrics

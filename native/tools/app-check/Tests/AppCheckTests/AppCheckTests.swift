@@ -150,15 +150,26 @@ func hex(_ s: String) -> Data {
         let v = try #require(file["mldsa65"])
         let msg = Data(try #require(file["message"]?.stringValue).utf8)
         let key = try SoftwareSecondKey(seed: hex(try #require(v["seedHex"]?.stringValue)))
-        let theirs = DeviceSignature.Second(publicKey: try b64(v["publicKey"]), signature: try b64(v["signature"]))
+        let first = try SoftwareDeviceKey(rawRepresentation: hex(try #require(file["privateScalarHex"]?.stringValue)))
+        let theirs = DeviceSignature.Second(publicKey: try b64(v["publicKey"]), signature: try b64(v["signature"]), proof: try b64(v["proof"]))
         #expect(key.key.publicKey.rawRepresentation == theirs.publicKey)
         #expect(Base64URL.encode(Data(SHA256.hash(data: theirs.publicKey))) == v["digest"]?.stringValue)
-        let ours = try key.sign(msg)
+        // what the first key signs for the second: the message and two lines
+        #expect(DeviceLogin.secondKeyMessage(msg, publicKey: theirs.publicKey) == Data(try #require(v["proofMessage"]?.stringValue).utf8))
+        let ours = try key.sign(msg, vouched: first)
         for s in [theirs, ours] {
             #expect(s.publicKey.count == 1952 && s.signature.count == 3309)
-            #expect(SoftwareSecondKey.verify(s, message: msg) && !SoftwareSecondKey.verify(s, message: msg + Data([0])))
+            #expect(SoftwareSecondKey.verify(s, message: msg, first: first.publicKeySPKI))
+            #expect(!SoftwareSecondKey.verify(s, message: msg + Data([0]), first: first.publicKeySPKI))
         }
-        #expect(!SoftwareSecondKey.verify(.init(publicKey: try SoftwareSecondKey().sign(msg).publicKey, signature: ours.signature), message: msg))
+        // Another key under this one's signature, or under this one's proof,
+        // isn't the device's; nor is this one when another P-256 key vouches.
+        let other = try SoftwareSecondKey().sign(msg, vouched: first)
+        #expect(!SoftwareSecondKey.verify(.init(publicKey: other.publicKey, signature: ours.signature, proof: other.proof), message: msg, first: first.publicKeySPKI))
+        #expect(!SoftwareSecondKey.verify(.init(publicKey: other.publicKey, signature: other.signature, proof: ours.proof), message: msg, first: first.publicKeySPKI))
+        #expect(!SoftwareSecondKey.verify(try key.sign(msg, vouched: SoftwareDeviceKey()), message: msg, first: first.publicKeySPKI))
+        // The proof is no sign-in: it isn't a signature over the message.
+        #expect(!SoftwareDeviceKey.verify(signature: ours.proof, message: msg, publicKeySPKI: first.publicKeySPKI))
     }
 }
 
