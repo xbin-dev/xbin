@@ -1067,16 +1067,18 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    registered, to admins and the shell an
                                    admin drives; no dismiss (it goes when
                                    push is on or nothing is registered).
-                                   Kind unreadable-file (warn): a program
-                                   read a file of an encrypted volume and
-                                   got an I/O error, to admins and the
-                                   shell an admin drives. The message says
-                                   the tile, the resource and the file; of
-                                   a person's partition whose it is and
-                                   the resource, never a name in it. tile
-                                   is the volume's scope. Each file once
-                                   while xbind runs, ten at once; dismiss
-                                   /unreadable-files/dismiss?id=<n>
+                                   Kind unreadable-file (warn): files of an
+                                   encrypted volume that a program couldn't
+                                   read, to admins and the shell an admin
+                                   drives. One for each volume: how many
+                                   files, the tile, the resource and the
+                                   first three names; of a person's
+                                   partition whose it is and the resource,
+                                   never a name in it. tile is the volume's
+                                   scope. Each file once while xbind runs;
+                                   ten volumes at once, one more alert
+                                   counts the others. dismiss
+                                   /unreadable-files/dismiss?volume=<v>&files=<n>
                                    (/docs/resources.md §Encryption at
                                    rest).
                                    An alert about a deployment's data beyond
@@ -1155,9 +1157,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    the owner token's); each lasts while
                                    its cause does (docs/protocol/tiles.md
                                    §Tile names)
-POST   /unreadable-files/dismiss  admin, or the shell an admin drives. ?id=<n>
-                                   ends that alert of kind unreadable-file,
-                                   without it all of them → {dismissed:
-                                   how many there were}. The same file isn't
-                                   told again while xbind runs.
+POST   /unreadable-files/dismiss  admin, or the shell an admin drives. Ends
+                                   an alert of kind unreadable-file, whose
+                                   dismiss is this with ?volume=<v>&files=<n>:
+                                   that volume's, for the n files it had (one
+                                   that came to it since stays). Without a
+                                   volume all of them → {dismissed: how many
+                                   files}. A file isn't told again while
+                                   xbind runs.
 ```

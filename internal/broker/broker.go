@@ -120,7 +120,7 @@ type Broker struct {
 	partRun       partitionRunSlot // the runner's side of people's partitions (partitionwire.go)
 	pbind         personalBindSlot // people's personal binds (personalbind.go, PD-54)
 
-	lostFiles unreadableFiles // files of encrypted volumes that can't be read (volumeevents.go)
+	troubles volumeTroubles // what the encrypted volumes' gocryptfs say of files (volumeevents.go)
 
 	// edgeTallies: (tile, deployment, edge) → *edgeTally, refused and clamped calls (edgepolicy.go).
 	edgeTallies sync.Map
