@@ -1545,12 +1545,20 @@ func TestHoldStackServerThatHasStopped(t *testing.T) {
 	own, raw := stackClone(t, hd, "own"), stackClone(t, hd, "raw")
 	defer own.Close()
 	defer raw.Close()
-	fds := func() int {
+	// what is open, by its number and what it leads to: a count would miss a clone
+	// that is kept where something of an earlier test is closed meanwhile, or fail
+	fds := func() map[string]bool {
 		ents, err := os.ReadDir("/proc/self/fd")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(ents)
+		open := map[string]bool{}
+		for _, e := range ents {
+			if to, err := os.Readlink("/proc/self/fd/" + e.Name()); err == nil { // (the look's own is closed by now)
+				open[e.Name()+" "+to] = true
+			}
+		}
+		return open
 	}
 	before := fds()
 	old := holdWait
@@ -1656,8 +1664,10 @@ func TestHoldStackServerThatHasStopped(t *testing.T) {
 	if left != 0 {
 		t.Fatalf("%d of the given-up requests' answers were not drained", left)
 	}
-	if now := fds(); now != before {
-		t.Fatalf("%d descriptors open, %d before: a late answer's clone was kept", now, before)
+	for fd := range fds() {
+		if !before[fd] {
+			t.Fatalf("descriptor %s wasn't open before: a late answer's clone was kept", fd)
+		}
 	}
 	if out := stackRun(t, rootfs, hd, "own", `cat ~/f`); !strings.Contains(out, "x") {
 		t.Fatalf("the home after it all:\n%s", out)
