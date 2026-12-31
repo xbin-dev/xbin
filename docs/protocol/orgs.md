@@ -403,7 +403,7 @@ POST   /partitions/limits         admin (the admin console: when the
                                    per-namespace one holds. → {tile?,
                                    limits?: {maxRunning, byMemory, atMost?,
                                    running, fits, takesBytes, budgetBytes,
-                                   eachBytes, partitionBytes}, workspace:
+                                   partitionBytes}, workspace:
                                    {maxRunning, byMemory, atMost?} (and
                                    running, fits, takesBytes, budgetBytes
                                    for an admin), defaults: {maxRunning,
@@ -419,8 +419,7 @@ POST   /partitions/limits         admin (the admin console: when the
                                    how many there is memory for now,
                                    whatever number is set; the defaults'
                                    too. takesBytes of budgetBytes: what
-                                   they take and may take together;
-                                   eachBytes: what one more is reckoned at.
+                                   they take and may take together.
                                    partitionBytes 0 = none set. The
                                    tile's own credentials 403, an unknown
                                    tile 404. Kept in

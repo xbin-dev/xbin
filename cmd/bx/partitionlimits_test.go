@@ -11,20 +11,18 @@ import (
 // number alone.
 func TestLimitsLines(t *testing.T) {
 	for _, tc := range []struct{ name, answer, want string }{
-		{"memory decides", `{"maxRunning":43,"byMemory":true,"running":3,"fits":43,"takesBytes":78643200,"budgetBytes":1073741824,"eachBytes":26214400,"partitionBytes":0}`,
+		{"memory decides", `{"maxRunning":43,"byMemory":true,"running":3,"fits":43,"takesBytes":78643200,"budgetBytes":1073741824,"partitionBytes":0}`,
 			`apps/x: as many people's instances at once as there is memory for, 43 as things are now
   running now: 3
   their memory: 75.0MB of 1.0GB
-  one more takes about 25.0MB
   data of each person: no per-partition ceiling`},
 		{"a manager's number that is more than fits now", `{"maxRunning":43,"byMemory":true,"atMost":60,"partitionBytes":0}`,
 			`apps/x: as many people's instances at once as there is memory for, 43 as things are now, and never more than 60
   data of each person: no per-partition ceiling`},
-		{"a number", `{"maxRunning":20,"byMemory":false,"atMost":20,"running":3,"fits":43,"takesBytes":78643200,"budgetBytes":1073741824,"eachBytes":26214400,"partitionBytes":1048576}`,
+		{"a number", `{"maxRunning":20,"byMemory":false,"atMost":20,"running":3,"fits":43,"takesBytes":78643200,"budgetBytes":1073741824,"partitionBytes":1048576}`,
 			`apps/x: at most 20 people's instances at once
   running now: 3 (there is memory for 43)
   their memory: 75.0MB
-  one more takes about 25.0MB
   data of each person: 1.0MB`},
 		{"who may not see how many run", `{"maxRunning":43,"byMemory":true,"partitionBytes":0}`,
 			`apps/x: as many people's instances at once as there is memory for, 43 as things are now

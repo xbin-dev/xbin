@@ -141,7 +141,7 @@ test('an overview row\'s flags', () => {
 });
 
 test('how many of a tile\'s people run at once', () => {
-  const memory = { maxRunning: 43, byMemory: true, running: 3, fits: 43, takesBytes: 512 * 1024 * 1024, budgetBytes: 1024 ** 3, eachBytes: 1, partitionBytes: 0 };
+  const memory = { maxRunning: 43, byMemory: true, running: 3, fits: 43, takesBytes: 512 * 1024 * 1024, budgetBytes: 1024 ** 3, partitionBytes: 0 };
   assert.deepEqual(roomOf(memory), { byMemory: true, fill: 0.5, parts: ['3 running', 'room for 40 more', '512 MB of 1.0 GB'] });
   assert.deepEqual(roomOf({ ...memory, maxRunning: 6, atMost: 6, byMemory: false }), { byMemory: false, fill: 0.5, parts: ['3 running', 'at once: 6', '512 MB'] },
     'a number asks nothing of the memory');

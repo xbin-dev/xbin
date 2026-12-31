@@ -35,9 +35,6 @@ func limitsLines(who string, l map[string]any) []string {
 		}
 		out = append(out, s, takes)
 	}
-	if _, ok := l["eachBytes"]; ok {
-		out = append(out, "  one more takes about "+size("eachBytes"))
-	}
 	if b, ok := l["partitionBytes"]; ok {
 		out = append(out, "  data of each person: "+bytesOrNone(fnum(b)))
 	}
