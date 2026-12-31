@@ -302,7 +302,7 @@ func TestPolicyOffDuringStart(t *testing.T) {
 // A definition is checked again at every start: a mount the tile no
 // longer holds fails the start, with the reason.
 func TestStartRevalidates(t *testing.T) {
-	mounts := fakeMounts{"apps/mgr res:apps/mgr/work": {Src: "/x/work", Role: "writer", Kind: "filesystem", Ready: true}}
+	mounts := fakeMounts{"apps/mgr res:apps/mgr/work": {Role: "writer", Kind: "filesystem"}}
 	fe := newFakeEnv(t, func(o *Options) { o.Deps.Mounts = mounts })
 	fe.create(map[string]any{"name": "sb-1", "mode": "namespace", "mounts": []any{map[string]any{"res": "res:apps/mgr/work", "at": "/mnt/work"}}})
 	delete(mounts, "apps/mgr res:apps/mgr/work") // the grant revoked, say

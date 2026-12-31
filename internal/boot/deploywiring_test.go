@@ -64,6 +64,7 @@ func TestDeploymentsWiring(t *testing.T) {
 		"broker.AddressableDeployments":    st.Broker.AddressableDeployments != nil,
 		"broker.DeploymentSummary":         st.Broker.DeploymentSummary != nil,
 		"broker.RestoreDeploymentState":    st.Broker.RestoreDeploymentState != nil,
+		"runner.HoldVolumes":               st.Run.HoldVolumes != nil,
 		"broker.OnGrantChange":             st.Broker.OnGrantChange != nil,
 		"term.Manager.HasDeploymentRecord": st.Term.HasDeploymentRecord != nil,
 	} {
@@ -88,9 +89,9 @@ func TestDeploymentsWiring(t *testing.T) {
 		if got := st.Run.Primary(c.Path); got != util.MainDeployment {
 			t.Errorf("%s: Primary = %q", c.Path, got)
 		}
-		env, remap := st.Run.EnvFor(c, util.MainDeployment)
-		if want := st.Run.EnvForComponent(c); !reflect.DeepEqual(env, want) || remap != nil {
-			t.Errorf("%s: EnvFor(main) = %v, %v; want the broker's %v and no remap", c.Path, env, remap, want)
+		env := st.Run.EnvFor(c, util.MainDeployment)
+		if want := st.Run.EnvForComponent(c); !reflect.DeepEqual(env, want) {
+			t.Errorf("%s: EnvFor(main) = %v; want the broker's %v", c.Path, env, want)
 		}
 		if root, pinned, err := pol.CodeRoot(c, ""); root != c.Dir || pinned || err != nil {
 			t.Errorf("%s: CodeRoot = %q %v %v; want its directory, unpinned", c.Path, root, pinned, err)

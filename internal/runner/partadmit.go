@@ -440,7 +440,7 @@ func (r *Runner) reapPartitions() {
 			s.mu.Unlock()
 			continue
 		}
-		s.cur = nil
+		s.setCurLocked(nil)
 		s.dirty = true
 		r.histStopped(s, tilehist.CauseIdle) // hist.go (D386)
 		s.mu.Unlock()
@@ -448,7 +448,7 @@ func (r *Runner) reapPartitions() {
 		if r.Auth != nil {
 			r.Auth.RevokeInstance(inst.token)
 		}
-		go r.stopGen(inst, 5*time.Second)
+		go r.stopGen(inst, stopWait)
 	}
 }
 

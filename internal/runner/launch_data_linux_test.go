@@ -74,19 +74,19 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 	ws, r, run := ckBackend(t, fs)
 	x := filepath.Join(ws, "apps/x")
 	mat := filepath.Join(ws, ".xbin/deploy", util.TileKey("apps/x"), ckTree('a'))
-	mainStore := filepath.Join(ws, ".xbin/resenc/apps~x/store")
-	devStore := filepath.Join(ws, ".xbin/resenc/.deployments/apps~x/dev/fs/store")
+	vs := giveVolumes(t, r) // (no FUSE here: a view is a folder)
+	mainStore, devStore := vs.view("apps~x", "store"), vs.view(".deployments/apps~x/dev/fs", "store")
+	vs.up(mainStore, devStore)
 	ckWrite(t, filepath.Join(x, "marker"), "worktree")
 	ckMaterialize(t, mat, map[string]string{"marker": "checkpoint"})
 	ckWrite(t, filepath.Join(mainStore, "marker"), "main-data")
-	setMounted(t, mainStore, true) // (no FUSE here: main binds a view only when it is mounted)
 	ckWrite(t, filepath.Join(devStore, "marker"), "dev-data")
 	r.Primary = func(string) string { return "main" }
-	r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
+	vs.behind = func(_ *registry.Component, dep string) map[string]ResBind {
 		if dep == "main" {
-			return nil, nil
+			return nil
 		}
-		return nil, map[string]ResBind{mainStore: {Src: devStore}}
+		return map[string]ResBind{mainStore: {Src: devStore}}
 	}
 	env := []string{"XBIN_COMPONENT=apps/x", "XBIN_RES_STORE=" + mainStore}
 	launch := func(t *testing.T, v *registry.Component, sub string) string {
@@ -95,7 +95,7 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		cmd, h, err := r.sandboxCmd(v, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, h, err := r.sandboxCmd(v, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "", had(r, v, env))
 		if err != nil {
 			t.Fatal(err)
 		}

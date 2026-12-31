@@ -34,7 +34,8 @@ import (
 // across a swap: D173) and TrackPartition, its start classes by name,
 // and its refusals — the caps (ErrPartitionBusy, whose text is the 503's
 // exactly), a deferred delivery, a start this xbind can't make now
-// (ErrPartitionRefused: no --isolate, a person who may not run it, …) and
+// (ErrPartitionRefused: no --isolate, a person who may not run it, …;
+// ErrHeld: a volume of theirs that can't be mounted) and
 // a missing global instance (which the proxy never asks this for) — each a
 // 503 keeping its text. nil would leave every person's partition at 503
 // "no partition runner" (TestPartitionRunnerWired).
@@ -44,7 +45,7 @@ var partitionRunnerOf = func(run *runner.Runner) proxy.PartitionRunner {
 		classes: [...]runner.StartClass{proxy.StartInteractive: runner.StartInteractive,
 			proxy.StartBackground: runner.StartBackground, proxy.StartMail: runner.StartMail},
 		unavailable: []error{runner.ErrPartitionBusy, runner.ErrPartitionDeferred,
-			runner.ErrPartitionRefused, runner.ErrNoPartition},
+			runner.ErrPartitionRefused, runner.ErrHeld, runner.ErrNoPartition},
 	}
 }
 

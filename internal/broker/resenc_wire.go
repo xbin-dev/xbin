@@ -316,12 +316,14 @@ func (b *Broker) SealResources() error {
 	}
 	b.sealSandboxes()
 	if b.StopBackend != nil {
+		var stopped sync.WaitGroup // all at once: each may take some seconds to end
 		for _, c := range b.Reg.Components() {
 			_, deps := b.deploymentsOf(c.Path)
 			if slices.ContainsFunc(deps, func(dep string) bool { return b.componentUsesFileRes(c, dep) }) {
-				b.StopBackend(c.Path)
+				stopped.Go(func() { b.StopBackend(c.Path) })
 			}
 		}
+		stopped.Wait()
 	}
 	if err := b.resenc.UnmountAll(); err != nil {
 		slog.Error("vault seal: a resource's decrypted view could not be ended", "err", err)

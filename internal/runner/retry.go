@@ -15,6 +15,14 @@ package runner
 // (resetRetry); a stop and xbind's shutdown cancel the pending one. People's
 // partitions are not timed: their next request already tries again
 // (sticky, partstop.go).
+//
+// A version that can't have its volumes (volumes.go) is tried again after the
+// same waits and then every five minutes, for as long as it takes: its code is
+// as good as it was. But only where nobody else would try: while an older
+// version serves, a person's too, no request does. Where nothing serves the
+// next request tries, and only a backend that is to stay up is timed. Such a
+// try first asks whether the volumes can be had, and builds and says nothing
+// while they can't.
 
 import (
 	"context"
@@ -90,21 +98,27 @@ func retryable(err error, exited bool) bool {
 // began: after a reset since (a save, a deploy, a stop) the failure is left
 // to whatever reset it.
 func (r *Runner) startEnded(s *state, err error, epoch int) {
-	if s.pt != nil {
+	waits := isNotHad(err)
+	if s.pt != nil && err != nil && !waits {
 		return
 	}
+	up := waits && r.staysUp(s) // (not under s.mu)
 	s.mu.Lock()
 	if err == nil {
 		resetRetryLocked(s)
 		s.mu.Unlock()
 		return
 	}
-	if s.retry.epoch != epoch || s.dirty || s.building || s.gone {
+	if s.retry.epoch != epoch || s.dirty && !waits || s.building || s.gone {
 		s.mu.Unlock()
 		return // something moved on since: a save, a deploy, a stop
 	}
 	rt := &s.retry
-	if !retryable(err, rt.exited) || rt.n >= startRetries {
+	if waits && (s.cur == nil && !up || !rt.due.IsZero()) {
+		s.mu.Unlock()
+		return // the next request tries; or the next try is set already
+	}
+	if !waits && (!retryable(err, rt.exited) || rt.n >= startRetries) {
 		last := rt.n >= startRetries && retryable(err, rt.exited)
 		resetRetryLocked(s)
 		s.mu.Unlock()
@@ -113,17 +127,38 @@ func (r *Runner) startEnded(s *state, err error, epoch int) {
 		}
 		return
 	}
-	d := startRetryDelays[rt.n]
+	d := startRetryDelays[min(rt.n, startRetries-1)]
 	rt.n++
 	rt.exited = errors.Is(err, errExited)
 	rt.due = r.now().Add(d)
 	n := rt.n
 	rt.stop = r.afterFunc(d, func() { r.retryStart(s, epoch) })
 	info := retryInfoLocked(s, r.now())
+	if waits && s.cur == nil {
+		info = nil // its row says so; no window was told of a build
+	}
 	s.mu.Unlock()
-	r.retryLog(s, fmt.Sprintf("the start failed; retrying in %s (%d of %d)", d, n, startRetries))
-	if s.dep == r.primary(s.comp) && r.Hub != nil {
+	if waits {
+		r.retryLog(s, fmt.Sprintf("it can't start: %v; trying again in %s", err, d))
+	} else {
+		r.retryLog(s, fmt.Sprintf("the start failed; retrying in %s (%d of %d)", d, n, startRetries))
+	}
+	if info != nil && s.pt == nil && s.dep == r.primary(s.comp) && r.Hub != nil {
 		r.Hub.Publish(events.Event{Type: "backend-retry", Component: s.comp, Data: info})
+	}
+}
+
+// waitsOn has the version of s that can't have its volumes, if there is one
+// after a deploy or a restart, tried again: that ended the tries there were
+// (epoch is the series since). asked: it is what a restart asked for, or it
+// waited before the deploy. What a deploy alone asked for isn't tried again by
+// itself: it was told that it failed, and what serves is what the record names.
+func (r *Runner) waitsOn(s *state, epoch int, asked bool) {
+	s.mu.Lock()
+	why, idle := s.notHad, s.cur == nil
+	s.mu.Unlock()
+	if why != nil && (asked || idle) {
+		r.startEnded(s, why, epoch)
 	}
 }
 
@@ -133,16 +168,26 @@ func (r *Runner) startEnded(s *state, err error, epoch int) {
 // request after a save would.
 func (r *Runner) retryStart(s *state, epoch int) {
 	s.mu.Lock()
-	if s.retry.epoch != epoch || s.gone || s.building || s.lastErr == nil {
+	waits := s.lastErr == nil && s.notHad != nil
+	if s.retry.epoch != epoch || s.gone || s.building || s.lastErr == nil && !waits {
 		s.mu.Unlock()
 		return
 	}
 	s.retry.due, s.retry.stop = time.Time{}, nil
 	s.mu.Unlock()
 	c, ok := r.Reg.Component(s.comp)
-	if !ok || !c.HasBackend() || !r.shouldRun(s.comp, s.dep) || r.live.isStopping() {
+	if !ok || !c.HasBackend() || !waits && !r.shouldRun(s.comp, s.dep) || r.live.isStopping() {
 		r.resetRetry(s)
 		return
+	}
+	if waits {
+		if err := r.stillWaits(c, s); err != nil {
+			r.startEnded(s, err, epoch)
+			return
+		}
+		if s.idle() && !r.staysUp(s) {
+			return // what served has ended meanwhile: its next request starts it
+		}
 	}
 	s.mu.Lock()
 	if s.retry.epoch != epoch || s.building {
@@ -151,14 +196,19 @@ func (r *Runner) retryStart(s *state, epoch int) {
 	}
 	s.dirty = true // the start a request would take now
 	s.mu.Unlock()
-	r.ensureRetry(c, s.dep)
+	r.startNext(c, s)
 }
 
-// ensureRetry starts deployment dep of c through the path a request takes.
-func (r *Runner) ensureRetry(c *registry.Component, dep string) {
+// startNext starts the next version of s, which was marked dirty, as a request
+// would, by xbind's own doing.
+func (r *Runner) startNext(c *registry.Component, s *state) {
 	ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseRetry), 10*time.Minute)
 	defer cancel()
-	_, _ = r.EnsureDeployment(ctx, c, dep) // deployment: the one whose start failed (the primary's included)
+	if s.pt != nil {
+		_, _ = r.ensureState(ctx, c, s) // as a change of the code starts it again (restartParts)
+		return
+	}
+	_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: s's own (the primary's included)
 }
 
 // resetRetry ends s's series: the pending retry, if any, never starts, and
@@ -176,22 +226,25 @@ func resetRetryLocked(s *state) {
 	s.retry = startRetry{epoch: s.retry.epoch + 1}
 }
 
-// retryInfoLocked is s's pending retry for a status row; nil without one.
+// retryInfoLocked is s's pending retry for a status row; nil without one. One
+// that goes on for as long as it takes says the last attempt of the three each
+// time: every client writes "3 of 3".
 func retryInfoLocked(s *state, now time.Time) *StartRetry {
 	rt := s.retry
-	if rt.due.IsZero() {
+	if rt.due.IsZero() || s.shownLocked() == nil {
 		return nil
 	}
 	in := rt.due.Sub(now)
 	if in < 0 {
 		in = 0
 	}
-	return &StartRetry{Attempt: rt.n, Of: startRetries, At: rt.due.UTC().Format(time.RFC3339), InSec: int64((in + time.Second - 1) / time.Second)}
+	return &StartRetry{Attempt: min(rt.n, startRetries), Of: startRetries, At: rt.due.UTC().Format(time.RFC3339), InSec: int64((in + time.Second - 1) / time.Second)}
 }
 
-// retryLog appends one line about s's retries to its deployment's log.
+// retryLog appends one line about s's retries to its deployment's log. What a
+// person's instance waits for is no line of the tile's.
 func (r *Runner) retryLog(s *state, line string) {
-	if r.Root == "" {
+	if r.Root == "" || s.pt != nil {
 		return
 	}
 	p := filepath.Join(r.Root, filepath.FromSlash(deploymentLog(s.comp, s.dep)))

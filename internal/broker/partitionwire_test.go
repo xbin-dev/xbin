@@ -268,7 +268,11 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 	}
 	c, _ := b.Reg.Component("apps/docs")
 	run := &runner.Runner{Root: w.root, Reg: b.Reg}
-	run.PartitionEnv = b.PartitionEnv
+	run.PartitionEnv = func(c *registry.Component, dep, part string) []string {
+		env, _ := b.PartitionEnv(c, dep, part)
+		return env
+	}
+	run.HoldVolumes = b.StandInHoldVolumes
 
 	pkey, uid, err := b.PartitionIdent("apps/docs", "user:alice")
 	if err != nil {

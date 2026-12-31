@@ -100,10 +100,9 @@ type PartitionHooks struct {
 	// every spawn, and on every change.
 	ShouldRunPartition func(tile, dep, part, uid string) bool
 	// PartitionEnv is the resource env of a generation of partition
-	// c.Partition (the data plane's PartitionEnv, 03 §B.4): the values
-	// EnvFor gives the tile, and the remap onto the partition's own
-	// namespaces, which dataBinds binds (fail closed, resourceBindsFor).
-	PartitionEnv func(c *registry.Component, dep, part string) (env []string, remap map[string]ResBind)
+	// c.Partition (the data plane's PartitionEnv, 03 §B.4): the values EnvFor
+	// gives the tile. What is behind them is the partition's own (HoldVolumes).
+	PartitionEnv func(c *registry.Component, dep, part string) (env []string)
 	// RegisterPartitionInstance registers a generation's instance token as
 	// tile's principal acting in partition part of deployment dep for the
 	// person whose uid is uid (auth's RegisterInstancePartition(token, tile,
@@ -572,23 +571,27 @@ func (r *Runner) partitionSpawnable(c *registry.Component, dep string) error {
 // genEnv is the resource env of a generation spawning from view c.
 func (r *Runner) genEnv(c *registry.Component, dep string) []string {
 	if c.Partition != "" {
-		env, _ := r.PartitionEnv(c, dep, c.Partition) // partitionSpawnable checked it
-		return env
+		return r.PartitionEnv(c, dep, c.Partition) // partitionSpawnable checked it
 	}
-	env, _ := r.envFor(c, dep)
-	return env
+	return r.envFor(c, dep)
 }
 
 // PartitionDataBinds is what a generation of person partition part (key
 // pkey) of view c would bind of its data — its PartitionEnv's env through
-// dataBinds — or why its start would refuse it. It starts nothing: the
-// planes' integration tests and diagnostics ask it.
+// dataBinds, its volumes had for this moment — or why its start would refuse
+// it. It starts nothing: the planes' integration tests and diagnostics ask it.
 func (r *Runner) PartitionDataBinds(c *registry.Component, part, pkey string) ([]sandbox.Bind, error) {
 	v := partitionView(c, part, pkey)
 	if r.PartitionEnv == nil || !v.UserPartition() {
 		return nil, fmt.Errorf("%w: %s's partition %q has no env", ErrPartitionRefused, c.Path, part)
 	}
-	return r.dataBinds(v, r.genEnv(v, r.viewDeployment(v)))
+	dep := r.viewDeployment(v)
+	hold, _, err := r.takeVolumes(v, dep, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer hold.Release()
+	return r.dataBinds(v, r.genEnv(v, dep), hold)
 }
 
 // leafOf is the cgroup leaf a generation spawning from view c starts in.

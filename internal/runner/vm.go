@@ -14,6 +14,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sbx"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/vm"
 )
 
@@ -245,23 +246,11 @@ func (r *Runner) vmRelease(sock string) {
 	}
 }
 
-// stopFirst reports whether c's old generation must stop before the new one
-// starts: a VM backend with file-backed resources (sqlite, filesystem) sees
-// them through the VM file server, where two guests' caches — a WAL's shared memory above all —
-// are not coherent with each other. c is the deployment view the new
-// generation spawns from, so its own code decides "vm", and its deployment's
-// own data binds (dataBinds: main's at their paths, another deployment's
-// from its namespace) the resources. It applies per deployment: the old
-// generation is the same deployment's, and two deployments never share file
-// resources (07-runtime §12). Binds that can't be made fail the start
-// itself, and the old generation keeps serving.
-func (r *Runner) stopFirst(c *registry.Component) bool {
-	if !r.wantsVM(c) {
-		return false
-	}
-	env, _ := r.envFor(c, r.viewDeployment(c))
-	binds, err := r.dataBinds(c, env)
-	return err == nil && len(binds) > 0
+// isVM reports whether inst runs in a VM: what it was started as, whatever
+// its tile's code says by now.
+func (r *Runner) isVM(inst *instance) bool {
+	_, ok := r.vmLeafBytes(inst.sock)
+	return ok
 }
 
 // viewDeployment names the deployment a view describes: its Deployment, or
@@ -295,8 +284,8 @@ func hostname(comp string) string {
 }
 
 // restorePrevious restarts the checkpoint deployment dep ran before a
-// deploy that stopped it first (a VM with file resources) and then failed,
-// from its kept artifact, as that deployment (resolveGenFor, inspect.go):
+// deploy that stopped it first (makeWay) and then failed, from its kept
+// artifact, as that deployment (resolveGenFor, inspect.go):
 // "keeps running its previous code" holds as "restarts its previous code"
 // (§8.4). A generation of the work tree has no checkpoint to go back to: the
 // deployment stays down with the error until a deploy succeeds.
@@ -309,26 +298,24 @@ func (r *Runner) restorePrevious(c *registry.Component, s *state, dep string, ol
 	g, err := r.resolveGenFor(c, dep, code)
 	var inst *instance
 	if err == nil {
-		s.mu.Lock()
-		gen := r.nextGen(s)
-		s.mu.Unlock()
-		if inst, err = r.spawnFor(g.view, dep, g.bin, gen, nil); err != nil {
+		var w way
+		if w, err = r.makeWay(s, g.view, tilehist.CauseDeploy, func() {}); err == nil {
+			inst, err = r.spawnFor(g.view, dep, g.bin, w.gen, nil, w.hold)
+		}
+		if err != nil {
 			g.release()
 		}
 	}
 	if err != nil {
 		err = fmt.Errorf("restarting its previous checkpoint %s failed too: %w", codeName(code), err)
-		s.mu.Lock()
-		s.lastErr = err
-		s.mu.Unlock()
-		r.emit(c.Path, dep, "build-error", err.Error())
+		r.keepFailure(s, err, true)
 		return
 	}
 	inst.code, inst.root, inst.artifact = code, g.root, g.artifact
-	s.mu.Lock()
-	s.cur = inst
-	s.lastReq = r.now()
-	s.mu.Unlock()
+	if !r.install(s, inst, true) {
+		g.release()
+		return // removed, or disabled, meanwhile
+	}
 	r.watchGen(c, s, dep, inst, g.release)
 	r.emit(c.Path, dep, "build-ok", "")
 }

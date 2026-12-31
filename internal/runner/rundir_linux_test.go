@@ -146,7 +146,7 @@ func TestBackendInARunDirUnderTheWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, h, err := r.sandboxCmd(c, probe, sp.dir, sp.sock, append(sp.env, "PROBE_OTHER="+otherKey), sandbox.EgressPolicy{}, "")
+	cmd, h, err := r.sandboxCmd(c, probe, sp.dir, sp.sock, append(sp.env, "PROBE_OTHER="+otherKey), sandbox.EgressPolicy{}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ package runner
 //     waiting (later);
 //   - one whose old version ends while it waits goes on at once. That is
 //     also why one whose old version has to stop before it starts (a VM's,
-//     stopFirst) waits once: compiled, while the old one serves, not up;
+//     makeWay) waits once: compiled, while the old one serves, not up;
 //   - a person's partition is never a member;
 //   - a deploy or a restart asked for meanwhile doesn't wait behind a wait:
 //     the new version starts and takes over at once, then the deploy has its
@@ -579,10 +579,8 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 		}
 		return turnOver, nil
 	}
-	if r.Isolate && sandboxable(v.Manifest.Runtime) {
-		if _, err := r.ensureEnvLayer(v); err != nil { // its setup script; its start finds that done
-			return turnOver, err
-		}
+	if err := r.setupFirst(v); err != nil {
+		return turnOver, err
 	}
 	s.mu.Lock()
 	m, others, err := r.arrive(s, compiled)
@@ -616,7 +614,10 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 // may not (notTogether).
 func (r *Runner) awaitTogether(s *state, inst *instance) error {
 	s.mu.Lock()
-	inst.lone, s.tog.lone = s.tog.lone, nil // together_room.go
+	if done := s.tog.lone; done != nil { // together_room.go
+		inst.lone.Store(&done)
+		s.tog.lone = nil
+	}
 	m, others, err := r.arrive(s, up)
 	s.mu.Unlock()
 	if m == nil || r.tog.passes(m) {
@@ -699,6 +700,13 @@ func closed(c <-chan struct{}) bool {
 // answer.
 func (r *Runner) notTogether(s *state, inst *instance, release func(), why error) error {
 	defer release()
+	s.mu.Lock()
+	lone := s.tog.lone // together_room.go: the only turn, which nobody else gives back where it isn't up yet
+	s.tog.lone = nil
+	s.mu.Unlock()
+	if lone != nil {
+		defer lone()
+	}
 	switch {
 	case why == errGivenBack:
 		return why
@@ -740,14 +748,13 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 	r.moved() // activity.go
 	ended := make(chan error, 1)
 	go func() {
+		c = r.asSaved(c)
 		err := r.runCurrent(c, s)
 		for err == errBuildAgain {
 			s.mu.Lock()
 			epoch = s.retry.epoch
 			s.mu.Unlock()
-			if now, ok := r.Reg.Component(c.Path); ok { // its manifest as saved
-				c = now
-			}
+			c = r.asSaved(c)
 			err = r.runCurrent(c, s)
 		}
 		retry := r.built(s, err)
@@ -767,6 +774,22 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 	case <-up:
 		return nil
 	}
+}
+
+// asSaved is c with its manifest as it is saved now. Whoever takes a build can
+// have waited for the one before it, with the manifest from before that: a save
+// of xbin.json that came meanwhile would be built without it, and nothing would
+// build it again. (The registry has a save before the runner hears of it, and
+// this is asked after the build was taken: a later one marks the state anew.)
+// Where that save took the tile's backend away there is nothing to build, and
+// no failure to tell of: it is built as it was asked for.
+func (r *Runner) asSaved(c *registry.Component) *registry.Component {
+	if r.Reg != nil {
+		if now, ok := r.Reg.Component(c.Path); ok && now.HasBackend() {
+			return now
+		}
+	}
+	return c
 }
 
 // WaitsTogether says whether tile's primary has a new version that is up and

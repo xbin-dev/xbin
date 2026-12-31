@@ -35,6 +35,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/layers"
 	"github.com/xbin-dev/xbin/internal/limits"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 	"github.com/xbin-dev/xbin/internal/sbx"
@@ -70,19 +71,25 @@ type EgressClass struct {
 }
 
 // Mounts resolves a resource a tile would mount into its sandboxes: the
-// broker's ResourceMount. A refusal (not held, not a filesystem, another
-// scope's) is an error whose text says why.
+// broker's.
 type Mounts interface {
+	// ResourceMount says what res is to tile. A refusal (not held, not a
+	// filesystem, another scope's) is an error whose text says why. It is a
+	// question, asked again of everything that runs at each rescan: it mounts
+	// nothing.
 	ResourceMount(tile, res string) (MountSource, error)
+	// HoldMount has the volume behind res, which ResourceMount allows tile,
+	// mounted for who, a sandbox that starts, until the answer is released.
+	// Its Dir is what the sandbox binds. Somebody who has it mounted in the
+	// mode that a sandbox can't use is waited for, for wait at most. The error
+	// says why it can't be mounted now, for people and complete.
+	HoldMount(tile, res, who string, wait time.Duration) (*resenc.Held, error)
 }
 
 // MountSource is a resolved resource mount.
 type MountSource struct {
-	Src       string // the resource's root on the host (xbind-created, trusted)
-	Role      string // the tile's role on it: a reader's mount is read-only
-	Kind      string // the resource's type
-	Encrypted bool   // behind the vault: Src exists only while Ready
-	Ready     bool   // mountable now (the vault unsealed, the view up)
+	Role string // the tile's role on it: a reader's mount is read-only
+	Kind string // the resource's type
 }
 
 // Vault says whether the vault is sealed: a start needing an encrypted

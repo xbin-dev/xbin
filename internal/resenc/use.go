@@ -51,6 +51,7 @@ type volume struct {
 	used     time.Time      // when it was mounted, or last let go
 	failed   error          // why its last mount failed, until one works
 	failedAt time.Time
+	saidAt   time.Time // when the log was told of it last
 }
 
 // view is one mount of a volume.
@@ -183,6 +184,9 @@ var (
 	// ones: a page with twenty requests for a volume that can't be mounted
 	// starts one gocryptfs, not twenty.
 	failureStands = 5 * time.Second
+	// failureSaid is how long the log isn't told again of one that fails in the
+	// same way: a page can ask for its tile every second, for days.
+	failureSaid = 10 * time.Minute
 	// workWait is how long one waits for somebody else's mount or unmount of
 	// the same volume: a mount is ended after mountLimit, and may have had to
 	// end an earlier gocryptfs first.
@@ -396,8 +400,10 @@ func (m *Manager) mount(h *Held, v Volume) error {
 // a while (mu held).
 func (m *Manager) cantMount(h *Held, v Volume, err error) error {
 	err = fmt.Errorf("gocryptfs mount %s: %w", v.Label, mountLimitErr(err))
-	h.vol.failed, h.vol.failedAt = err, m.now()
-	if h.who != oldCaller { // those say it themselves (old.go)
+	was, now := h.vol.failed, m.now()
+	h.vol.failed, h.vol.failedAt = err, now
+	if h.who != oldCaller && (was == nil || was.Error() != err.Error() || now.Sub(h.vol.saidAt) >= failureSaid) { // (those say it themselves: old.go)
+		h.vol.saidAt = now
 		slog.Error("resource encryption: mount failed", "res", v.Label, "err", err)
 	}
 	return err

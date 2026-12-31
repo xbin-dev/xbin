@@ -28,19 +28,12 @@ func newNSLayout(t *testing.T) nsLayout {
 	f := newLaunchFixture(t)
 	l := nsLayout{
 		lsFixture: f,
-		mainFiles: filepath.Join(f.root, ".xbin/resenc/apps~counter/files"),
-		mainDB:    filepath.Join(f.root, ".xbin/resenc/apps~counter/db"),
-		devFiles:  filepath.Join(f.root, ".xbin/resenc/.deployments/apps~counter/dev/fs/files"),
-		devDB:     filepath.Join(f.root, ".xbin/resenc/.deployments/apps~counter/dev/fs/db"),
+		mainFiles: f.vs.view("apps~counter", "files"),
+		mainDB:    f.vs.view("apps~counter", "db"),
+		devFiles:  f.vs.view(".deployments/apps~counter/dev/fs", "files"),
+		devDB:     f.vs.view(".deployments/apps~counter/dev/fs", "db"),
 	}
-	for _, d := range []string{l.mainFiles, l.mainDB, l.devFiles, l.devDB} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// main's views are mounted (main binds a view only when it is one, D257)
-	setMounted(t, l.mainFiles, true)
-	setMounted(t, l.mainDB, true)
+	f.vs.up(l.devFiles, l.devDB)
 	return l
 }
 
@@ -53,26 +46,41 @@ func (l nsLayout) env(extra ...string) []string {
 	}, extra...)...)
 }
 
-// remap is dev's resource remap, keyed by the canonical directories.
-func (l nsLayout) remap() map[string]ResBind {
+// behind is what dev has behind the canonical directories.
+func (l nsLayout) behind() map[string]ResBind {
 	return map[string]ResBind{l.mainFiles: {Src: l.devFiles}, l.mainDB: {Src: l.devDB}}
 }
 
-// covers D127c D127j PO-2 T18 — TestResourceBinds' remap rows (07-runtime
-// §10.4): main unchanged; dev remapped at the canonical paths, an Omit entry
-// unbound; a missing entry, an entry in main's data namespace or
-// overlapping the canonical path, a relative one and one not mounted each
-// refused; the read-only flag carried; another deployment binds only
-// XBIN_RES_* values, never a run dir the env names under the workspace.
-func TestResourceBindsRemap(t *testing.T) {
-	l := newNSLayout(t)
-	env := l.env()
+// holding is a hold of every volume of the layout, and says that binds are
+// behind the paths: so what is refused of it is refused for what it is.
+func (l nsLayout) holding(t *testing.T, binds map[string]ResBind) *VolumeHold {
+	h := &VolumeHold{Binds: binds}
+	for _, dir := range []string{l.mainFiles, l.mainDB, l.devFiles, l.devDB} {
+		held, err := l.vs.use(dir, "the test", 0, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(held.Release)
+		h.Held = append(h.Held, held)
+	}
+	return h
+}
 
-	t.Run("main: a nil remap is today's binds", func(t *testing.T) {
-		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "main", nil)
-		want, werr := resourceBinds(env, l.root, "apps/counter", "apps/counter")
-		if err != nil || werr != nil || len(got) != 2 || !reflect.DeepEqual(got, want) {
-			t.Fatalf("got %+v %v, want resourceBinds' %+v %v", got, err, want, werr)
+// covers D127c D127j PO-2 T18 — what a deployment has behind its paths
+// (07-runtime §10.4): main itself; dev its own volumes at the canonical paths,
+// an Omit entry unbound; a missing entry, an entry in main's data namespace or
+// overlapping the canonical path, a relative one and one that isn't held each
+// refused; the read-only flag carried; only XBIN_RES_* values bound, never a
+// run dir the env names under the workspace.
+func TestResourceBindsBehind(t *testing.T) {
+	l := newNSLayout(t)
+	r, env := l.runner(), l.env()
+	mainView, dev := l.view(t, "", `{"runtime":"go"}`), l.view(t, "dev", `{"runtime":"go"}`)
+
+	t.Run("main: every path at itself", func(t *testing.T) {
+		got, err := r.dataBinds(mainView, env, l.holding(t, map[string]ResBind{l.mainFiles: {Src: l.mainFiles}, l.mainDB: {Src: l.mainDB}}))
+		if err != nil || len(got) != 2 {
+			t.Fatalf("got %+v %v, want the two views", got, err)
 		}
 		for _, b := range got {
 			if b.Source() != b.Dst || b.RO {
@@ -82,26 +90,31 @@ func TestResourceBindsRemap(t *testing.T) {
 	})
 
 	t.Run("dev: bound at the canonical paths from its own volumes", func(t *testing.T) {
-		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", l.remap())
+		got, err := r.dataBinds(dev, env, l.holding(t, l.behind()))
 		want := []sandbox.Bind{{Src: l.devFiles, Dst: l.mainFiles}, {Src: l.devDB, Dst: l.mainDB}}
-		if err != nil || !reflect.DeepEqual(got, want) {
+		if err != nil || !reflect.DeepEqual(flat(got), want) {
 			t.Fatalf("got %+v %v, want %+v", got, err, want)
+		}
+		for _, b := range got {
+			if b.Sub == "" { // from .xbin/resenc, without a link followed (D257)
+				t.Errorf("%+v is bound by its whole path", b)
+			}
 		}
 	})
 
 	t.Run("dev: an Omit entry binds nothing", func(t *testing.T) {
-		m := l.remap()
+		m := l.behind()
 		m[l.mainDB] = ResBind{Omit: true}
-		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m)
-		if want := []sandbox.Bind{{Src: l.devFiles, Dst: l.mainFiles}}; err != nil || !reflect.DeepEqual(got, want) {
+		got, err := r.dataBinds(dev, env, l.holding(t, m))
+		if want := []sandbox.Bind{{Src: l.devFiles, Dst: l.mainFiles}}; err != nil || !reflect.DeepEqual(flat(got), want) {
 			t.Fatalf("got %+v %v, want %+v", got, err, want)
 		}
 	})
 
 	t.Run("dev: the read-only flag is carried", func(t *testing.T) {
-		m := l.remap()
+		m := l.behind()
 		m[l.mainFiles] = ResBind{Src: l.devFiles, RO: true}
-		got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m)
+		got, err := r.dataBinds(dev, env, l.holding(t, m))
 		if err != nil || len(got) == 0 || !got[0].RO {
 			t.Fatalf("got %+v %v, want the files bind read-only", got, err)
 		}
@@ -113,82 +126,105 @@ func TestResourceBindsRemap(t *testing.T) {
 			t.Fatal(err)
 		}
 		e := append(l.env(), "XBIN_SOCKET="+run+"/g1.sock", "XBIN_GATEWAY="+filepath.Dir(run)+"/gateway.sock")
-		got, err := resourceBindsFor(e, l.root, "apps/counter", "apps/counter", "dev", l.remap())
+		got, err := r.dataBinds(dev, e, l.holding(t, l.behind()))
 		if err != nil || len(got) != 2 {
 			t.Fatalf("got %+v %v, want the two resource binds alone", got, err)
 		}
 	})
 
-	refused := []struct {
-		name  string
-		remap func(map[string]ResBind)
-		want  string
-	}{
-		{"a missing entry", func(m map[string]ResBind) { delete(m, l.mainDB) }, "no data namespace for dev's resource XBIN_RES_DB"},
-		{"main's mount", func(m map[string]ResBind) { m[l.mainDB] = ResBind{Src: l.mainFiles} }, "would bind main's data"},
-		{"main's ciphertext", func(m map[string]ResBind) {
-			m[l.mainDB] = ResBind{Src: filepath.Join(l.root, "data/resources-enc/apps~counter/db")}
-		}, "would bind main's data"},
-		{"main's plaintext", func(m map[string]ResBind) {
-			m[l.mainDB] = ResBind{Src: filepath.Join(l.root, "data/resources/apps~counter")}
-		}, "would bind main's data"},
-		{"the canonical dir's parent", func(m map[string]ResBind) {
-			m[l.mainDB] = ResBind{Src: filepath.Join(l.root, ".xbin/resenc")}
-		}, "would bind main's data"},
-		{"a relative path", func(m map[string]ResBind) { m[l.mainDB] = ResBind{Src: "dev/fs/db"} }, "isn't an absolute path"},
-		{"a namespace not mounted", func(m map[string]ResBind) {
-			m[l.mainDB] = ResBind{Src: filepath.Join(l.root, ".xbin/resenc/.deployments/apps~counter/dev/fs/none")}
-		}, "isn't mounted"},
+	const (
+		notItsOwn = "XBIN_RES_DB would bind data that isn't its own"
+		notHeld   = "isn't held: refused"
+	)
+	link := filepath.Join(l.root, ".xbin/resenc/.deployments/apps~counter/dev/fs/link")
+	if err := os.Symlink(l.devDB, link); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range refused {
+	for _, tc := range []struct {
+		name string
+		src  string // what is said to be behind the database's path
+		want string
+	}{
+		{"main's own view", l.mainDB, notItsOwn},
+		{"another of main's views", l.mainFiles, notItsOwn},
+		{"main's ciphertext", filepath.Join(l.root, "data/resources-enc/apps~counter/db"), notItsOwn},
+		{"main's plaintext", filepath.Join(l.root, "data/resources/apps~counter"), notItsOwn},
+		{"the canonical dir's parent", filepath.Join(l.root, ".xbin/resenc"), notItsOwn},
+		{"a relative path", "dev/fs/db", notItsOwn},
+		{"a folder elsewhere", t.TempDir(), notItsOwn},
+		{"a volume it doesn't hold", filepath.Join(l.root, ".xbin/resenc/.deployments/apps~counter/dev/fs/none"), notHeld},
+		{"a link to its volume", link, notHeld},
+	} {
 		t.Run("dev refused: "+tc.name, func(t *testing.T) {
-			m := l.remap()
-			tc.remap(m)
-			got, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || got != nil {
+			m := l.behind()
+			m[l.mainDB] = ResBind{Src: tc.src}
+			got, err := r.dataBinds(dev, env, l.holding(t, m))
+			if err == nil || !strings.Contains(err.Error(), tc.want) || isNotHad(err) || got != nil {
 				t.Fatalf("got %+v %v, want an error with %q", got, err, tc.want)
 			}
 		})
 	}
-
-	t.Run("dev refused: a volume that is a symlink", func(t *testing.T) {
-		link := filepath.Join(l.root, ".xbin/resenc/.deployments/apps~counter/dev/fs/link")
-		if err := os.Symlink(l.devDB, link); err != nil {
-			t.Fatal(err)
-		}
-		m := l.remap()
-		m[l.mainDB] = ResBind{Src: link}
-		if _, err := resourceBindsFor(env, l.root, "apps/counter", "apps/counter", "dev", m); err == nil || !strings.Contains(err.Error(), "isn't mounted") {
-			t.Fatalf("got %v, want the symlinked volume refused", err)
+	t.Run("dev refused: a path that nothing is held for", func(t *testing.T) {
+		m := l.behind()
+		delete(m, l.mainDB)
+		got, err := r.dataBinds(dev, env, l.holding(t, m))
+		// what the env was made from changed since: the next start has it right
+		if !isNotHad(err) || !strings.Contains(err.Error(), "XBIN_RES_DB") || got != nil {
+			t.Fatalf("got %+v %v, want a start that is tried again, naming the variable", got, err)
 		}
 	})
-
-	t.Run("dev refused: an entry overlapping its canonical dir", func(t *testing.T) {
+	t.Run("dev refused: an entry overlapping a canonical dir elsewhere", func(t *testing.T) {
 		canon := filepath.Join(l.root, "res/files")
-		if err := os.MkdirAll(canon, 0o755); err != nil {
-			t.Fatal(err)
-		}
 		e := lsEnv("XBIN_RES_FILES=" + canon)
 		for _, src := range []string{canon, filepath.Dir(canon)} {
-			if _, err := resourceBindsFor(e, l.root, "apps/counter", "apps/counter", "dev", map[string]ResBind{canon: {Src: src}}); err == nil {
+			if _, err := r.dataBinds(dev, e, l.holding(t, map[string]ResBind{canon: {Src: src}})); err == nil {
 				t.Errorf("Src %s over the canonical %s was bound", src, canon)
 			}
 		}
 	})
 }
 
+// A tile without a scope of its own has the workspace's resources, which
+// aren't split by deployment: its primary's, whatever that is called, and
+// main's, never another deployment's.
+func TestWorkspaceResourceBinds(t *testing.T) {
+	r := &Runner{Root: t.TempDir(), states: map[string]*state{}}
+	vs := giveVolumes(t, r)
+	files := vs.view("workspace", "files")
+	env := []string{"XBIN_RES_FILES=" + files}
+	for _, tc := range []struct {
+		name, primary, dep string // dep: the deployment its view names; "" is the primary
+		binds              bool
+	}{
+		{"main, the primary", "main", "", true},
+		{"dev, the primary", "dev", "", true},
+		{"dev, beside it", "main", "dev", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r.Primary = func(string) string { return tc.primary }
+			c := &registry.Component{Path: "apps/x", Deployment: tc.dep}
+			got, err := r.dataBinds(c, env, had(r, c, env))
+			if ok := err == nil && len(got) == 1 && got[0].Source() == files && got[0].Dst == files; ok != tc.binds {
+				t.Errorf("%+v %v; bound: want %v", got, err, tc.binds)
+			}
+		})
+	}
+}
+
 // nsRunner is an isolated runner over l whose primary is main and whose
-// EnvFor hook answers dev's remap from remap (nil: no remap at all), counting
-// its calls.
-func (l nsLayout) nsRunner(remap func() map[string]ResBind, calls *int) *Runner {
+// deployment dev has what behind answers behind its paths (nil: what a wrong
+// answer gives, the paths themselves).
+func (l nsLayout) nsRunner(behind func() map[string]ResBind) *Runner {
 	r := l.runner()
 	r.Primary = func(string) string { return "main" }
-	r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
-		*calls++
+	r.EnvFor = func(*registry.Component, string) []string { return l.env() }
+	l.vs.mu.Lock()
+	defer l.vs.mu.Unlock()
+	l.vs.behind = func(v *registry.Component, dep string) map[string]ResBind {
 		if dep == "main" {
-			return l.env(), nil
+			return nil
 		}
-		return l.env(), remap()
+		return behind()
 	}
 	return r
 }
@@ -202,23 +238,18 @@ func (l nsLayout) view(t *testing.T, dep, manifest string) *registry.Component {
 // covers D127c D127i T18 SC-DATA — a non-primary deployment's data dirs are bound
 // at the primary's paths (Src ≠ Dst): its XBIN_RES_* values are main's, and
 // no bind of its launch spec has a Src in main's data namespace (08-data §5
-// item 3); main's spec is today's, whatever hooks are wired, and main's
-// start never asks the EnvFor hook for a remap. A dev start whose remap is
-// missing (a hook answering none) or points into main's data fails before
-// anything launches, and its spec binds none of it.
+// item 3); main's spec is today's, whatever hooks are wired. A dev start that
+// has nothing of its own, or main's data, behind a path fails before anything
+// launches, and its spec binds none of it.
 func TestNonPrimaryResourceBindsNeverPrimary(t *testing.T) {
 	l := newNSLayout(t)
 	env := l.env()
-	calls := 0
-	r := l.nsRunner(l.remap, &calls)
+	r := l.nsRunner(l.behind)
 
 	mainView := l.comp(t, `{"runtime":"go"}`)
 	mainSpec := r.launchSpec(mainView, l.bin(mainView), lsDir, env, sandbox.EgressPolicy{}, "")
 	if zero := l.runner().launchSpec(mainView, l.bin(mainView), lsDir, env, sandbox.EgressPolicy{}, ""); !reflect.DeepEqual(mainSpec, zero) {
 		t.Errorf("main's spec with the hooks wired differs from today's:\n%s\n%s", specJSON(t, mainSpec), specJSON(t, zero))
-	}
-	if calls != 0 {
-		t.Errorf("main's launch asked EnvFor %d times", calls)
 	}
 	if !containsBind(mainSpec.Binds, sandbox.Bind{Src: l.mainFiles, Dst: l.mainFiles}) {
 		t.Errorf("main's files aren't bound at themselves: %s", specJSON(t, mainSpec))
@@ -235,28 +266,28 @@ func TestNonPrimaryResourceBindsNeverPrimary(t *testing.T) {
 		}
 	}
 	for _, b := range devSpec.Binds {
-		if !b.Mask && mainData(l.root, b.Src) {
+		if !b.Mask && mainData(l.root, b.Source()) {
 			t.Errorf("dev's spec binds main's data: %+v", b)
 		}
 	}
 
-	for name, remap := range map[string]func() map[string]ResBind{
-		"no remap": func() map[string]ResBind { return nil },
-		"into main's data": func() map[string]ResBind {
-			m := l.remap()
-			m[l.mainFiles] = ResBind{Src: l.mainFiles}
+	for name, behind := range map[string]func() map[string]ResBind{
+		"nothing of its own": func() map[string]ResBind { return nil },
+		"another of main's volumes": func() map[string]ResBind {
+			m := l.behind()
+			m[l.mainFiles] = ResBind{Src: l.mainDB}
 			return m
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := l.nsRunner(remap, new(int))
-			cmd, h, err := r.sandboxCmd(devView, l.bin(devView), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "")
+			r := l.nsRunner(behind)
+			cmd, h, err := r.sandboxCmd(devView, l.bin(devView), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "", had(r, devView, env))
 			if err == nil || cmd != nil || h != nil {
 				t.Fatalf("dev started with %s: %v", name, err)
 			}
 			spec := r.launchSpec(devView, l.bin(devView), lsDir, env, sandbox.EgressPolicy{}, "")
 			for _, b := range spec.Binds {
-				if within(b.Dst, filepath.Join(l.root, ".xbin/resenc")) || mainData(l.root, b.Src) {
+				if within(b.Dst, filepath.Join(l.root, ".xbin/resenc")) || mainData(l.root, b.Source()) {
 					t.Errorf("a refused spec binds %+v", b)
 				}
 			}
@@ -273,14 +304,14 @@ func TestNonPrimaryResourceBindsNeverPrimary(t *testing.T) {
 func TestVMBackendNamespaceBinds(t *testing.T) {
 	l := newNSLayout(t)
 	env := l.env()
-	r := l.nsRunner(l.remap, new(int))
+	r := l.nsRunner(l.behind)
 	v := l.view(t, "dev", `{"runtime":"go","vm":true}`)
 	if !r.wantsVM(v) {
 		t.Fatal("the view doesn't want a VM")
 	}
 	spec := r.launchSpec(v, l.bin(v), lsDir, env, sandbox.EgressPolicy{}, "")
 	var data []sandbox.Bind
-	for _, b := range spec.Binds {
+	for _, b := range flat(spec.Binds) {
 		if mainData(l.root, b.Src) {
 			t.Errorf("the VM spec binds main's data: %+v", b)
 		}
@@ -293,14 +324,13 @@ func TestVMBackendNamespaceBinds(t *testing.T) {
 	}
 
 	// with its data bound, the start reaches the VM gate (no manager here)
-	_, _, err := r.sandboxCmd(v, l.bin(v), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "")
+	_, _, err := r.sandboxCmd(v, l.bin(v), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "", had(r, v, env))
 	if !errors.Is(err, sbx.ErrRefused) {
 		t.Errorf("a VM start with its data mapped: %v, want the VM gate's refusal", err)
 	}
 	// without, it stops at the data check, before the VM gate
-	bad := l.nsRunner(func() map[string]ResBind { return map[string]ResBind{} }, new(int))
-	_, _, err = bad.sandboxCmd(v, l.bin(v), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "")
-	if err == nil || errors.Is(err, sbx.ErrRefused) || !strings.Contains(err.Error(), "no data namespace for dev's") {
+	_, _, err = r.sandboxCmd(v, l.bin(v), lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "", &VolumeHold{})
+	if err == nil || errors.Is(err, sbx.ErrRefused) || !strings.Contains(err.Error(), "no data namespace for dev's resource XBIN_RES_") {
 		t.Errorf("a VM start with unmapped data: %v, want the data refusal", err)
 	}
 }

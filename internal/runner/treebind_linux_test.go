@@ -50,7 +50,7 @@ func TestNestedTilePathSwappedForALink(t *testing.T) {
 	env := []string{"PROBE_READ=marker,users.json", "XBIN_COMPONENT=" + c.Path}
 	start := func(t *testing.T) (string, int) {
 		t.Helper()
-		cmd, h, err := r.sandboxCmd(c, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, h, err := r.sandboxCmd(c, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "", nil)
 		if err != nil {
 			return err.Error(), -1
 		}
@@ -198,9 +198,10 @@ func TestResourceFileSwappedForALink(t *testing.T) {
 	token := filepath.Join(ws, ".xbin/token")
 	ckWrite(t, token, "OWNER-TOKEN-SECRET")
 	ckWrite(t, filepath.Join(ws, "data/users.json"), "USERS-FILE-SECRET")
-	mount := filepath.Join(ws, ".xbin/resenc/apps~x/db") // the resource's decrypted view
+	vs := giveVolumes(t, r) // (no FUSE here: a view is a folder)
+	mount := vs.view("apps~x", "db")
+	vs.up(mount)
 	db := filepath.Join(mount, "db.sqlite")
-	setMounted(t, mount, true) // (no FUSE here: main binds a view only when it is mounted)
 	c := &registry.Component{Path: "apps/x", Dir: x, Scope: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
 	dir := filepath.Join(run, util.CompKey(c.Path))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -211,7 +212,7 @@ func TestResourceFileSwappedForALink(t *testing.T) {
 	// generation, still up, at work in the resource), then starts it
 	start := func(t *testing.T, between func()) (string, int) {
 		t.Helper()
-		cmd, h, err := r.sandboxCmd(c, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, h, err := r.sandboxCmd(c, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "", had(r, c, env))
 		if err != nil {
 			return err.Error(), -1
 		}

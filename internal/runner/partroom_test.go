@@ -404,6 +404,7 @@ func TestPartitionCrowdStartsAFewAtATime(t *testing.T) {
 func TestPartitionCrowdWaitsForTheSetupFirst(t *testing.T) {
 	w := newRoomWorld(t, 4<<30, 3<<30, 4*mb)
 	w.c.Manifest.Setup, w.r.Rootfs = "true", t.TempDir()
+	saved(t, w.r, w.c)
 	w.r.parts.adm.takes = map[string]*tileTakes{"apps/x": {each: 5 * mb}}
 	dir := w.r.envLayerDirIn(w.c, w.r.envLayers("apps/x"))
 	if err := os.MkdirAll(dir, 0o755); err != nil {

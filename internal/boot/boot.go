@@ -761,13 +761,16 @@ func (st *State) stepProxy() error {
 	run.EnvForComponent = brk.EnvFor
 	// What each tile deployment runs and spawns with (runner/deploy.go); the
 	// primary of a tile without a record keeps its work tree and today's env.
-	// The env is the broker's per deployment: the same values everywhere, and
-	// beyond main the remap onto the deployment's own volumes (08-data §3.6).
+	// The env is the broker's per deployment, the same values everywhere, and
+	// so are the volumes behind them, which each version holds while it runs
+	// (runner/volumes.go; 08-data §3.6).
 	dp := st.Deployments
 	dp.TileEnv = brk.EnvFor
 	run.DeploymentHooks = runner.DeploymentHooks{CodeFor: dp.CodeFor, SettledCodeFor: dp.SettledCodeFor, Primary: dp.Primary,
-		View: dp.View, Materialize: dp.Materialize, EnvFor: brk.DeploymentEnv, Prepare: brk.PrepareStart,
+		View: dp.View, Materialize: dp.Materialize, Prepare: brk.PrepareStart,
+		EnvFor:    func(c *registry.Component, dep string) []string { env, _ := brk.DeploymentEnv(c, dep); return env },
 		LimitsFor: dp.LimitsFor, Retained: dp.RetainedTrees}
+	run.HoldVolumes = brk.StandInHoldVolumes   // (a stand-in: broker/holdvolumes_standin.go)
 	run.AlwaysOnSwitched = dp.AlwaysOnSwitched // a non-primary deployment's alwaysOn switch (07-runtime §11)
 	// Approving a net:*/res:*/gpu:* grant restarts the caller so the new egress
 	// policy / resource env / GPU devices (all captured at spawn) take effect now:
@@ -785,7 +788,7 @@ func (st *State) stepProxy() error {
 	// currently accessible (vault unsealed + mounts up) — see plans/vault-data.md
 	// — and its primary isn't paused by its partition mode (pending or
 	// invalid, plans/partitions/01 §2.3).
-	run.HoldReason = func(comp string) string {
+	refused := func(comp string) string {
 		if s := reg.LifecycleState(comp); s != registry.StateEnabled {
 			return "is " + s
 		}
@@ -794,12 +797,18 @@ func (st *State) stepProxy() error {
 		if why := st.sealedAdmit(comp); why != "" {
 			return why
 		}
-		if why := brk.PartitionHoldReason(comp); why != "" {
+		return brk.PartitionHoldReason(comp)
+	}
+	run.HoldReason = func(comp string) string {
+		if why := refused(comp); why != "" {
 			return why
 		}
 		return brk.EncryptionHoldReason(comp)
 	}
-	run.ShouldRun = func(comp string) bool { return run.HoldReason(comp) == "" }
+	// The question is asked at every request and apart from the words: those
+	// may tell of a volume that couldn't be mounted the last time, which stops
+	// nobody whose backend runs, nor a start, which tries (runner.ErrHeld).
+	run.ShouldRun = func(comp string) bool { return refused(comp) == "" && !brk.EncryptionHold(comp) }
 	// ...per deployment: the hold of the namespaces that deployment reaches;
 	// the partition hold is the primary's alone (non-primary deployments keep
 	// running while a mode switch is pending).

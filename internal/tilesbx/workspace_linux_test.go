@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/resenc"
 )
 
 // wsFakes are the Deps a WP-19 test changes while the runtime reads them:
@@ -38,8 +39,8 @@ func newWSFakes() *wsFakes {
 		tiles: map[string]bool{"apps/mgr": true, "apps/mgr2": true, "apps/mgr3": true},
 		caps:  map[string]bool{"apps/mgr": true, "apps/mgr2": true, "apps/mgr3": true},
 		mounts: map[string]MountSource{
-			"apps/mgr res:apps/mgr/work": {Src: "/x/work", Role: "writer", Kind: "filesystem", Encrypted: true, Ready: true},
-			"apps/mgr res:apps/mgr/ro":   {Src: "/x/ro", Role: "reader", Kind: "filesystem", Encrypted: true, Ready: true},
+			"apps/mgr res:apps/mgr/work": {Role: "writer", Kind: "filesystem"},
+			"apps/mgr res:apps/mgr/ro":   {Role: "reader", Kind: "filesystem"},
 		},
 	}
 }
@@ -72,6 +73,11 @@ func (f *wsFakes) ResourceMount(tile, res string) (MountSource, error) {
 		return ms, nil
 	}
 	return MountSource{}, errors.New("the tile doesn't hold " + res + ": declare it in uses")
+}
+
+// HoldMount is withVolumes' (newEnv puts it around whatever answers).
+func (f *wsFakes) HoldMount(string, string, string, time.Duration) (*resenc.Held, error) {
+	return nil, errors.New("this fake has no volumes")
 }
 
 // deps wires them in.
@@ -291,12 +297,7 @@ func TestSealStopsMounted(t *testing.T) {
 		t.Fatalf("after the seal's stop: %s %q", st, detail)
 	}
 	fe.running(kMgr, "plain")
-	f.set(func(f *wsFakes) {
-		f.sealed = true
-		ms := f.mounts["apps/mgr res:apps/mgr/work"]
-		ms.Ready = false
-		f.mounts["apps/mgr res:apps/mgr/work"] = ms
-	})
+	f.set(func(f *wsFakes) { f.sealed = true })
 	w := fe.do(mgr, "POST", "/sandboxes/m/start", nil)
 	fe.want(w, http.StatusServiceUnavailable, RefUnavailable)
 	if !strings.Contains(w.Body.String(), "vault is sealed") {
@@ -318,19 +319,12 @@ func TestSealDuringStart(t *testing.T) {
 	fe.want(fe.do(mgr, "POST", "/sandboxes", b), http.StatusCreated, "")
 	entered, proceed := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	f.set(func(f *wsFakes) {
-		f.resolved = func() { once.Do(func() { close(entered); <-proceed }) } // resolved, the view still up
-	})
+	fe.vols.held = func() { once.Do(func() { close(entered); <-proceed }) } // resolved, its volume mounted
 	answer := make(chan *httptest.ResponseRecorder, 1)
 	go func() { answer <- fe.do(mgr, "POST", "/sandboxes/m/start", nil) }()
 	<-entered
 	// the seal: the barrier first, then the stop of what runs (nothing yet)
-	f.set(func(f *wsFakes) {
-		f.sealed = true
-		ms := f.mounts["apps/mgr res:apps/mgr/work"]
-		ms.Ready = false
-		f.mounts["apps/mgr res:apps/mgr/work"] = ms
-	})
+	f.set(func(f *wsFakes) { f.sealed = true })
 	stopped := make(chan struct{})
 	go func() {
 		fe.m.StopWhere(func(_ Key, d *Def) bool { return len(d.Mounts) > 0 }, "the vault was sealed: stopped, state kept")

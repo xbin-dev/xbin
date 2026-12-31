@@ -33,12 +33,14 @@ const (
 
 type lsFixture struct {
 	root, rootfs string
+	vs           *tileVolumes
 }
 
 func newLaunchFixture(t *testing.T) lsFixture {
 	t.Helper()
 	setHostProcs(t, 8) // a server on which nobody is told a number of processors (light.go)
 	f := lsFixture{root: t.TempDir(), rootfs: t.TempDir()}
+	f.vs = newTileVolumes(t, f.root)
 	for _, d := range []string{"usr/local/node/bin", "usr/bin"} {
 		if err := os.MkdirAll(filepath.Join(f.rootfs, d), 0o755); err != nil {
 			t.Fatal(err)
@@ -49,21 +51,27 @@ func newLaunchFixture(t *testing.T) lsFixture {
 			t.Fatal(err)
 		}
 	}
-	// main's two file resources, their views mounted (setMounted: no FUSE here)
-	for _, v := range []string{"files", "db"} {
-		d := filepath.Join(f.root, ".xbin/resenc/apps~counter", v)
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		setMounted(t, d, true)
-	}
+	f.vs.up(f.vs.view("apps~counter", "files"), f.vs.view("apps~counter", "db")) // main's two file resources
 	return f
 }
 
 // runner is an isolated Runner with no hooks wired, built without New so no
 // reaper, run dir or log dir is created.
 func (f lsFixture) runner() *Runner {
-	return &Runner{Root: f.root, RunDir: lsRun, Isolate: true, Rootfs: f.rootfs, states: map[string]*state{}}
+	r := &Runner{Root: f.root, RunDir: lsRun, Isolate: true, Rootfs: f.rootfs, states: map[string]*state{}}
+	f.vs.give(r)
+	return r
+}
+
+// launchSpec is the spec that a generation spawning from view c with env is
+// launched with: launchSpecWith over what it has of its data (had), and none
+// of that when dataBinds refuses it, a start sandboxCmd fails.
+func (r *Runner) launchSpec(c *registry.Component, bin, dir string, env []string, pol sandbox.EgressPolicy, envLower string, nested ...sandbox.Bind) *sandbox.Spec {
+	data, err := r.dataBinds(c, env, had(r, c, env))
+	if err != nil {
+		data = nil
+	}
+	return r.launchSpecWith(c, bin, dir, env, pol, envLower, data, nested)
 }
 
 func (f lsFixture) comp(t *testing.T, manifest string) *registry.Component {
@@ -370,7 +378,7 @@ func TestLaunchSpecIsPure(t *testing.T) {
 func TestSandboxCmdRefusesVMWithoutManager(t *testing.T) {
 	f := newLaunchFixture(t)
 	r, c := f.runner(), f.comp(t, `{"runtime":"go","vm":true}`)
-	cmd, h, err := r.sandboxCmd(c, f.bin(c), lsDir, lsDir+"/g1.sock", lsEnv(), sandbox.EgressPolicy{}, "")
+	cmd, h, err := r.sandboxCmd(c, f.bin(c), lsDir, lsDir+"/g1.sock", lsEnv(), sandbox.EgressPolicy{}, "", nil)
 	if !errors.Is(err, sbx.ErrRefused) || !strings.Contains(err.Error(), "VM sandboxes need isolation and KVM") {
 		t.Fatalf("err = %v, want the no-VM-manager refusal", err)
 	}

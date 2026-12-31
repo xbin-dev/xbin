@@ -12,8 +12,8 @@ import (
 // env and spawn hold, the plane's data namespace and vault acts, and the
 // proxy's Route and deployment lookup. Through them a zero-state workspace
 // answers today's: no switch is on, each tile's main spawns under the tile's
-// own gate with today's env and no remap, main's data is original, the
-// primary has no placeholders, and a tile's self-call reaches main.
+// own gate with today's env, main's data is original, the primary has no
+// placeholders, and a tile's self-call reaches main.
 func TestDeploymentsWiringWave22(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace")
@@ -39,10 +39,7 @@ func TestDeploymentsWiringWave22(t *testing.T) {
 		if got, want := run.ShouldRunDeployment(c.Path, util.MainDeployment), run.ShouldRun(c.Path); got != want {
 			t.Errorf("%s: main's spawn gate %v; the tile's %v", c.Path, got, want)
 		}
-		env, remap := run.EnvFor(c, util.MainDeployment)
-		if remap != nil {
-			t.Errorf("%s: main's remap %v", c.Path, remap)
-		}
+		env := run.EnvFor(c, util.MainDeployment)
 		if want := st.Broker.EnvFor(c); len(env) != len(want) {
 			t.Errorf("%s: main's env %v; today's %v", c.Path, env, want)
 		}

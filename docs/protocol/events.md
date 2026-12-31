@@ -31,7 +31,9 @@ frames:
 {"type":"backend-starting","component":"apps/thing"} // D196: built (or cached), its backend spawned and waited for until healthy; build-ok or build-error follows
 {"type":"build-error","component":"apps/thing","text":"compiler output"}
 {"type":"backend-retry","component":"apps/thing",     // D242: after a build-error, xbind will start it again (the primary's;
- "data":{"attempt":2,"of":3,"at":"2026-11-16T10:42:13Z","inSec":60}} //   a deployment's is in its status row): build-start follows when it does
+ "data":{"attempt":2,"of":3,"at":"2026-11-16T10:42:13Z","inSec":60}} //   a deployment's is in its status row): build-start follows when it does.
+                                                     //   Again, with no build-start before it, each time the newest version still
+                                                     //   can't have its files mounted while an older one serves
 {"type":"build-ok","component":"apps/thing"}
 {"type":"hold","component":"apps/thing",             // D344: the tile's hold moved — a coding agent works on it (held), the files saved
  "data":{"held":true,"changed":3,"sessions":1}}      //   and not built since (changed), the sessions working, building: a build now runs,

@@ -25,27 +25,60 @@ func (r *Runner) stop(inst *instance, deadline time.Duration) {
 		return
 	}
 	_ = inst.cmd.Process.Signal(syscall.SIGTERM)
-	select {
-	case <-inst.waitCh:
-	case <-time.After(deadline):
-		_ = inst.cmd.Process.Kill()
-		<-inst.waitCh
-	}
+	r.awaitEnd(inst, deadline)
 	_ = os.Remove(inst.sock)
 }
 
-// Stop terminates a component's running backends, every deployment's, if any
-// (e.g. when the owner disables/offloads it: the lifecycle is the tile's). A
-// subsequent request re-spawns one (unless the caller has since gated it).
-// No-op if none is running.
-func (r *Runner) Stop(comp string) {
-	var wg sync.WaitGroup
-	for _, s := range r.allStates(comp) {
-		wg.Add(1)
-		go func() { defer wg.Done(); r.stopState(s) }()
+// killWait is how long a version may take to be gone once it was killed: a
+// moment, but where the kernel doesn't let its process go, which waits for a
+// disk or a gocryptfs that doesn't answer. Waiting for that one for good helps
+// nobody: a seal would never come to the views, whose end is what frees it. It
+// is one of those that run (live), and has its volumes, until it is gone.
+var killWait = 10 * time.Second
+
+// awaitEnd waits until inst, which was told to stop, has ended, and kills it
+// at the deadline; one that was killed before is only waited for.
+func (r *Runner) awaitEnd(inst *instance, deadline time.Duration) {
+	if inst.killed.Load() {
+		deadline = 0
 	}
-	r.stopParts(func(s *state) bool { return s.comp == comp }, true) // people's partitions (partitions.go)
+	if endsWithin(inst, deadline) || inst.cmd == nil || inst.cmd.Process == nil { // (an engine's, in tests: its stopper is all there is)
+		return
+	}
+	inst.killed.Store(true)
+	_ = inst.cmd.Process.Kill()
+	if !endsWithin(inst, killWait) {
+		slog.Error("a backend was killed and doesn't end: the kernel doesn't let its process go, which waits for a disk or an encrypted folder that doesn't answer", "component", inst.tile, "deployment", inst.dep, "gen", inst.gen, "pid", inst.cmd.Process.Pid)
+	}
+}
+
+func endsWithin(inst *instance, d time.Duration) bool {
+	late := time.NewTimer(d)
+	defer late.Stop()
+	select {
+	case <-inst.waitCh:
+		return true
+	case <-late.C:
+		return false
+	}
+}
+
+// Stop terminates a component's running backends, every deployment's, if any
+// (e.g. when the owner disables/offloads it: the lifecycle is the tile's), and
+// returns when none of its processes runs, those of versions that others
+// replaced included (stopState). A subsequent request re-spawns one (unless
+// the caller has since gated it). No-op if none is running.
+func (r *Runner) Stop(comp string) {
+	var insts []*instance
+	for _, s := range r.allStates(comp) {
+		insts = append(insts, r.takeDown(s)...)
+	}
+	insts = r.andLeaving(insts, func(i *instance) bool { return i.tile == comp && i.part == "" }) // a removed deployment's, too
+	var wg sync.WaitGroup
+	wg.Go(func() { r.endAll(insts, stopWait) })
+	r.stopParts(func(tile, _, _ string) bool { return tile == comp }, true) // people's partitions (partstop.go)
 	wg.Wait()
+	r.live.letLooseGo(comp)
 }
 
 // StopAll terminates all backends (xbind shutdown): starting ends first —
@@ -66,23 +99,18 @@ func (r *Runner) StopAll() {
 	var wg sync.WaitGroup
 	for _, s := range states {
 		s.mu.Lock()
-		inst := s.cur
-		s.cur = nil
+		inst := s.setCurLocked(nil)
 		resetRetryLocked(s) // retry.go: no retry outlives xbind
 		s.wakeLocked()      // together.go: what waits ends
 		s.mu.Unlock()
 		if inst != nil {
 			r.histStopped(s, tilehist.CauseStop) // hist.go (D386)
 			wg.Add(1)
-			go func() { defer wg.Done(); r.stopGen(inst, 5*time.Second) }()
+			go func() { defer wg.Done(); r.stopGen(inst, stopWait) }()
 		}
 	}
 	wg.Wait()
-	for _, inst := range live { // what was started and is no state's current generation
-		wg.Add(1)
-		go func() { defer wg.Done(); r.stopLive(inst, 5*time.Second) }()
-	}
-	wg.Wait()
+	r.endAll(live, stopWait) // what was started and is no state's current generation
 }
 
 // Status reports per-component backend state for /api/xbin/status: one row
@@ -120,8 +148,8 @@ func (r *Runner) statusRow(s *state) map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := map[string]any{"state": stateName(s), "gen": s.gen}
-	if s.lastErr != nil {
-		e["error"] = s.lastErr.Error()
+	if err := s.shownLocked(); err != nil {
+		e["error"] = err.Error()
 	}
 	if rt := retryInfoLocked(s, r.now()); rt != nil {
 		e["retry"] = rt
@@ -156,8 +184,8 @@ func (r *Runner) DeploymentStatus(tile, dep string) DeploymentState {
 			d.Serving = code.Tree
 		}
 	}
-	if s.lastErr != nil {
-		d.Error = s.lastErr.Error()
+	if err := s.shownLocked(); err != nil {
+		d.Error = err.Error()
 	}
 	return d
 }
@@ -175,7 +203,8 @@ func (r *Runner) reaper() {
 // flag, a non-primary deployment's flag and its switch together). The next
 // request restarts it lazily. The alwaysOn question may resolve a deployment
 // view, so it is asked outside the state's lock, and the idleness checked
-// again under it.
+// again under it. A backend that can't reach its files any more is replaced in
+// the same round.
 func (r *Runner) reapOnce() {
 	for _, s := range r.allStates("") {
 		s.mu.Lock()
@@ -189,16 +218,16 @@ func (r *Runner) reapOnce() {
 			s.mu.Unlock()
 			continue
 		}
-		inst := s.cur
-		s.cur = nil
+		inst := s.setCurLocked(nil)
 		s.dirty = true                       // next request restarts lazily
 		s.wakeLocked()                       // together.go
 		r.histStopped(s, tilehist.CauseIdle) // hist.go (D386)
 		s.mu.Unlock()
 		slog.Info("reaping idle backend", "component", comp, "deployment", s.dep)
-		go r.stopGen(inst, 5*time.Second)
+		go r.stopGen(inst, stopWait)
 	}
 	r.reapPartitions() // people's partitions: after 10 idle minutes (partadmit.go)
+	r.replaceBlind()   // volumes.go
 }
 
 // idle: a running generation that has served nothing for idleReap; callers
@@ -219,7 +248,7 @@ func (r *Runner) watchOwn(c *registry.Component, s *state, code Code, inst *inst
 	if s.cur != inst {
 		return // replaced normally
 	}
-	s.cur = nil
+	s.setCurLocked(nil)
 	s.wakeLocked()         // together.go: a version that waits serves now
 	r.histCrashed(s, inst) // hist.go: crash or oom (D386)
 	s.crashes = append(s.crashes, r.now())
@@ -254,7 +283,7 @@ func (r *Runner) watchGen(c *registry.Component, s *state, dep string, inst *ins
 		if s.cur != inst {
 			return // replaced, or stopped
 		}
-		s.cur = nil
+		s.setCurLocked(nil)
 		s.wakeLocked()         // together.go: a version that waits serves now
 		r.histCrashed(s, inst) // hist.go: crash or oom (D386)
 		s.crashes = append(s.crashes, r.now())

@@ -56,8 +56,9 @@ type BuildResult struct {
 	// the failed generation's), at most 30 lines and 8 KiB.
 	Log        []string `json:"log,omitempty"`
 	DurationMs int64    `json:"durationMs"`
-	// Stopped: it isn't OK because the backend was stopped or may not run
-	// now (its tile was disabled or deleted), whatever its code is like.
+	// Stopped: it isn't OK because the backend was stopped or can't run now
+	// (its tile was disabled or deleted, or its volumes can't be mounted), and
+	// nothing serves, whatever its code is like.
 	Stopped bool `json:"-"`
 	// Held: nothing was built. Its tile is being changed again, and the change
 	// goes live with that (Change.Back).
@@ -138,12 +139,13 @@ func (r *Runner) buildAnswer(ctx context.Context, c *registry.Component, dep str
 		if s.cur != nil {
 			res.Gen = s.cur.gen
 		}
+		res.Stopped = res.Stopped || s.waitsLocked(err) // volumes.go
 		failed = s.gen
 		s.mu.Unlock()
 	} else if errors.As(err, &be) {
 		res.Phase = PhaseBuild
 	}
-	if res.Phase == PhaseStart && failed > 0 && !errors.Is(err, errStoppedWait) {
+	if res.Phase == PhaseStart && failed > 0 && !errors.Is(err, errStoppedWait) && !isNotHad(err) { // (none of those printed anything)
 		res.Log = genLogLines(filepath.Join(r.Root, filepath.FromSlash(deploymentLog(c.Path, dep))), failed)
 	}
 	return res
@@ -173,6 +175,8 @@ func (r *Runner) buildOutcome(ctx context.Context, c *registry.Component, dep st
 	switch {
 	case s.lastErr != nil:
 		return nil, s, s.lastErr
+	case s.notHad != nil: // what serves is the version before it, if anything
+		return nil, s, s.notHad
 	case s.cur != nil:
 		return s.cur, s, nil
 	case inst == nil && err == nil:

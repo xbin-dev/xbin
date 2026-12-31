@@ -25,7 +25,7 @@ func TestStartWithoutALogLeavesNothing(t *testing.T) {
 	c := f.comp(t, `{"runtime":"go"}`)
 	start := func() (open int) {
 		t.Helper()
-		if _, err := r.startDeployment(c, util.MainDeployment, f.bin(c), 1); !os.IsNotExist(err) {
+		if _, err := r.startDeployment(c, util.MainDeployment, f.bin(c), 1, nil); !os.IsNotExist(err) {
 			t.Fatalf("a start without a log: %v", err)
 		}
 		fds, err := os.ReadDir("/proc/self/fd")

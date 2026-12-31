@@ -31,7 +31,15 @@ GET    /backends                   admin. per-component backend state
                                    {<path>: {state, gen, error?, retry?}}
                                    (retry {attempt, of, at, inSec}: a
                                    failed start xbind will try again, D242
-                                   — the state stays failed). The row
+                                   — the state stays failed; or healthy,
+                                   with error, while an older version
+                                   serves and the newest can't have its
+                                   files mounted, or idle, with error,
+                                   where nothing of a backend with alwaysOn
+                                   runs for that reason: tried on for as
+                                   long as it takes, attempt then stays at
+                                   of).
+                                   The row
                                    stays the primary's; a tile with
                                    deployments adds deployment (the primary's
                                    name) and, for admins in a person's own

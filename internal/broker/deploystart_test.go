@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -519,8 +520,9 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 		t.Errorf("a sandbox of the pinned main: %v", err)
 	}
 
+	var mu sync.Mutex // (all at once)
 	var stopped []string
-	b.StopBackend = func(tile string) { stopped = append(stopped, tile) }
+	b.StopBackend = func(tile string) { mu.Lock(); defer mu.Unlock(); stopped = append(stopped, tile) }
 	b.barrier.Seal()
 	if err := b.SealResources(); err != nil {
 		t.Fatal(err)

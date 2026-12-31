@@ -16,8 +16,8 @@ import (
 // covers D119c D127d SC-ZERO — with no deployment hook installed, the runner's
 // deployment helpers answer as today: every tile's one deployment is main,
 // its primary, following the work tree; its view is the registry's own
-// component; no checkpoint materializes; its env is EnvForComponent's with no
-// remap; its socket dir is today's CompKey.
+// component; no checkpoint materializes; its env is EnvForComponent's and it
+// has no volume; its socket dir is today's CompKey.
 func TestDeploymentHooksZeroState(t *testing.T) {
 	r := &Runner{}
 	c := &registry.Component{Path: "apps/x", Dir: "/ws/apps/x", Manifest: registry.Manifest{Runtime: "go"}}
@@ -43,12 +43,15 @@ func TestDeploymentHooksZeroState(t *testing.T) {
 		t.Error("materialize without the plane: no error")
 	}
 
-	if env, remap := r.envFor(c, util.MainDeployment); env != nil || remap != nil {
-		t.Errorf("envFor without EnvForComponent = %q, %v; want nothing", env, remap)
+	if env := r.envFor(c, util.MainDeployment); env != nil {
+		t.Errorf("envFor without EnvForComponent = %q; want nothing", env)
 	}
 	r.EnvForComponent = func(*registry.Component) []string { return []string{"XBIN_RES_DB=/ws/data/x"} }
-	if env, remap := r.envFor(c, util.MainDeployment); !reflect.DeepEqual(env, []string{"XBIN_RES_DB=/ws/data/x"}) || remap != nil {
-		t.Errorf("envFor = %q, %v; want EnvForComponent's env and no remap", env, remap)
+	if env := r.envFor(c, util.MainDeployment); !reflect.DeepEqual(env, []string{"XBIN_RES_DB=/ws/data/x"}) {
+		t.Errorf("envFor = %q; want EnvForComponent's env", env)
+	}
+	if h, first, err := r.takeVolumes(c, util.MainDeployment, nil, 0); h != nil || first || err != nil {
+		t.Errorf("without HoldVolumes a version has %v, %v, %v; want no file resource", h, first, err)
 	}
 
 	if !r.shouldRun(c.Path, util.MainDeployment) {

@@ -90,7 +90,7 @@ func main() {
 		sock := filepath.Join(dir, "g1.sock")
 		c := &registry.Component{Path: tile, Dir: filepath.Join(root, "apps", "x"), Manifest: registry.Manifest{Runtime: "go"}}
 		env := []string{"PATH=/usr/bin:/bin", "XBIN_SOCKET=" + sock, "NAME=" + name}
-		cmd, h, err := r.sandboxCmd(c, bin, dir, sock, env, sandbox.EgressPolicy{}, "")
+		cmd, h, err := r.sandboxCmd(c, bin, dir, sock, env, sandbox.EgressPolicy{}, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

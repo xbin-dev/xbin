@@ -92,9 +92,7 @@ func newPartWorld(t *testing.T, spec registry.PartitionSpec, m registry.Manifest
 		defer w.mu.Unlock()
 		return !w.denied[part] && uid == w.uidOf(part) // PD-20: the same uid
 	}
-	r.PartitionEnv = func(c *registry.Component, dep, part string) ([]string, map[string]ResBind) {
-		return nil, map[string]ResBind{}
-	}
+	r.PartitionEnv = func(c *registry.Component, dep, part string) []string { return nil }
 	r.RegisterPartitionInstance = func(token, tile, dep, part, uid string) {
 		w.mu.Lock()
 		w.tokens = append(w.tokens, part+" "+token+" "+uid)
