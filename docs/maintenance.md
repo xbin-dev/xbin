@@ -2872,7 +2872,7 @@ go.dev has a newer one than the pins. The change, in this order:
    (`dmesg`). On 2026-12-31 the last one answered after 49 to 65 s with 2 GB (24
    with the Go unchanged), and after 97 s (22) with 1 GB, where those with SQLite
    go on as they were. It is 80 to 120 s of processor time: on a host that was busy
-   with other things it took up to five minutes. Then restart xbind while the tiles
+   with other things it took up to seven minutes. Then restart xbind while the tiles
    are being built: it must be back in seconds, and go on where it was.
 6. **Changelog**, and a migration note when a setting is gone or a module that
    people use doesn't build.
