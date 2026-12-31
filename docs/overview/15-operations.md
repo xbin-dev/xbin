@@ -48,8 +48,7 @@ plan (D110):
   under home dirs, `/mnt`, `/media`, `/tmp` and `/run/user/<uid>`, so every
   gocryptfs mount under `/opt/xbin/workspace/.xbin/resenc/` fails
   `fusermount3: mount failed: Permission denied` and the tiles using
-  file-backed resources don't start (xbind's log says so from the unseal on: it
-  tries one mount there). Where AppArmor is on and the profile has
+  file-backed resources don't start. Where AppArmor is on and the profile has
   its `include if exists <local/fusermount3>` hook, the system installer
   owns one marked block in `/etc/apparmor.d/local/fusermount3`:
 

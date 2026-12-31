@@ -477,7 +477,7 @@ func (b *Broker) canMount() bool {
 	}
 	probing.Lock() // (they all mount at one place)
 	defer probing.Unlock()
-	return b.resenc.Probe(false) == nil
+	return b.resenc.Probe() == nil
 }
 
 var probing sync.Mutex

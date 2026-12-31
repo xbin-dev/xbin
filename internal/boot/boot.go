@@ -580,7 +580,6 @@ func (st *State) stepBroker() error {
 		return err
 	}
 	brk.Settings = st.settings // the partitioned tiles' switches (D180), the store the server serves
-	brk.ProbeMounts = true     // a server that lets xbind mount nothing says so at the unseal, not at the first tile
 	// Tile deployments: the tile-life hooks (transfer, creation, leftovers)
 	// and the server's deployment questions answer from the plane.
 	dp := st.Deployments

@@ -96,7 +96,7 @@ func realGocryptfs(t *testing.T, b *Broker) {
 	if err := b.UnsealOrInit("namespace-pass"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Probe(false); err != nil {
+	if err := m.Probe(); err != nil {
 		t.Skipf("gocryptfs can't mount a volume here: %v", err)
 	}
 }

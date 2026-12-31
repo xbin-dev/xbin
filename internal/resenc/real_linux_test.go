@@ -530,7 +530,7 @@ func TestAViewForOne(t *testing.T) {
 			t.Errorf("afterwards: its folder %v, gocryptfs %v, %d records", err, gocryptfsOn(t, cipher), len(m.volumes))
 		}
 	}
-	if err := m.Probe(false); err != nil {
+	if err := m.Probe(); err != nil {
 		t.Errorf("Probe on a server that mounts: %v", err)
 	}
 }

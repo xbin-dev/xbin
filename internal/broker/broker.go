@@ -232,9 +232,6 @@ type Broker struct {
 	// change that an old and a new version can't live through side by side
 	// (volumemode.go).
 	PauseBackends func(tiles []string) (resume func())
-	// ProbeMounts has each unseal say in the log whether this server lets
-	// xbind mount volumes at all, by a mount of its own (tryMount).
-	ProbeMounts bool
 	// WakeBackends, if set, starts the always-on backends that can run now
 	// (after an unseal or an enable; runner.WakeAlwaysOn).
 	WakeBackends func()

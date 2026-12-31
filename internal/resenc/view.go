@@ -2,8 +2,7 @@ package resenc
 
 // view.go: views that are one caller's alone, beside the tiles' volumes: a
 // deleted tile's held volume (D352; broker tiledelete_archive.go), and the
-// probe at the unseal. And every view under a holding root taken down before
-// its wipe.
+// probe. And every view under a holding root taken down before its wipe.
 
 import (
 	"errors"
@@ -40,15 +39,13 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 	return m.mountAlone(v, absPath(cipher), absPath(mount))
 }
 
-// Probe mounts an empty volume of xbind's own for a moment, beside the tiles'
-// views, and says in the log why that didn't work. It is for the unseal,
-// beside whatever else goes on: a server that allows no such mounts
-// (AppArmor's profile of fusermount3; /etc/fuse.conf, for a single-tenant
-// one) says so then, and not only once somebody opens a tile.
-func (m *Manager) Probe(singleTenant bool) error {
+// Probe is why no volume can be mounted now, whichever: it mounts an empty one of
+// xbind's own for a moment, beside the tiles' views. A mount that failed is the
+// server's trouble then, or, where this works, that of its volume alone.
+func (m *Manager) Probe() error {
 	enc := absPath(filepath.Join(m.root, ".xbin", "resenc-probe"))
 	defer os.RemoveAll(enc)
-	done, err := m.mountAlone(Volume{Label: ".probe", SingleTenant: singleTenant}, enc, absPath(filepath.Join(m.root, ".xbin", "resenc", ".probe")))
+	done, err := m.mountAlone(Volume{Label: ".probe"}, enc, absPath(filepath.Join(m.root, ".xbin", "resenc", ".probe")))
 	if err != nil {
 		return err
 	}
