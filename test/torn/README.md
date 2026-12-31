@@ -92,8 +92,10 @@ What is expected (`-expect`): of a **safe** program that no state with pages
 of 4,096 bytes and more is refused, broken or wrong, none with smaller pages
 wrong or broken, and no step makes more syncs than promised. Of **today**'s that
 some are refused, or this judge is blind. `auto`, the default, takes a program for safe when it keeps an undo
-log for SQLite's files (it has `-xbin-no-undo`). The exit code is 1 when it
-isn't as expected.
+log for SQLite's files. One that can (it has `-xbin-no-undo`) is judged with it,
+and with `-no-undo` without, which is how xbind mounts volumes unless
+`XBIN_VOLUME_UNDO=on`: a change of the patches needs both. The exit code is 1
+when it isn't as expected.
 
 Two things are known. When a file gets shorter, gocryptfs cuts off the last
 block and writes its beginning anew, and what was in it is gone for that

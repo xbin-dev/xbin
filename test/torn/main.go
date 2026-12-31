@@ -31,6 +31,7 @@ func main() {
 	full := flag.Bool("full", false, "all workloads with all settings, some 400,000 states")
 	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it keeps an undo log, today otherwise)")
 	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
+	noUndo := flag.Bool("no-undo", false, "mount the volumes with -xbin-no-undo, as xbind does unless XBIN_VOLUME_UNDO=on (what a program with an undo log is judged with otherwise)")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")
 	states := flag.Int("states", 0, "about so many states of each task (0: 70, with -full 1000)")
 	mixes := flag.Int("mixtures", 3, "random mixtures at each moment")
@@ -97,15 +98,15 @@ func main() {
 		if *bin == "" {
 			fail(2, "no program: -gocryptfs or XBIN_GOCRYPTFS")
 		}
-		if o.prog, err = look(*bin, dir, *tenant); err != nil {
+		if o.prog, err = look(*bin, dir, *tenant, *noUndo); err != nil {
 			fail(2, "%v", err)
 		}
 		if *want == "auto" {
 			*want = map[bool]string{false: "today", true: "safe"}[o.prog.undo]
 		}
-		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s, keeps an undo log (-xbin-no-undo): %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD), yes(o.prog.undo))
+		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s, keeps an undo log: %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD), yes(o.prog.undo))
 		if *old != "" {
-			if o.old, err = look(*old, dir, *tenant); err != nil {
+			if o.old, err = look(*old, dir, *tenant, false); err != nil {
 				fail(2, "%v", err)
 			}
 			fmt.Printf("old one: %s\n         %s\n", o.old.bin, o.old.version)

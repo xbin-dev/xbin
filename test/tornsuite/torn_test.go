@@ -75,13 +75,15 @@ func torn(t *testing.T, tool string, args ...string) {
 	}
 }
 
-// TestDatabasesAfterAPowerCut judges the gocryptfs that is here. One that
-// keeps an undo log (it has -xbin-no-undo) must bring every database with pages
-// of 4,096 bytes and more back; one without refuses some, and none may ever
-// open one with something else in it.
+// TestDatabasesAfterAPowerCut judges the gocryptfs that is here, with an undo log
+// if it can keep one and without, as xbind mounts volumes unless it is asked for
+// one. With it every database with pages of 4,096 bytes and more has to come back;
+// without some are refused, and none may ever open with something else in it.
 func TestDatabasesAfterAPowerCut(t *testing.T) {
-	bin := gocryptfs(t)
-	torn(t, tool(t), "-gocryptfs", bin, "-old", os.Getenv("XBIN_GOCRYPTFS_STOCK"))
+	bin, judge := gocryptfs(t), tool(t)
+	for _, how := range [][]string{nil, {"-no-undo"}} {
+		torn(t, judge, append(how, "-gocryptfs", bin, "-old", os.Getenv("XBIN_GOCRYPTFS_STOCK"))...)
+	}
 }
 
 // TestTheJudgeItself: without encryption no state may be bad, or it asks for

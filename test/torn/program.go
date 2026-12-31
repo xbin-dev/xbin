@@ -41,17 +41,21 @@ type program struct {
 	version string
 	stopFD  bool // -xbin-stop-fd: it ends when its starter does
 	eventFD bool // -xbin-event-fd: it says what it found unreadable or mended
-	undo    bool // it keeps an undo log for SQLite's files: -xbin-no-undo would switch that off
+	undo    bool // it keeps an undo log for SQLite's files, as its volumes are mounted here
 	stop    *os.File
 	passwd  string   // a file with the password
 	more    []string // options for its mounts
 }
 
-const singleTenant = "-xbin-single-tenant"
+const (
+	singleTenant = "-xbin-single-tenant"
+	noUndoLog    = "-xbin-no-undo"
+)
 
 // look asks the program what it can do. dir is a folder of ours. tenant: its
-// volumes are the kind that tiles with containers have.
-func look(bin, dir string, tenant bool) (*program, error) {
+// volumes are the kind that tiles with containers have. noUndo: they are
+// mounted without an undo log, as xbind mounts them unless XBIN_VOLUME_UNDO=on.
+func look(bin, dir string, tenant, noUndo bool) (*program, error) {
 	out, err := exec.Command(bin, "-hh").CombinedOutput()
 	if err != nil && !strings.Contains(string(out), "-scryptn") {
 		return nil, fmt.Errorf("%s -hh: %v: %s", bin, err, firstLine(out))
@@ -59,12 +63,15 @@ func look(bin, dir string, tenant bool) (*program, error) {
 	p := &program{bin: bin, version: firstLine(out), passwd: filepath.Join(dir, "password")}
 	p.stopFD = bytes.Contains(out, []byte("xbin-stop-fd"))
 	p.eventFD = bytes.Contains(out, []byte("xbin-event-fd"))
-	p.undo = bytes.Contains(out, []byte("xbin-no-undo"))
+	p.undo = bytes.Contains(out, []byte(noUndoLog[1:]))
+	if noUndo && p.undo {
+		p.undo, p.more = false, []string{noUndoLog}
+	}
 	if tenant {
 		if !bytes.Contains(out, []byte(singleTenant[1:])) {
 			return nil, fmt.Errorf("%s has no %s", bin, singleTenant)
 		}
-		p.more = []string{singleTenant}
+		p.more = append(p.more, singleTenant)
 	}
 	if err := os.WriteFile(p.passwd, []byte(password+"\n"), 0o600); err != nil {
 		return nil, err

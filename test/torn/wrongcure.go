@@ -51,7 +51,7 @@ func emptyUnreadable(any bool, bin, cipher, view string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	p, err := look(bin, dir, false)
+	p, err := look(bin, dir, false, false)
 	if err != nil {
 		return err
 	}
