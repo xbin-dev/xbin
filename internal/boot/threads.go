@@ -24,7 +24,9 @@ func allowThreads() { debug.SetMaxThreads(maxThreads) }
 // until the next timer, or for a minute where there is none: until then
 // nothing of xbind runs. With this it is a second at most (58 million stops:
 // the longest 0.9 s; without, a minute about once in five million). Our
-// gocryptfs has the same. It can go once Go has mended it.
+// gocryptfs has the same. Go has mended it (go.dev/issue/81759), which comes
+// with 1.27.6: this goes with the first release that is built with that, and
+// so does gocryptfs's timer (hack/gocryptfs-patches/0007-xbin-light.patch).
 func endLongStops(ctx context.Context) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
