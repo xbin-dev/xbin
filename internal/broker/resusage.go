@@ -199,8 +199,10 @@ func (b *Broker) fileResSizeIn(scope, name, typ, dep string) (int64, int) {
 		}
 		return treeUsage(b.resenc.CipherDir(k.DirKey, k.Name))
 	}
-	if b.resenc != nil && b.resenc.Encrypted(k.DirKey, k.Name) {
-		return dirUsage(b.resenc.CipherDir(k.DirKey, k.Name))
+	if b.resenc != nil {
+		if made, err := b.resenc.Made(k.DirKey, k.Name); made || err != nil {
+			return dirUsage(b.resenc.CipherDir(k.DirKey, k.Name))
+		}
 	}
 	sk, _ := scopeKeys(scope, util.MainDeployment)
 	dir := filepath.Join(b.Reg.Root, filepath.FromSlash(sk.Plain))
