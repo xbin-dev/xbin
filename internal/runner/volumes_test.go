@@ -642,6 +642,74 @@ func TestAGuestThatFailsGivesWayToTheOneBefore(t *testing.T) {
 	}
 }
 
+// A deploy goes on after a stop, and a stop doesn't see the version it starts.
+// Whatever comes of that, the tile isn't failed for it, and serves with its
+// files or not at all: the next request starts what the record names. (Each of
+// these left an error that answered every request until somebody saved or
+// deployed, or a version that served without its files.)
+func TestADeployThatMeetsAStop(t *testing.T) {
+	// act is somebody who works on the tile's data for a moment
+	act := func(g *volRig) {
+		g.f.seal("apps/x", true)
+		g.r.Stop("apps/x")
+	}
+	for name, tc := range map[string]struct {
+		at      string // the step at which it happens; "": as its record is written, which fails
+		meets   func(g *volRig)
+		restart bool
+		back    bool     // the version before gets its place back
+		tape    []string // what a window hears: the end of what it heard began, and no failure
+	}{
+		"its data is reset as it builds":                                {at: PhaseStart, meets: act},
+		"a restart, and its data is reset as it builds":                 {at: PhaseStart, meets: act, restart: true, tape: []string{bs, bo}},
+		"its data is reset as it comes up":                              {at: PhaseSwap, meets: act},
+		"a restart, and its data is reset as it comes up":               {at: PhaseSwap, meets: act, restart: true, tape: []string{bs, bo}},
+		"its view goes as it is about to serve":                         {at: PhaseSwap, back: true, meets: func(g *volRig) { g.vs.k.Die(g.dir("db")) }}, // (or by a seal that is over again)
+		"it is stopped as its record is written, which doesn't take it": {meets: func(g *volRig) { g.r.Stop("apps/x") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newVolRig(t, goMan, "db")
+			g.vs.mortal = true
+			g.up()
+			code, commit := Code{Tree: tree("c1")}, func() error { return nil }
+			if tc.restart {
+				code = Code{WorkTree: true}
+			}
+			if tc.at == "" {
+				commit = func() error { tc.meets(g); return errors.New("the disk is full") }
+			}
+			met := false
+			err := g.r.deploy(t.Context(), g.c, "main", code, commit, func(phase, result string, _ error) {
+				if phase == tc.at && result == ResultRunning && !met {
+					met = true
+					tc.meets(g)
+				}
+			}, tc.restart)
+			if err == nil {
+				t.Error("deployed")
+			}
+			if !tc.back {
+				waitFor(t, "every version to end", func() bool { g.r.live.mu.Lock(); defer g.r.live.mu.Unlock(); return len(g.r.live.insts) == 0 })
+				g.vs.nobody()
+			}
+			g.f.seal("apps/x", false)
+			if got := g.f.takeLog(); len(got) == 0 {
+				t.Error("nothing was built")
+			}
+			g.expectTape(tc.tape)
+			g.r.reapOnce() // (it had the same view: replaceBlind)
+			if got := g.ensure(); !strings.HasPrefix(got, "g") {
+				t.Errorf("the next request is answered %s", got)
+			}
+			g.settle()
+			if s := g.r.state("apps/x"); s.cur == nil || s.cur.hold.Err() != nil {
+				t.Error("the next request is served without its files")
+			}
+			g.end()
+		})
+	}
+}
+
 // Who waits for a version to end wants its volumes: a reset, or the next
 // version in the other mode. They are let go before he hears of the end.
 func TestLetGoBeforeTheEndIsHeard(t *testing.T) {

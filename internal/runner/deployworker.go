@@ -361,9 +361,10 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	way, err := r.makeWay(s, g.view, tilehist.CauseDeploy, func() {}) // volumes.go
 	switch {
 	case err != nil:
-	case !r.shouldRun(tile, dep): // disabled while it built
+	case !r.shouldRun(tile, dep): // disabled while it built, or somebody works on its data
 		way.hold.Release()
-		err = r.notRunning(tile, dep)
+		g.release()
+		return r.deployStopped(p, tile, r.notRunning(tile, dep), rep)
 	default:
 		inst, err = r.spawnFor(g.view, dep, g.bin, way.gen, way.old, way.hold)
 	}
@@ -380,20 +381,23 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	rep.step(PhaseSwap)
 	if !r.install(s, inst, true) {
 		g.release()
-		return rep.failed(r.notInstalled(s, tile, dep)) // removed, or disabled, while it deployed
+		return r.deployStopped(p, tile, r.notInstalled(s, tile, dep), rep) // removed, or disabled, while it deployed
 	}
-	if err := commit(); err != nil {
+	if err = stillHas(g.view, inst); err == nil { // (a seal that is over again: a deploy's version isn't stopped by one)
+		err = commit()
+	}
+	if err != nil {
 		// The record didn't take the new code: its previous generation keeps
 		// serving what the record names; the new one stops.
-		back := false
 		s.mu.Lock()
-		if s.cur == inst {
-			if back = way.old != nil && alive(way.old); back {
-				s.setCurLocked(way.old)
-			} else {
+		back := s.cur == inst && way.old != nil && alive(way.old)
+		if back {
+			s.setCurLocked(way.old)
+		} else {
+			if s.cur == inst { // (else it was stopped meanwhile)
 				s.setCurLocked(nil)
-				s.dirty = true // the next request starts what the record names
 			}
+			s.dirty = true // the next request starts what the record names
 		}
 		s.mu.Unlock()
 		if back {
@@ -510,6 +514,17 @@ func (r *Runner) keepFailure(s *state, err error, tell bool) {
 	default:
 		r.emitState(s, "build-error", err.Error())
 	}
+}
+
+// deployStopped ends a deploy whose deployment may not run any more (why): it
+// was removed or disabled meanwhile, or somebody resets or restores its data.
+// Its code isn't at fault, so nothing is kept of it: once the deployment may run
+// again its next request starts it. Who heard of the build hears of its end.
+func (r *Runner) deployStopped(p *deployPlan, tile string, why error, rep *deployReport) error {
+	if p.loud() {
+		r.emit(tile, p.dep, "build-ok", "")
+	}
+	return rep.failed(why)
 }
 
 // deployFailed ends a deploy that didn't swap. The previous generation keeps
