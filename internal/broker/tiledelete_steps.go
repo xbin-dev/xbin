@@ -437,10 +437,11 @@ func (c *delCtx) holdData() error {
 		ids = append(ids, nsOf(t.Scope, dep))
 	}
 	_ = b.eachPartitionNamespace(t.Scope, func(id nsID) { ids = append(ids, id) })
+	b.endSeeds("its tile's deletion", t.Scope) // (each holds its target until it is through)
 	for _, id := range ids {
 		release, err := b.holdNS(id, "deleting its tile")
 		if err != nil {
-			return err
+			return refuse(409, "%s", err)
 		}
 		c.releases = append(c.releases, release)
 	}

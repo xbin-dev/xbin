@@ -565,6 +565,7 @@ func TestMainsDataGoesUnderNoSandbox(t *testing.T) {
 // none while somebody has one, and the data isn't partial then.
 func TestARestoreReplacesAllOrNothing(t *testing.T) {
 	f := newActFx(t)
+	cutWait = 20 * time.Millisecond // (this download can't be cut off)
 	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
 		t.Fatal(err)
 	}
@@ -642,11 +643,13 @@ func restoreReqOf(tile, dep string) deployments.RestoreRequest {
 	return deployments.RestoreRequest{Tile: tile, Deployment: dep, Into: dep, Confirm: deployments.ConfirmEraseData}
 }
 
-// covers "a delete while somebody downloads": it is refused, names what it
-// waits for, and everything stands as before; when the download is through the
-// delete goes, and nothing serves the volumes it moved.
+// covers "a delete while somebody downloads": under one that doesn't even end
+// when it is cut off (cutoff_test.go has those that do) it is refused, names
+// what it waits for, and everything stands as before; when the download is
+// through the delete goes, and nothing serves the volumes it moved.
 func TestADeleteUnderADownload(t *testing.T) {
 	quickActs(t)
+	cutWait = 20 * time.Millisecond
 	noRemount(t)
 	f := newDelFx(t)
 	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
@@ -834,6 +837,7 @@ func TestARestoreEndsTheDownloadsOfTheArchive(t *testing.T) {
 // download under way it is refused, and the tile has everything it had.
 func TestASwitchUnderADownload(t *testing.T) {
 	quickActs(t)
+	cutWait = 20 * time.Millisecond // (this download can't be cut off)
 	noRemount(t)
 	manifest := func(partition string) string {
 		return `{"runtime":"go"` + partition + `,"uses":[{"target":"res:apps/docs/db","role":"writer"},{"target":"res:apps/docs/files","role":"writer"}]}`
@@ -876,6 +880,7 @@ func TestASwitchUnderADownload(t *testing.T) {
 // is refused before anything goes, her vault and her records as well.
 func TestAPartitionsResetUnderADownload(t *testing.T) {
 	quickActs(t)
+	cutWait = 20 * time.Millisecond // (this download can't be cut off)
 	f := newPartBk(t)
 	b := f.b
 	f.write(map[string]string{"apps/pk/scope.json": `{"resources":{"docs":{"type":"kv"},"board":{"type":"kv","shared":true},"beat":{"type":"cron"},"feed":{"type":"bus"},"files":{"type":"filesystem"}}}`})
@@ -1017,7 +1022,7 @@ func TestASealUnderABlobSeed(t *testing.T) {
 			return visit(rel, file, isDir)
 		})
 	}
-	if n, err := f.b.seedBlob(fxCalendar, r); err == nil {
+	if n, err := f.b.seedBlob(context.Background(), fxCalendar, r); err == nil {
 		t.Errorf("a copy whose views were sealed away in the middle answers %d bytes and no error", n)
 	}
 	if exists(view) {

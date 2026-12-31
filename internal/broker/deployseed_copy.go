@@ -113,7 +113,7 @@ for root, dirs, files in os.walk(src):
 // two volumes are visible, each at its own path. Special files are left
 // out: the sandbox refuses mknod, and a backend's can make none but a
 // socket, which is its own runtime state.
-func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
+func (b *Broker) seedFiles(ctx context.Context, scope string, r seedRes) (int64, error) {
 	vols, err := b.seedVolumes(scope, r)
 	if err != nil || vols == nil {
 		return 0, err
@@ -128,13 +128,13 @@ func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
 		}
 	}
 	// bind-ok: from and to are two resources' mounts under .xbin/resenc (seedVolumes): entries xbind made, which no backend has the parent of
-	_, err = seedRun(context.Background(), confine.Cmd{Argv: append(args, from+"/", to+"/"), Dir: to,
+	_, err = seedRun(ctx, confine.Cmd{Argv: append(args, from+"/", to+"/"), Dir: to,
 		Binds: []sandbox.Bind{confine.RO(from)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true})
 	if code, ok := confine.ExitCode(err); err != nil && (!ok || code != 24) { // 24: files vanished mid-copy
 		return 0, fmt.Errorf("rsync: %w", err)
 	}
 	// bind-ok: the same two mounts
-	out, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict}, Dir: to,
+	out, err := seedRun(ctx, confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict}, Dir: to,
 		Binds: []sandbox.Bind{confine.RW(from)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: seedReportMax})
 	if err != nil {
 		return 0, fmt.Errorf("sqlite backup: %w", err)
@@ -196,7 +196,7 @@ func (b *Broker) seedVolumes(scope string, r seedRes) (*seedPair, error) {
 }
 
 func (b *Broker) seedVolume(k resKeys, scope, typ string) (*resenc.Held, error) {
-	h, err := b.actVolume("a seed", k, scope, typ, false)
+	h, err := b.actVolume(aSeed, k, scope, typ, false)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (b *Broker) seedVolume(k resKeys, scope, typ string) (*resenc.Held, error) 
 // directory is copied with cp -a in confine, and its config re-wrapped under
 // the target's label. The copy shares the primary volume's master key, as
 // documented for this mode.
-func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
+func (b *Broker) seedCipher(ctx context.Context, scope string, r seedRes) (int64, error) {
 	if b.resenc == nil {
 		return 0, nil
 	}
@@ -238,7 +238,7 @@ func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
 		return 0, err
 	}
 	// bind-ok: src and dst are two resources' ciphertext directories under data/resources-enc, which no sandbox is given (dst removed and made again by xbind just above)
-	if _, err := seedRun(context.Background(), confine.Cmd{Argv: []string{"cp", "-a", "--reflink=auto", src + "/.", dst + "/"},
+	if _, err := seedRun(ctx, confine.Cmd{Argv: []string{"cp", "-a", "--reflink=auto", src + "/.", dst + "/"},
 		Dir: dst, Binds: []sandbox.Bind{confine.RO(src)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true}); err != nil {
 		return 0, fmt.Errorf("cp: %w", err)
 	}
@@ -294,7 +294,7 @@ var seedWalk = backup.Walk
 // the target holds: file counts and bytes must match. A volume a backend
 // had (mounted as a filesystem or sqlite resource, volumetype.go) is no
 // blob, and is refused as the blob plane refuses it.
-func (b *Broker) seedBlob(scope string, r seedRes) (int64, error) {
+func (b *Broker) seedBlob(ctx context.Context, scope string, r seedRes) (int64, error) {
 	if msg := b.blobKindRefusal(r.from, resTarget{Scope: scope, Name: r.name}); msg != "" {
 		return 0, errors.New(msg) // a backend's volume is no blob to copy, as the blob plane says (volumetype.go)
 	}
@@ -322,6 +322,9 @@ func (b *Broker) seedBlob(scope string, r seedRes) (int64, error) {
 		fi, err := f.Stat()
 		if err != nil {
 			return err
+		}
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
 		}
 		r := &countReader{r: f}
 		err = to.write(rel, fi.Mode().Perm(), r)

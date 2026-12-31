@@ -88,15 +88,7 @@ func (b *Broker) cutBackup(tile, act string) {
 	l := b.backupLock(tile)
 	l.at.Lock()
 	defer l.at.Unlock()
-	l.cut(backupCut{act})
-}
-
-// backupCut is why a backup that was cut off failed.
-type backupCut struct{ act string }
-
-func (e backupCut) Error() string { return "it was cut off, because " + e.act + " was waiting for it" }
-func (e backupCut) Unwrap() error {
-	return nsErr(http.StatusConflict, deployments.KindState, e.Error())
+	l.cut(cutShort{act})
 }
 
 // takeBackups takes tile's backup lock for act. A backup that is under way gets

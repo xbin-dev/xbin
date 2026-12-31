@@ -16,6 +16,7 @@ package broker
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -378,7 +379,17 @@ func (b *Broker) seedCheckpoint(scope, dep string) string {
 // is refused by the primary's hold (nsCopied). An online copy holds nobody
 // off: one that began or ended amid a restore of the primary's data has a part
 // of it, and doesn't count. It answers the bytes copied per resource.
-func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]int64, error) {
+func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (_ map[string]int64, err error) {
+	ctx, cut := context.WithCancelCause(context.Background())
+	defer cut(nil)
+	for _, id := range []nsID{pl.id, pl.src} { // an act on either, and the tile's deletion, can end it (cutoff.go)
+		defer b.cuttable(id, aSeed, func(act string) { cut(cutShort{act}) })()
+	}
+	defer func() {
+		if why := context.Cause(ctx); why != nil && err != nil {
+			err = failAt("the copy", why)
+		}
+	}()
 	online := pl.facts.Consistency == seedOnline
 	acts, err := b.actsOn(pl.src)
 	if err != nil {
@@ -427,12 +438,13 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]
 		case r.typ == "kv":
 			continue
 		case r.single:
-			n, err = b.seedCipher(pl.id.scope, r)
+			n, err = b.seedCipher(ctx, pl.id.scope, r)
 		case r.typ == "blob":
-			n, err = b.seedBlob(pl.id.scope, r)
+			n, err = b.seedBlob(ctx, pl.id.scope, r)
 		default:
-			n, err = b.seedFiles(pl.id.scope, r)
+			n, err = b.seedFiles(ctx, pl.id.scope, r)
 		}
+		err = cmpErr(err, context.Cause(ctx))
 		if err != nil {
 			return sizes, failAt("copying "+r.name+" ("+r.typ+")", err)
 		}

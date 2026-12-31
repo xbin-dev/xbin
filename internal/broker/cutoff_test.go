@@ -6,6 +6,7 @@ package broker
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,8 +20,11 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/tiledelete"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -177,6 +181,53 @@ func TestAnOnlineSeedCutsNobodyOff(t *testing.T) {
 	}
 	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != http.StatusOK {
 		t.Errorf("the upload ends with %v, %v", resp, err)
+	}
+}
+
+// An online seed that is at the primary's data, for hours perhaps, keeps neither
+// a reset of it nor the deletion of the tile: the copy ends, and says why.
+func TestAnActCutsOffASeed(t *testing.T) {
+	seeding := func(f *actFx) (*SeedFacts, chan struct{}) {
+		in := make(chan struct{})
+		seedRun = func(ctx context.Context, _ confine.Cmd) (confine.Result, error) {
+			in <- struct{}{}
+			<-ctx.Done()
+			return confine.Result{}, ctx.Err()
+		}
+		facts, err := f.b.SeedDeploymentData(deployPerson(f.t, f.b, fxAdmin), seedReq(fxCalendar, "dev"), allow, f.stop)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		<-in
+		return &facts, in
+	}
+	for act, do := range map[string]func(f *actFx) error{
+		"a restore": func(f *actFx) error {
+			replace := true
+			_, _, err := f.b.RestoreDeploymentData(fxCalendar, "user:ana", deployments.RestoreRequest{Tile: fxCalendar, Deployment: "main", Into: "main",
+				Replace: &replace, Confirm: deployments.ConfirmEraseData}, allow, f.stop)
+			return err
+		},
+		"its tile's deletion": func(f *actFx) error {
+			c := &delCtx{b: f.b, rec: &tiledelete.Record{}, t: &delTarget{Tile: fxCalendar, Scope: fxCalendar, RootsScope: true, OwnsMain: true, SK: scopeDataKey(fxCalendar), EscS: escS(fxCalendar)}}
+			defer c.release()
+			return c.holdData()
+		},
+	} {
+		t.Run(act, func(t *testing.T) {
+			f := newActFx(t)
+			if _, err := f.b.doBackup(fxCalendar); err != nil {
+				t.Fatal(err)
+			}
+			facts, _ := seeding(f)
+			if err := do(f); err != nil {
+				t.Fatalf("%s under a seed that takes long: %v", act, err)
+			}
+			<-facts.Done
+			if m := f.meta(fxCalendar, "dev"); m.State != nsPartial || m.Error != fmt.Sprintf(cutWords, act) {
+				t.Errorf("the seed: %+v", m)
+			}
+		})
 	}
 }
 

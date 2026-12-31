@@ -12,6 +12,7 @@ package broker
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -270,7 +271,7 @@ func TestSeedCipherRewrap(t *testing.T) {
 	nsWrite(t, f.mount(fxCalendar, util.MainDeployment, "files"), map[string]string{"layer/a": "alpha", "b": "beta"})
 	r := seedRes{name: "files", typ: "filesystem", single: true,
 		from: f.keys(fxCalendar, util.MainDeployment, "files"), to: f.keys(fxCalendar, "dev", "files")}
-	if _, err := b.seedCipher(fxCalendar, r); err != nil {
+	if _, err := b.seedCipher(context.Background(), fxCalendar, r); err != nil {
 		t.Fatal(err)
 	}
 	from, to := f.mount(fxCalendar, util.MainDeployment, "files"), f.mount(fxCalendar, "dev", "files")

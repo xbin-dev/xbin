@@ -5,8 +5,8 @@ package broker
 // An act that removes or replaces data waits until nobody is at it
 // (volumeacts.go). Backends and sandboxes it stops. What is left are the
 // requests that xbind itself answers, a download, an upload, a key that is
-// written, and a backup of the data. Each of them ends only when somebody else
-// has done his part: a phone that is out of reach reads nothing more, a page
+// written, and a backup or a copy of the data. Most of them end only when somebody
+// else has done his part: a phone that is out of reach reads nothing more, a page
 // can send one byte a minute, an archiver can hang. So the act gives them actWait,
 // and then cuts off those that are in its way:
 //
@@ -14,7 +14,8 @@ package broker
 //   - what an upload was writing is as it was before, and its client is answered
 //     that it was cut off, and when to try again;
 //   - a backup fails and says why, and nothing of it is kept. A scheduled one
-//     begins again when the act is over.
+//     begins again when the act is over;
+//   - a seed that reads the data for another deployment fails and says why.
 //
 // Only an act that gets through with that cuts anybody off: with a sandbox in
 // its way that doesn't end it is refused, and the download beside it goes on.
@@ -29,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -43,6 +45,7 @@ const (
 	aDownload = "a download"
 	anUpload  = "an upload"
 	aBackup   = "a backup"
+	aSeed     = "a seed" // a copy of the data for another deployment
 )
 
 // nsUse is one of them at work on a namespace's data.
@@ -89,7 +92,7 @@ func (b *Broker) cutOff(act string, at func(id nsID, who string) bool) {
 // nobody else.
 func (b *Broker) cutUsers(act string, used *resenc.InUseError, folders []string) bool {
 	for _, by := range used.By {
-		if by != aDownload && by != anUpload && by != aBackup {
+		if !slices.Contains([]string{aDownload, anUpload, aBackup, aSeed}, by) {
 			return false
 		}
 	}
@@ -109,6 +112,12 @@ func stopReading(w http.ResponseWriter) {
 func stopWriting(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now())
 }
+
+// cutShort is why a backup or a seed that was cut off failed.
+type cutShort struct{ act string }
+
+func (e cutShort) Error() string { return "it was cut off, because " + e.act + " was waiting for it" }
+func (e cutShort) Unwrap() error { return nsErr(http.StatusConflict, deployments.KindState, e.Error()) }
 
 // writeCutOff answers an upload that was cut off, whose body couldn't be read to
 // its end for err; false if it was something else. Nothing but a cut gives the
@@ -131,4 +140,27 @@ func (b *Broker) whoseData(id nsID) string {
 		return deploymentOf(id.scope, id.dep)
 	}
 	return id.scope
+}
+
+// endSeeds cuts off the seeds of scope's data for act, which can't be done
+// beside one, and waits until they have let go, for cutWait at most.
+func (b *Broker) endSeeds(act, scope string) {
+	t := b.nsTab()
+	seeding := func() bool {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		for id, held := range t.held {
+			if id.scope == scope && (held == nsSeeding || held == nsCopied) {
+				return true
+			}
+		}
+		return false
+	}
+	if !seeding() {
+		return
+	}
+	b.cutOff(act, func(id nsID, who string) bool { return id.scope == scope && who == aSeed })
+	for end := time.Now().Add(cutWait); seeding() && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
 }

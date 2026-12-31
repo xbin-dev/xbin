@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -422,7 +423,7 @@ func TestSeedBlobRefusesABackendsVolume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = fx.b.seedBlob(fxCalendar, seedRes{name: "files", typ: "blob", from: fx.keys(t, "files"), to: to})
+	_, err = fx.b.seedBlob(context.Background(), fxCalendar, seedRes{name: "files", typ: "blob", from: fx.keys(t, "files"), to: to})
 	if err == nil || !strings.Contains(err.Error(), "was mounted as a filesystem resource") {
 		t.Errorf("seeding a backend's volume as a blob: %v", err)
 	}
