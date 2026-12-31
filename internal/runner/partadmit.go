@@ -78,8 +78,7 @@ type partAdmission struct {
 	relieved time.Time              // when somebody was last stopped for want of memory (relieveMemory)
 	memTotal atomic.Int64           // bytes; 0 = MemTotal's (tests set it)
 
-	reading sync.Mutex                         // a look at what the instances take (readTakes); taken before mu
-	read    func(*instance) (n int64, ok bool) // the tests' in place of the leaf or /proc
+	reading sync.Mutex // a look at what the instances take (readTakes); taken before mu
 
 	places map[string]chan struct{} // tile, "" for all: holds one for each instance that is starting (startPlace)
 }

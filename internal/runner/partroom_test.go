@@ -47,15 +47,15 @@ func newRoomWorld(t *testing.T, total, free, each int64) *roomWorld {
 		defer w.rm.Unlock()
 		return w.free, true
 	}
-	w.r.parts.adm.read = func(inst *instance) (int64, bool) {
+	w.r.room.held = func(inst *instance) int64 {
 		w.rm.Lock()
 		defer w.rm.Unlock()
 		w.reads++
 		who := strings.TrimPrefix(path.Dir(inst.sock), "fake-run/")
 		if n, ok := w.of[who]; ok {
-			return n, true
+			return n
 		}
-		return w.each, true
+		return w.each
 	}
 	w.r.PartitionTurnedAway = func(tile, dep, part string) {
 		w.rm.Lock()

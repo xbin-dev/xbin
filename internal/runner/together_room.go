@@ -51,17 +51,26 @@ func (r *Runner) tight(cs []Change, states []*state) bool {
 // heldBy is the memory insts hold together, bytes, but for what the kernel
 // can take back without a swap. What can't be read counts as nothing.
 func (r *Runner) heldBy(insts []*instance) (n int64) {
-	held := r.room.held
+	held := r.heldReader()
+	for _, inst := range insts {
+		m, _ := held(inst)
+		n += m
+	}
+	return n
+}
+
+// heldReader is how what an instance's processes hold is read, bytes: from its
+// leaf, else from /proc, whose process tree is read once for all.
+func (r *Runner) heldReader() func(*instance) (int64, bool) {
 	if cg := r.cgroups(); cg != nil && cg.Enabled() {
-		held = func(inst *instance) int64 { n, _ := cg.Held(inst.leaf); return n }
-	} else if held == nil {
+		return func(inst *instance) (int64, bool) { return cg.Held(inst.leaf) }
+	}
+	held := r.room.held
+	if held == nil {
 		children := procChildren()
 		held = func(inst *instance) int64 { return privateMemIn(children, inst) }
 	}
-	for _, inst := range insts {
-		n += held(inst)
-	}
-	return n
+	return func(inst *instance) (int64, bool) { n := held(inst); return n, n > 0 }
 }
 
 func (t *together) isTight(g *group) bool {

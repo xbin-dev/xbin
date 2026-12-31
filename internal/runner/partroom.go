@@ -251,7 +251,7 @@ func (r *Runner) readTakes() {
 	if len(due) == 0 {
 		return
 	}
-	held := r.takesReader()
+	held := r.heldReader()
 	for i, s := range due {
 		n, ok := held(insts[i])
 		if !ok {
@@ -269,22 +269,6 @@ func (r *Runner) readTakes() {
 // when they were last looked at, and what it costs beside them.
 func (p *partInfo) takes() int64 {
 	return p.held + partitionOutside + int64(p.volumes)*partitionVolume
-}
-
-// takesReader is how what an instance's processes hold is read, bytes: from
-// its leaf, else from /proc, whose process tree is read once for all.
-func (r *Runner) takesReader() func(*instance) (int64, bool) {
-	if f := r.parts.adm.read; f != nil {
-		return f
-	}
-	if cg := r.cgroups(); cg != nil && cg.Enabled() {
-		return func(inst *instance) (int64, bool) { return cg.Held(inst.leaf) }
-	}
-	children := procChildren()
-	return func(inst *instance) (int64, bool) {
-		n := privateMemIn(children, inst)
-		return n, n > 0
-	}
 }
 
 // PartitionRoom is how many people's instances run, and how many could at

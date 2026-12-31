@@ -420,32 +420,16 @@ func procCPUJiffies(pid int) int64 {
 }
 
 func procRSSBytes(pid int) int64 {
-	resident, _ := procMemBytes(pid)
-	return resident
-}
-
-// procAnonBytes is what pid holds that no file backs, which only a swap
-// could take from it. A page a fork still shares counts for each of the two.
-func procAnonBytes(pid int) int64 {
-	resident, shared := procMemBytes(pid)
-	return max(0, resident-shared)
-}
-
-// procMemBytes is what pid has in memory, and how much of that is files' and
-// shared memory's (statm's "resident" and "shared").
-func procMemBytes(pid int) (resident, shared int64) {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/statm")
 	if err != nil {
-		return 0, 0
+		return 0
 	}
 	f := strings.Fields(string(data))
-	if len(f) < 3 {
-		return 0, 0
+	if len(f) < 2 {
+		return 0
 	}
-	resident, _ = strconv.ParseInt(f[1], 10, 64)
-	shared, _ = strconv.ParseInt(f[2], 10, 64)
-	page := int64(os.Getpagesize())
-	return resident * page, shared * page
+	rssPages, _ := strconv.ParseInt(f[1], 10, 64)
+	return rssPages * int64(os.Getpagesize())
 }
 
 // procChildren reads the whole process table once and returns ppid→children.
