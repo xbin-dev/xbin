@@ -64,6 +64,14 @@ func (r *Runner) build(c *registry.Component) (string, error) {
 	}
 }
 
+// emitBuildError tells of a build for s that failed. One that ended with xbind
+// is no fault of the tile's.
+func (r *Runner) emitBuildError(s *state, err error) {
+	if !errors.Is(err, errStopping) {
+		r.emitState(s, "build-error", err.Error())
+	}
+}
+
 // compileGo compiles c's Go backend to out: in a sandbox under isolation,
 // as xbind with isolation off. tell: a backend the runner starts — the D166
 // upgrade check hears of it (as before: a sealed one too, with isolation

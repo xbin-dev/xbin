@@ -333,9 +333,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	r.sayStart(s)
 	g, err := r.resolveGenFor(c, dep, code)
 	if err != nil {
-		if !errors.Is(err, errStopping) { // (that is no fault of the tile's)
-			r.emitState(s, "build-error", err.Error())
-		}
+		r.emitBuildError(s, err)
 		return err
 	}
 	turnOver, err = r.awaitCompiled(s, g.view, turnOver) // together.go: compiled, it waits for the tiles that changed with it
