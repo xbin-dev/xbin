@@ -161,9 +161,12 @@ func TestABlobRequestSeesAnAct(t *testing.T) {
 
 // main's volume that nothing was ever written to reads as empty and is made by
 // the first write, as every other deployment's and person's always did. What
-// can't be looked at is not empty: 503, for every request.
+// can't be looked at is not empty: 503, for every request, also while it is
+// mounted, and where that is because it can't be mounted the admins are told.
 func TestABlobVolumeNobodyWroteTo(t *testing.T) {
 	b, _, k := volumeFx(t)
+	now := time.Now()
+	b.resenc.SetClock(func() time.Time { return now })
 	ask := func(method, rest string, code int, body string) {
 		t.Helper()
 		h := map[string]http.HandlerFunc{"GET": b.apiBlobGet, "PUT": b.apiBlobPut, "DELETE": b.apiBlobDelete}[method]
@@ -184,7 +187,7 @@ func TestABlobVolumeNobodyWroteTo(t *testing.T) {
 	}
 	ask("PUT", "/a", 200, "ok")
 	ask("GET", "/a", 200, "A")
-	b.resenc.CloseIdle(time.Now().Add(time.Hour))
+	b.resenc.CloseIdle(now.Add(time.Hour))
 
 	const down = "resource unavailable — vault sealed or encryption not ready"
 	conf := filepath.Join(cipher, "gocryptfs.conf")
@@ -195,11 +198,25 @@ func TestABlobVolumeNobodyWroteTo(t *testing.T) {
 		ask(m, "/a", 503, down)
 	}
 	ask("GET", "", 503, down)
+	if got := alertsOf(t, b, unmountableKind); len(got) != 1 || !strings.Contains(got[0], "apps/calendar's pics couldn't be mounted when last needed: ") {
+		t.Errorf("the admins are told %q", got)
+	}
 	if err := os.Rename(conf+".away", conf); err != nil {
 		t.Fatal(err)
 	}
-	if os.Geteuid() != 0 { // (root reads everything)
+	now = now.Add(time.Minute) // (a mount that failed answers for the next ones for a moment)
+	if os.Geteuid() != 0 {     // (root reads everything)
 		if err := os.Chmod(cipher, 0); err != nil {
+			t.Fatal(err)
+		}
+		ask("GET", "", 503, down)
+		ask("GET", "/a", 503, down)
+		if err := os.Chmod(cipher, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(time.Minute)
+		ask("GET", "/a", 200, "A")
+		if err := os.Chmod(cipher, 0); err != nil { // the same while it is mounted
 			t.Fatal(err)
 		}
 		ask("GET", "", 503, down)
@@ -209,6 +226,9 @@ func TestABlobVolumeNobodyWroteTo(t *testing.T) {
 		}
 	}
 	ask("GET", "/a", 200, "A")
+	if got := alertsOf(t, b, unmountableKind); len(got) != 0 {
+		t.Errorf("it works again, and the admins are still told %q", got)
+	}
 	b.barrier.Seal()
 	ask("GET", "/a", 503, down)
 	ask("GET", "", 503, down)
