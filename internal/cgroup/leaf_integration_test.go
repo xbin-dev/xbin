@@ -51,7 +51,8 @@ func TestMain(m *testing.M) {
 		fmt.Printf("%s%s", child, self)
 		os.Exit(0)
 	case "holder":
-		_, _ = fmt.Scanln()
+		lines := bufio.NewReader(os.Stdin) // (fmt.Scanln stops at the first letter it didn't expect, and the next one at the second)
+		_, _ = lines.ReadString('\n')
 		held := make([]byte, 50<<20)
 		for i := 0; i < len(held); i += 4096 {
 			held[i] = 1
@@ -63,7 +64,7 @@ func TestMain(m *testing.M) {
 		runtime.GC() // what it read the file into
 		debug.FreeOSMemory()
 		fmt.Println("holding")
-		_, _ = fmt.Scanln()
+		_, _ = lines.ReadString('\n')
 		os.Exit(int(held[0]) - 1)
 	case "hog":
 		var held [][]byte
@@ -345,7 +346,7 @@ func TestHeldOnCgroupfs(t *testing.T) {
 		f.Close()
 	}
 	cmd := exec.Command(os.Args[0], file)
-	cmd.Env = append(os.Environ(), helperEnv+"=holder")
+	cmd.Env = append(os.Environ(), helperEnv+"=holder", "GOMAXPROCS=2") // (what a Go program has for itself goes by them: up to 29 MB with 192)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
