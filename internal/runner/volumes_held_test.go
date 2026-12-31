@@ -238,7 +238,7 @@ func TestWaitingForAVolumeEnds(t *testing.T) {
 
 // A backend that is to stay up has no requests: xbind tries again by itself,
 // also while its tile may not run for a moment (a data operation), and until
-// then the tile is idle, not failed.
+// then the tile is idle, not failed, and says why.
 func TestOneThatStaysUpWaitsForItsVolumes(t *testing.T) {
 	g := newVolRig(t, registry.Manifest{Runtime: "go", AlwaysOn: true}, "db")
 	timers := &fakeTimers{}
@@ -248,11 +248,11 @@ func TestOneThatStaysUpWaitsForItsVolumes(t *testing.T) {
 		t.Helper()
 		waitFor(t, "a try to be set", func() bool { return len(timers.live()) == n })
 		g.settle()
-		if got := statusOf(g.r, "apps/x"); got != "idle g0" {
+		if got := statusOf(g.r, "apps/x"); got != "idle g0 · "+heldWord { // it says why it is down, and when it is tried
 			t.Errorf("the status: %s", got)
 		}
-		if e := g.r.Status()["apps/x"].(map[string]any); e["retry"] != nil {
-			t.Errorf("an idle tile's row has a retry: %+v", e)
+		if rt, _ := g.r.Status()["apps/x"].(map[string]any)["retry"].(*StartRetry); rt == nil || rt.InSec == 0 {
+			t.Errorf("its row says of no retry: %+v", rt)
 		}
 	}
 	g.r.WakeAlwaysOn() // the boot's, the unseal's
@@ -293,10 +293,10 @@ func TestWaitingGoesOnAfterAChange(t *testing.T) {
 		row  string // the status then
 		runs string // what serves once they can be had
 	}{
-		"one that stays up, a grant":                              {stays, false, func(g *volRig, can func()) error { g.r.ChangedTile(g.c); return nil }, false, false, "idle g0", "healthy g1 work-tree"},
+		"one that stays up, a grant":                              {stays, false, func(g *volRig, can func()) error { g.r.ChangedTile(g.c); return nil }, false, false, "idle g0 · " + heldWord, "healthy g1 work-tree"},
 		"one that stays up, a deploy":                             {stays, false, func(g *volRig, can func()) error { can(); return g.deployPinned("c1") }, true, false, "healthy g1", "healthy g1 c1"},
-		"one that stays up, a deploy that can't have them either": {stays, false, func(g *volRig, _ func()) error { return g.deployPinned("c1") }, false, true, "idle g0", "healthy g1 work-tree"},
-		"one that stays up, a restart":                            {stays, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "idle g0", "healthy g1 work-tree"},
+		"one that stays up, a deploy that can't have them either": {stays, false, func(g *volRig, _ func()) error { return g.deployPinned("c1") }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
+		"one that stays up, a restart":                            {stays, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
 		"an older version serves, a restart":                      {goMan, true, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
 	} {
 		t.Run(name, func(t *testing.T) {

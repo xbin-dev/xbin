@@ -20,4 +20,9 @@ func TestBackendWordsOfARetry(t *testing.T) {
 	if waits.Flag != "" || !strings.HasPrefix(waits.Words, "healthy, ") || !strings.Contains(waits.Words, waits.Error) || !strings.Contains(waits.Words, retry.At) {
 		t.Errorf("one that waits for its files: %q %q", waits.Flag, waits.Words)
 	}
+	down := TileBackendRow{State: "idle", Error: waits.Error, Retry: retry}
+	backendWords(&down, "enabled")
+	if down.Flag != "" || !strings.HasPrefix(down.Words, "not running, though it is to stay up: component apps/x is held") || !strings.Contains(down.Words, retry.At) {
+		t.Errorf("one that is to stay up and waits: %q %q", down.Flag, down.Words)
+	}
 }

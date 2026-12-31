@@ -2553,7 +2553,8 @@ Lifecycle facts that matter when writing backends:
   1 min, 5 min and then every 5 min for as long as it takes (the count stays at
   3 of 3). Where none serves, the tile isn't marked failed: every request, save,
   grant and deploy tries again and is told the reason if it still doesn't work;
-  xbind does so by itself for a backend with `alwaysOn`.
+  xbind does so by itself for a backend with `alwaysOn`, whose state is `idle`
+  then, with the reason and the next try beside it.
 - **Files can go from under a backend that runs**: the program that decrypts
   them ended, most often because the kernel took it when memory was short.
   Whatever the backend reads or writes there is an error from then on

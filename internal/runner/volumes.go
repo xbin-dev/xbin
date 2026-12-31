@@ -371,10 +371,12 @@ func (s *state) failedLocked(err error) {
 }
 
 // shownLocked is what the status of s says went wrong: its last failure, or
-// why its newest version can't have its volumes while an older one serves. The
-// caller holds s.mu.
+// why its newest version can't have its volumes, where that is somebody's
+// concern: while an older one serves, or while xbind tries to start one that is
+// to stay up. A tile that nobody asks for is idle and no more. The caller holds
+// s.mu.
 func (s *state) shownLocked() error {
-	if s.lastErr == nil && s.cur != nil {
+	if s.lastErr == nil && (s.cur != nil || !s.retry.due.IsZero()) {
 		return s.notHad
 	}
 	return s.lastErr

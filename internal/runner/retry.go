@@ -134,6 +134,9 @@ func (r *Runner) startEnded(s *state, err error, epoch int) {
 	n := rt.n
 	rt.stop = r.afterFunc(d, func() { r.retryStart(s, epoch) })
 	info := retryInfoLocked(s, r.now())
+	if waits && s.cur == nil {
+		info = nil // its row says so; no window was told of a build
+	}
 	s.mu.Unlock()
 	if waits {
 		r.retryLog(s, fmt.Sprintf("it can't start: %v; trying again in %s", err, d))
@@ -223,10 +226,9 @@ func resetRetryLocked(s *state) {
 	s.retry = startRetry{epoch: s.retry.epoch + 1}
 }
 
-// retryInfoLocked is s's pending retry for a status row; nil without one, and
-// where the row says of no failure (a backend that is to stay up and waits for
-// its volumes is idle). One that goes on for as long as it takes says the last
-// attempt of the three each time: every client writes "3 of 3".
+// retryInfoLocked is s's pending retry for a status row; nil without one. One
+// that goes on for as long as it takes says the last attempt of the three each
+// time: every client writes "3 of 3".
 func retryInfoLocked(s *state, now time.Time) *StartRetry {
 	rt := s.retry
 	if rt.due.IsZero() || s.shownLocked() == nil {

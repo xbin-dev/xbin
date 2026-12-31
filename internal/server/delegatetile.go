@@ -349,6 +349,8 @@ func backendWords(row *TileBackendRow, lifecycle string) {
 		row.Flag, row.Words = "crash-loop", "keeps exiting: "+row.Error
 	case row.Retry != nil && row.State == "healthy": // a version from before serves; the newest's files can't be mounted now (runner.ErrHeld)
 		row.Words = "healthy, with the version before the newest, which can't start: " + row.Error + " — that is no fault of its code, and xbin tries again by itself, next at " + row.Retry.At
+	case row.Retry != nil && row.State == "idle": // …nor those of one that is to stay up, and nothing serves
+		row.Words = "not running, though it is to stay up: " + row.Error + " — that is no fault of its code, and xbin tries again by itself, next at " + row.Retry.At
 	case row.Retry != nil:
 		row.Flag, row.Words = "retrying", "crashing on start: "+row.Error+" — xbin starts it again by itself (attempt "+strconv.Itoa(row.Retry.Attempt)+" of "+strconv.Itoa(row.Retry.Of)+") at "+row.Retry.At
 	case row.State == "failed":

@@ -34,8 +34,11 @@ GET    /backends                   admin. per-component backend state
                                    — the state stays failed; or healthy,
                                    with error, while an older version
                                    serves and the newest can't have its
-                                   files mounted: tried on for as long as
-                                   that takes, attempt then stays at of).
+                                   files mounted, or idle, with error,
+                                   where nothing of a backend with alwaysOn
+                                   runs for that reason: tried on for as
+                                   long as it takes, attempt then stays at
+                                   of).
                                    The row
                                    stays the primary's; a tile with
                                    deployments adds deployment (the primary's
