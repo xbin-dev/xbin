@@ -455,6 +455,30 @@ func TestAScheduledBackupBeginsAgainAfterAnAct(t *testing.T) {
 	}
 }
 
+// One that acts keep away for ten minutes is an alert like any that fails, and is
+// tried on: a person can reset her own partition every minute, and nobody would
+// hear that the tile has no backups any more.
+func TestABackupThatActsKeepAwayIsAnAlert(t *testing.T) {
+	was := backupAgain
+	backupAgain = time.Millisecond
+	t.Cleanup(func() { backupAgain = was })
+	b := newActFx(t).b
+	try, works := 0, make(chan bool)
+	b.scheduled(fxCalendar, fxCalendar, func() error { // (one try after the other)
+		try++
+		if got := alertsOf(t, b, "backup-failed"); (len(got) == 1) != (try > keptAway) || try > keptAway && got[0] != "apps/calendar: The scheduled backup of apps/calendar failed: main's data is being reset" {
+			t.Errorf("at the start of try %d: %q", try, got)
+		}
+		if try == 2*keptAway {
+			close(works)
+			return nil
+		}
+		return nsBusy(util.MainDeployment, nsResetting)
+	})
+	<-works
+	comes(t, "the alert goes", func() bool { return len(alertsOf(t, b, "backup-failed")) == 0 })
+}
+
 // Once the data is gone and its keys are erased an archiver is asked to delete
 // what nobody can read any more. One that doesn't answer keeps the act no longer
 // than archiverPatience, nor the tile's next backup.

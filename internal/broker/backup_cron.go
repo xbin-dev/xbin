@@ -114,14 +114,25 @@ func (cr *cronRunner) removeBackup(comp string) bool {
 // the data kept from it, or cut off: nobody is there to ask for it.
 var backupAgain = time.Minute
 
+// keptAway is how often acts may keep it away before that is a failure that
+// admins hear of. A person can reset her own partition every minute.
+const keptAway = 10
+
 // scheduled does the scheduled backup of what of tile, and says how it went.
 func (b *Broker) scheduled(tile, what string, backup func() error) {
+	b.scheduledAgain(tile, what, backup, 1)
+}
+
+// scheduledAgain is scheduled, for the time that try counts.
+func (b *Broker) scheduledAgain(tile, what string, backup func() error, try int) {
 	b.cron.later(what, nil)
 	err := backup()
 	if act := (*deployments.Error)(nil); errors.Is(err, resenc.ErrAct) || errors.Is(err, errScopeHeldForDelete) || errors.As(err, &act) && act.Kind == deployments.KindState {
 		slog.Info("scheduled backup: an act on the data is under way; it is tried again", "of", what, "err", err)
-		b.cron.later(what, func() { b.scheduled(tile, what, backup) })
-		return
+		b.cron.later(what, func() { b.scheduledAgain(tile, what, backup, try+1) })
+		if try < keptAway {
+			return
+		}
 	}
 	b.scheduledBackupDone(tile, what, err)
 }

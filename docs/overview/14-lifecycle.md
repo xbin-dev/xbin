@@ -193,7 +193,8 @@ of `scope.json`). A backup that finds the data being reset, restored or
 seeded is refused (409), and one that is under way is cut off when such an
 act has waited ten seconds for it; a scheduled one begins again when the act
 is over. When a scheduled backup fails, admins see an alert until one works
-(`/alerts` kind `backup-failed`).
+(`/alerts` kind `backup-failed`), and also when such acts have kept one away for
+ten minutes.
 
 **A damaged block doesn't end the backups.** A power failure can leave a block
 of a file (4,096 bytes) that doesn't decrypt any more, and a folder that can't
