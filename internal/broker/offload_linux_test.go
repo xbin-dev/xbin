@@ -104,7 +104,7 @@ func TestConfinedOffloadFull(t *testing.T) {
 		t.Fatalf("sessions: %v", l)
 	}
 
-	if err := b.offload(comp, true); err != nil {
+	if err := b.offload(comp, true, func() error { return nil }); err != nil {
 		t.Fatalf("offload: %v", err)
 	}
 	if l := m.List(); len(l) != 0 {

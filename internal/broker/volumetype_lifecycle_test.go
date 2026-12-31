@@ -24,13 +24,14 @@ func recordExists(t *testing.T, b *Broker, k resKeys) bool {
 // covers the e2e follow-up of the 2026-11-27 fix round — the record follows
 // the volume: a deployment's reset (wipeNS), its namespace dropped whole, a
 // person's partition dropped, main's volumes wiped (wipeMain), a restore
-// that replaces a volume (dropVolume): each removes the records of the
+// that replaces a volume (removeVolumes): each removes the records of the
 // volumes it removes, and empty directories with them, and touches no
 // other record — main's least of all.
 func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	b, f := newNSBroker(t)
 	nsFakeVolumes(t, b)
 	useMain(t, b)
+	noRemount(t)
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
 	key := func(name, dep, pkey string) resKeys {
 		k, err := b.resKeysIn(resTarget{Scope: fxCalendar, Name: name}, dep, pkey)
@@ -56,7 +57,7 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	}
 	mainBefore, _ := os.ReadFile(b.volumeTypePath(mainFiles))
 
-	if err := b.wipe(nsOf(fxCalendar, "dev")); err != nil { // a reset
+	if err := b.wipe(nsOf(fxCalendar, "dev"), "a reset"); err != nil { // a reset
 		t.Fatal(err)
 	}
 	if recordExists(t, b, devFiles) || recordExists(t, b, devPics) {
@@ -75,7 +76,7 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	if !b.ensureVolume(part, fxCalendar, "blob") || !recordExists(t, b, part) {
 		t.Fatal("fixture: alice's partition volume")
 	}
-	if err := b.dropPartitionNS(partNS(fxCalendar, util.MainDeployment, pkey)); err != nil {
+	if err := b.dropPartitionNS(partNS(fxCalendar, util.MainDeployment, pkey), "a removal"); err != nil {
 		t.Fatal(err)
 	}
 	if recordExists(t, b, part) {
@@ -93,13 +94,13 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	}
 
 	// a restore replacing one of main's volumes, then main's wiped
-	if err := b.dropVolume(mainPics); err != nil {
+	if err := b.removeVolumes("a restore", []resKeys{mainPics}); err != nil {
 		t.Fatal(err)
 	}
 	if recordExists(t, b, mainPics) || !recordExists(t, b, mainFiles) {
-		t.Error("dropVolume: pics' record kept, or files' removed")
+		t.Error("removeVolumes: pics' record kept, or files' removed")
 	}
-	if err := b.wipeMain(fxCalendar); err != nil {
+	if err := b.wipeMain(fxCalendar, "a reset"); err != nil {
 		t.Fatal(err)
 	}
 	if recordExists(t, b, mainFiles) {
@@ -121,7 +122,8 @@ func TestVolumeIdentityAfterReinit(t *testing.T) {
 		t.Fatalf("fixture: %s %v %q", old, err, b.volumeID(k))
 	}
 	id := b.volumeID(k)
-	if err := b.dropVolume(k); err != nil {
+	noRemount(t)
+	if err := b.removeVolumes("a restore", []resKeys{k}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.mountVolume(k, fxCalendar, "blob"); err != nil {

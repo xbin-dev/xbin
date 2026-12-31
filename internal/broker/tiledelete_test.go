@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 
@@ -647,6 +648,8 @@ func TestDeleteWhoMay(t *testing.T) {
 // act in flight on it, a store on another filesystem than the holding
 // area.
 func TestDeleteRefusals(t *testing.T) {
+	quickActs(t)
+	cutWait = 20 * time.Millisecond // (nothing below lets go)
 	f := newDelFx(t)
 	adm := f.admin()
 	try := func(tile string) (int, string) {
@@ -680,7 +683,7 @@ func TestDeleteRefusals(t *testing.T) {
 	end()
 	unlock := f.b.holdBackups(delTile)
 	if code, msg := try(delTile); code != 409 || !strings.Contains(msg, "backup") {
-		t.Errorf("a backup in flight: %d %s", code, msg)
+		t.Errorf("a backup in flight that can't be ended: %d %s", code, msg)
 	}
 	unlock()
 	// another filesystem: the device probe answers another device for its log
@@ -917,6 +920,7 @@ func TestRollbackUndoesTwice(t *testing.T) {
 			t.Fatalf("first undo of %s %s: %v", open.Journal[i].Op, open.Journal[i].From, err)
 		}
 	}
+	c.release()              // what it held in memory went with the crash
 	f.b.RecoverTileDeletes() // the boot: every step undone again
 	if recs, _ := f.b.tdel().area.List(); len(recs) != 0 {
 		t.Fatalf("records left: %+v", recs[0].Error)

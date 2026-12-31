@@ -225,10 +225,11 @@ function restoreBox(host, t) {
   return html`<div class="confirm" data-confirm="restore">
     <p>Restoring replaces your partition of <code>${t.tile}</code> — its data, vault and registrations — with a backup's.</p>
     <div class="acts"><label>Version <select @change=${(e) => host.set(key, { version: e.target.value, dry: null })}>
-      ${st.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === st.version}>${timeText(v.time) || v.version}${v.size ? ` (${v.size} bytes)` : ''}</option>`)}
+      ${st.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === st.version}>${timeText(v.time) || v.version}${v.size ? ` (${v.size} bytes)` : ''}${v.incomplete ? ', incomplete' : ''}</option>`)}
     </select></label>
     ${dry ? nothing : html`<button data-act="restore-check" ?disabled=${!!st.busy} @click=${() => host.restoreCheck(t)}>${st.busy === 'check' ? 'Checking…' : 'Check it'}</button>`}${close}</div>
     ${dry ? html`<p class="small">It restores ${plural((dry.resources ?? []).length, 'resource')}${dry.resources?.length ? html`: <code>${dry.resources.join(', ')}</code>` : ''}, your vault and your registrations.</p>
+      ${dry.unreadable ? html`<p data-lacks>It lacks what couldn't be read when it was made: ${dry.unreadable}.</p>` : nothing}
       <div class="acts"><label>Type <code>${want}</code>
         <input class="mono" name="confirm" autocomplete="off" spellcheck="false" placeholder=${want} .value=${st.typed ?? ''}
           @input=${(e) => host.set(key, { typed: e.target.value, err: '' })}></label>

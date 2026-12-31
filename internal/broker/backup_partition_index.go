@@ -120,7 +120,7 @@ func (b *Broker) prunePartitionArchives(comp string, keep int) {
 			b.pruneKey(comp, key, keep)
 		default: // gone, its key erased: every version is unreadable
 			b.pruneKey(comp, key, 0)
-			if vs, err := b.archiveVersions(provider, key); err == nil && len(vs) == 0 {
+			if vs, err := b.archiveVersions(b.backupCtx(comp), provider, key); err == nil && len(vs) == 0 {
 				continue
 			}
 		}

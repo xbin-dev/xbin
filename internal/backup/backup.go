@@ -11,6 +11,7 @@
 //	data/kv.json                     kv resources: {resource: {key: base64(value)}}
 //	data/sqlite/<name>.sqlite        each sqlite resource, checkpointed
 //	data/blob/<name>/…               each blob resource's files
+//	data/unreadable.json             only if a part of a volume couldn't be read: which (view.go), always last
 //	term/…                           the component's terminal dev layer
 //
 // A tile with a deployment record adds its deployment state, right after
@@ -86,6 +87,7 @@ const (
 	SourcePrefix = "source/"
 	DataPrefix   = "data/"
 	KVName       = "data/kv.json"
+	KVPrefix     = "data/kv/" // no member: names a value that isn't in KVName (LostPart)
 	SQLitePrefix = "data/sqlite/"
 	BlobPrefix   = "data/blob/"
 	FSPrefix     = "data/fs/" // filesystem resources (a rw directory)
@@ -216,7 +218,10 @@ func (m Manifest) Has(part string) bool {
 }
 
 // Writer builds a backup tar.
-type Writer struct{ tw *tar.Writer }
+type Writer struct {
+	tw   *tar.Writer
+	lost Unreadable // what View couldn't read
+}
 
 func NewWriter(w io.Writer) *Writer { return &Writer{tw: tar.NewWriter(w)} }
 
@@ -285,46 +290,12 @@ func (w *Writer) TreeIn(prefix, root, sub string, skip func(rel string) bool) er
 	} else if !fi.IsDir() {
 		return nil
 	}
-	return w.walk(prefix, "", d, skip)
-}
-
-// walk writes dir's subtree (rel is its path below the walk's root).
-func (w *Writer) walk(prefix, rel string, dir *os.File, skip func(string) bool) error {
-	ents, err := dir.ReadDir(-1)
-	if err != nil {
-		return err
-	}
-	sort.Slice(ents, func(i, j int) bool { return ents[i].Name() < ents[j].Name() })
-	for _, e := range ents {
-		r := e.Name()
-		if rel != "" {
-			r = rel + "/" + r
+	return Walk(d, skip, func(rel string, f *os.File, isDir bool) error {
+		if isDir {
+			return nil
 		}
-		if skip != nil && skip(r) {
-			continue // a skipped directory drops its whole subtree
-		}
-		t := e.Type()
-		if !t.IsDir() && !t.IsRegular() {
-			continue // skip symlinks/sockets — restore recreates them (env) or ignores
-		}
-		f, err := openNoFollow(dir, e.Name(), t.IsDir())
-		if errors.Is(err, errGone) {
-			continue // swapped (for a link, a file, nothing) since the listing
-		}
-		if err != nil {
-			return err
-		}
-		if t.IsDir() {
-			err = w.walk(prefix, r, f, skip)
-		} else {
-			err = w.streamFile(prefix+r, f)
-		}
-		f.Close()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+		return w.file(prefix+rel, f, nil)
+	})
 }
 
 // TreeBeneath writes the regular files beneath dir under prefix, as Tree
@@ -405,19 +376,20 @@ func gone(err error) bool {
 		errors.Is(err, syscall.ELOOP)
 }
 
-func (w *Writer) streamFile(name string, f *os.File) error {
-	fi, err := f.Stat()
-	if err != nil {
-		return err
+// Close ends the archive, with the list of what couldn't be read of its
+// volumes if there is any.
+func (w *Writer) Close() error {
+	if len(w.lost.Parts) > 0 {
+		b, err := json.MarshalIndent(w.lost, "", "  ")
+		if err == nil {
+			err = w.File(UnreadableName, 0o644, b)
+		}
+		if err != nil {
+			return err
+		}
 	}
-	return w.Stream(name, int64(fi.Mode().Perm()), fi.Size(), f)
+	return w.tw.Close()
 }
-
-// errGone marks an entry that is no longer what the listing said: a symlink,
-// something else, or nothing at all. The walk skips it.
-var errGone = errors.New("entry changed since the listing")
-
-func (w *Writer) Close() error { return w.tw.Close() }
 
 // Reader reads a backup tar. The Manifest is parsed up front; Next yields the
 // remaining entries in order.
@@ -429,6 +401,8 @@ type Reader struct {
 	// zero for a plaintext one. A sealed archive opened and read to its end
 	// was written by a holder of its backup key: nothing else authenticates.
 	Seal SealHeader
+	// Lost is what the archive lacks, known once it was read to its end.
+	Lost Unreadable
 }
 
 // Sealed reports whether the archive was a sealed one.
@@ -454,14 +428,21 @@ func NewReader(r io.Reader) (*Reader, error) {
 }
 
 // Next returns the next entry's name and a reader valid until the following
-// Next. io.EOF signals the end.
+// Next. io.EOF signals the end. The list of what the archive lacks isn't
+// answered: it goes to Lost.
 func (r *Reader) Next() (string, io.Reader, error) {
-	h, err := r.tr.Next()
-	if err != nil {
-		return "", nil, err
+	for {
+		h, err := r.tr.Next()
+		if err != nil {
+			return "", nil, err
+		}
+		if r.hdr = h; h.Name != UnreadableName {
+			return h.Name, r.tr, nil
+		}
+		if err := json.NewDecoder(io.LimitReader(r.tr, 16<<20)).Decode(&r.Lost); err != nil {
+			return "", nil, err
+		}
 	}
-	r.hdr = h
-	return h.Name, r.tr, nil
 }
 
 // Perm is the permission bits the entry Next returned last was archived with

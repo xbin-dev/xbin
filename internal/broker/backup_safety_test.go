@@ -54,10 +54,24 @@ func fakeVolumes(t *testing.T, b *Broker, derive func(label string) ([]byte, err
 	t.Helper()
 	m, k := resenctest.New(t, b.Reg.Root, derive)
 	b.resenc = m
-	prev := nsMountPoints
-	nsMountPoints = func(dir string) ([]string, error) { return k.MountedUnder(dir), nil } // (looks at devices: these have none)
-	t.Cleanup(func() { nsMountPoints = prev })
 	return k
+}
+
+// writePlain writes c's whole archive into bw, as a plaintext workspace's
+// backup does.
+func writePlain(t *testing.T, b *Broker, bw *backup.Writer, c *registry.Component) {
+	t.Helper()
+	var data *archiveData
+	if root, isRoot := b.Reg.Scope(c.Path); isRoot {
+		var err error
+		if data, err = b.holdData(nsOf(c.Path, util.MainDeployment), b.mainDeclared(c.Path, root).Resources); err != nil {
+			t.Fatal(err)
+		}
+		defer data.drop()
+	}
+	if err := b.writeBackup(bw, c, nil, nil, data); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // outsideUntouched fails if anything but want lives in dir.
@@ -365,9 +379,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	c, _ := b.Reg.Component(comp)
 	var buf bytes.Buffer
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +449,7 @@ func TestOffloadFullThenRestore(t *testing.T) {
 	holds := 0
 	b.HoldTermEnv = func(string) (func(), error) { holds++; return func() {}, nil }
 
-	if err := b.offload(comp, true); err != nil {
+	if err := b.offload(comp, true, func() error { return nil }); err != nil {
 		t.Fatalf("offload: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "main.go")); err == nil {
@@ -572,14 +584,14 @@ func TestFileRestoreReadsOnlyItsOwnArchive(t *testing.T) {
 	if _, err := b.doBackup(bkTile); err != nil {
 		t.Fatal(err)
 	}
-	if data, code, err := b.extractMember(bkTile, "latest", "source/index.html"); err != nil || code != 200 || !strings.Contains(string(data), sealMarker) {
+	if data, _, code, err := b.extractMember(bkTile, "latest", "source/index.html"); err != nil || code != 200 || !strings.Contains(string(data), sealMarker) {
 		t.Fatalf("a file of its own archive: %q %d %v", data, code, err)
 	}
 	other := safetyArchive(t, backup.Manifest{Component: "apps/other", Scope: "apps/other", Includes: []string{"source"}},
 		archiveEntry{"source/notes.txt", "another tile's file"})
 	f.arch.set(backupKey(bkTile), other.Bytes())
 	for _, name := range []string{"source/notes.txt", backup.ManifestName} {
-		data, code, err := b.extractMember(bkTile, "latest", name)
+		data, _, code, err := b.extractMember(bkTile, "latest", name)
 		if err == nil || code != http.StatusConflict || len(data) != 0 {
 			t.Errorf("%s out of an archive of apps/other, served as %s's: %q %d %v, want 409", name, bkTile, data, code, err)
 		}

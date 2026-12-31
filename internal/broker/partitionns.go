@@ -230,14 +230,15 @@ type partitionWipe struct {
 }
 
 // wipePartitionNamespaces deletes every user partition's namespace of the
-// scope tile roots, whole — volumes unmounted and verified first, kv files
+// scope tile roots, whole — once nobody has a volume of it, its kv file
 // closed — for a confirmed switch that deletes everything (plans/partitions/
 // 01 §2.6; F13a's wipeEverything, never wipeGlobal or wipeNone, which keep
 // people's partitions): the wipe executor calls it once the tile's
 // instances are stopped and revoked, under the tile's backup lock. dryRun
-// only counts, for the confirmation. It answers what it deleted; one an act
-// holds, or that is still mounted, is an error, and the executor keeps the
-// switch from completing. A tile that doesn't root its scope has none.
+// only counts, for the confirmation. It answers what it deleted; one that
+// another act holds, or somebody has a volume of, is an error, and the
+// executor keeps the switch from completing. A tile that doesn't root its
+// scope has none.
 func (b *Broker) wipePartitionNamespaces(tile string, dryRun bool) (partitionWipe, error) {
 	var sum partitionWipe
 	c, ok := b.Reg.Component(tile)
@@ -261,7 +262,7 @@ func (b *Broker) wipePartitionNamespaces(tile string, dryRun bool) (partitionWip
 			who = m.Partition.User
 		}
 		if !dryRun {
-			if err := b.dropPartitionNS(id); err != nil {
+			if err := b.dropPartitionNS(id, "a mode switch"); err != nil {
 				errs = append(errs, err)
 				continue
 			}
@@ -275,30 +276,38 @@ func (b *Broker) wipePartitionNamespaces(tile string, dryRun bool) (partitionWip
 	}
 	sum.Partitions = int64(len(pkeys))
 	sum.People = slices.Sorted(maps.Keys(people))
-	if len(errs) == 0 && !dryRun { // what no namespace's walk reached: never through a mount
-		mounts := filepath.Join(b.Reg.Root, ".xbin", "resenc", partitionsLevel, escS(scope))
-		if pts, err := nsMountPoints(mounts); err != nil || len(pts) > 0 {
-			errs = append(errs, cmpErr(err, fmt.Errorf("%s is still mounted: stop what uses it and try again", strings.Join(pts, ", "))))
-		} else {
-			rerr, merr := os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))), os.RemoveAll(mounts)
-			errs = append(errs, rerr, merr)
-			if rerr == nil && merr == nil { // the volumes are gone: their type records too (volumetype.go)
-				errs = append(errs, b.forgetVolumeTypesUnder(scopePartitionsKey(scope)))
-			}
-		}
+	if len(errs) == 0 && !dryRun { // what no namespace's walk reached
+		errs = append(errs, b.removePartitionsOf(scope))
 	}
 	return sum, errors.Join(errs...)
 }
 
-// dropPartitionNS deletes namespace id whole under its hold.
-func (b *Broker) dropPartitionNS(id nsID) error {
+// removePartitionsOf removes the folder of all of scope's user partitions'
+// namespaces, and what is known of their volumes' types.
+func (b *Broker) removePartitionsOf(scope string) error {
+	key := scopePartitionsKey(scope)
+	done, err := b.excludeVolumes("a mode switch", key)
+	if err != nil {
+		return err
+	}
+	defer done()
+	err = errors.Join(os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))),
+		os.RemoveAll(filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(key))))
+	if err == nil { // the volumes are gone: their type records too (volumetype.go)
+		err = b.forgetVolumeTypesUnder(key)
+	}
+	return err
+}
+
+// dropPartitionNS deletes namespace id whole, for act, under its hold.
+func (b *Broker) dropPartitionNS(id nsID, act string) error {
 	release, err := b.holdNS(id, nsRemoving)
 	if err != nil {
 		return err
 	}
 	defer release()
 	b.forgetPartitionKV(id)
-	return b.wipeNS(id, true)
+	return b.wipeNS(id, act, true)
 }
 
 // ---- orphans (PD-26) ----
@@ -464,8 +473,12 @@ func (b *Broker) sweepPartitionOne(id nsID, now time.Time) error {
 		}
 	}
 	tile := id.scope // the scope's root owns the namespace and its archives, whatever the record says
-	defer b.holdBackups(tile)()
-	if err := b.dropPartitionNS(id); err != nil {
+	release, err := b.takeBackups(aSweep, tile)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := b.dropPartitionNS(id, aSweep); err != nil {
 		return err
 	}
 	// its part: key, recorded in the tile's history (backup_partition.go)

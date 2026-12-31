@@ -142,7 +142,7 @@ func TestSealedDataMissing(t *testing.T) {
 	if !strings.Contains(f.source(), sealMarker) {
 		t.Errorf("the source wasn't restored: %q", f.source())
 	}
-	if _, code, err := b.extractMember(bkTile, v, backup.KVName); code != http.StatusNotFound || err == nil || !strings.Contains(err.Error(), "missing") {
+	if _, _, code, err := b.extractMember(bkTile, v, backup.KVName); code != http.StatusNotFound || err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Errorf("a data file of a missing data archive: %d %v", code, err)
 	}
 

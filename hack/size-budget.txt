@@ -12,7 +12,7 @@ internal/users/orgs.go 1600
 internal/term/term.go 890
 cmd/xbind/main.go 85
 internal/broker/netfn.go 1170
-cmd/bx/main.go 1068
+cmd/bx/main.go 975
 internal/runner/runner.go 639
 internal/auth/auth.go 668
 internal/broker/usersapi.go 789

@@ -226,7 +226,7 @@ export class BxPartitionsPage extends LitElement {
     if (typed !== want) { this.set(key, { err: `Type ${want} exactly to restore.` }); return undefined; }
     return this.act(key, 'restore', async () => {
       const res = await call(F, 'POST', '/partitions/restore', { tile: t.tile, ...(st.version ? { version: st.version } : {}), confirm: typed });
-      return res.ok ? { open: false, done: `Restored your partition of ${t.tile} from ${res.body.version || 'the latest version'}.` } : { err: errorText(res) };
+      return res.ok ? { open: false, done: `Restored your partition of ${t.tile} from ${res.body.version || 'the latest version'}.${res.body.unreadable ? ` The backup lacks what couldn't be read when it was made: ${res.body.unreadable}.` : ''}` } : { err: errorText(res) };
     });
   }
 

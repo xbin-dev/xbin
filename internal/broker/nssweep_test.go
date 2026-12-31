@@ -130,14 +130,15 @@ func TestARemovalCutShortIsFinishedOrForgotten(t *testing.T) {
 	for _, back := range []bool{false, true} {
 		f := newNSFx(t)
 		b := f.b
+		quickActs(t)
+		fakeVolumes(t, b, b.barrier.DeriveKey)
 		f.deps[fxShop] = []string{"dev"}
 		f.setMeta(fxShop, "dev", func(m *nsMeta) { m.State = nsSeeded })
 		b.SweepNamespaces()
-		mounted := nsMountPoints
-		nsMountPoints = func(string) ([]string, error) { return []string{"/its/volume"}, nil } // something has it open
+		download := has(t, b, "a download", f.keys(fxShop, "dev", "files"), fxShop, "filesystem")
 		f.deps[fxShop] = nil
 		_, err := b.DropDeploymentData(fxShop, "dev", false)
-		nsMountPoints = mounted
+		download.Release()
 		if err == nil || f.meta(fxShop, "dev").Busy != nsRemoving {
 			t.Fatalf("a removal with the data in use: %v, %+v", err, f.meta(fxShop, "dev"))
 		}

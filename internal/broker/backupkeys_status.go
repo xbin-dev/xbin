@@ -124,27 +124,29 @@ func (b *Broker) backupKeysStatus() (backupKeysStatus, error) {
 	return st, nil
 }
 
-// backupKeyAlerts is the admin nudge (§5; H3): keys no export holds yet,
-// or exports a passphrase change made stale.
+// backupKeyAlerts are the admins' alerts about backups: what went wrong with
+// the last ones (backup_lost.go), and the nudge about keys (§5; H3) that no
+// export holds yet, or whose exports a passphrase change made stale.
 func (b *Broker) backupKeyAlerts() []Alert {
+	out := b.backupTroubles()
 	st, err := b.backupKeysStatus()
 	switch {
 	case err != nil || st.Keys == 0:
-		return nil
+		return out
 	case st.PassphraseChanged != "":
-		return []Alert{{Level: "warn", Kind: "backup-keys", Message: fmt.Sprintf(
+		return append(out, Alert{Level: "warn", Kind: "backup-keys", Message: fmt.Sprintf(
 			"the vault passphrase changed on %s, after the last backup key export: export a fresh key bundle (bx backup keys export, or the admin console's Backup tab) and destroy the older ones — they still open with the old passphrase",
-			dateOf(st.PassphraseChanged))}}
+			dateOf(st.PassphraseChanged))})
 	case st.Unexported == 0:
-		return nil
+		return out
 	}
 	what := "backup key isn't"
 	if st.Unexported > 1 {
 		what = "backup keys aren't"
 	}
-	return []Alert{{Level: "warn", Kind: "backup-keys", Message: fmt.Sprintf(
+	return append(out, Alert{Level: "warn", Kind: "backup-keys", Message: fmt.Sprintf(
 		"%d %s in any export yet: restoring sealed backups on a new machine needs them — export a key bundle (bx backup keys export, or the admin console's Backup tab)",
-		st.Unexported, what)}}
+		st.Unexported, what)})
 }
 
 // dateOf is an RFC 3339 stamp's day, or the stamp as it is.

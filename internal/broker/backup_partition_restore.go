@@ -37,6 +37,7 @@ package broker
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -181,6 +182,7 @@ func (b *Broker) apiPartitionBackups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if list.Versions != nil {
+		b.markIncomplete(t.c.Path, partitionArchiveKey(t.c.Path, t.dep, t.pkeyFrom), list.Versions)
 		out["versions"] = list.Versions
 	}
 	server.WriteJSON(w, http.StatusOK, out)
@@ -242,7 +244,7 @@ func (b *Broker) apiPartitionRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		version = v
 	}
-	raw, err := b.fetchArchive(provider, key, version)
+	raw, err := b.fetchArchive(context.Background(), provider, key, version)
 	if err != nil {
 		status := http.StatusBadGateway
 		if errors.Is(err, errArchiveGone) {
@@ -279,6 +281,9 @@ func (b *Broker) apiPartitionRestore(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"tile": t.c.Path, "partition": part, "partitionId": t.pkeyNow, "from": t.pkeyFrom, "version": version,
 		"resources": slices.Sorted(maps.Keys(m.Resources)), "earlierHolder": earlier}
 	if body.DryRun {
+		if lacks := lostWords(b.lacksOf(raw), t.by != t.user); lacks != "" {
+			out["unreadable"] = lacks // before she says yes to it
+		}
 		out["dryRun"] = true
 		server.WriteJSON(w, http.StatusOK, out)
 		return
@@ -387,6 +392,7 @@ type partitionRestored struct {
 	vault         bool
 	vaultSkipped  string
 	registrations []string
+	unreadable    string // what the archive lacks, in words
 }
 
 func (d partitionRestored) answer() map[string]any {
@@ -396,6 +402,9 @@ func (d partitionRestored) answer() map[string]any {
 	}
 	if d.vaultSkipped != "" {
 		out["vaultSkipped"] = d.vaultSkipped
+	}
+	if d.unreadable != "" {
+		out["unreadable"] = d.unreadable
 	}
 	return out
 }
@@ -471,7 +480,11 @@ func (b *Broker) restorePartition(t partitionBackupTarget, raw []byte, subkey st
 	// the tile's backup lock: no backup archives the partition half
 	// restored, and no erase of its key runs meanwhile (the sweep's order:
 	// the backup lock, then the namespace's hold)
-	defer b.holdBackups(t.c.Path)()
+	release, err := b.takeBackups("a restore", t.c.Path)
+	if err != nil {
+		return done, statusErr{http.StatusConflict, err.Error()}
+	}
+	defer release()
 	if err := b.partitionRestoreStill(t, subkey); err != nil {
 		return done, err
 	}
@@ -556,10 +569,11 @@ func (b *Broker) restorePartitionData(t partitionBackupTarget, id nsID, raw []by
 		return err
 	}
 	defer b.markBusy(id, nsRestoring, true)()
-	n := &nsRestorer{b: b, scope: t.c.Scope, dep: t.dep, pkey: t.pkeyNow, replace: true, declared: declared,
-		dirs: map[string]string{}, trees: map[string]*destTree{}, skipped: map[string]bool{}}
-	step, err := n.run(br)
-	n.close()
+	n := &nsRestorer{b: b, scope: t.c.Scope, dep: t.dep, pkey: t.pkeyNow, replace: true, declared: declared}
+	step, err := n.restore(id, br)
+	if err != nil && step == "" {
+		return statusErr{http.StatusConflict, err.Error()}
+	}
 	now := nowStamp(time.Now())
 	if err != nil {
 		_ = b.updateNS(id, true, func(m *nsMeta) {
@@ -569,6 +583,7 @@ func (b *Broker) restorePartitionData(t partitionBackupTarget, id nsID, raw []by
 		return fmt.Errorf("restoring %s's partition failed at %s (its data is partial: restore it again): %w", t.user, step, err)
 	}
 	done.data, done.skipped = true, slices.Sorted(maps.Keys(n.skipped))
+	done.unreadable = lostWords(br.Lost, t.by != t.user) // who isn't the person learns of no file
 	return b.updateNS(id, true, func(m *nsMeta) {
 		m.State, m.From, m.At, m.By, m.Skipped, m.Failed, m.Step, m.Error = nsRestored, "backup", now, t.by, done.skipped, "", "", ""
 		m.History = append(m.History, nsEvent{Op: "restore", At: now, By: t.by})

@@ -244,6 +244,7 @@ func (b *Broker) restoreDeleted(id string, p auth.Principal) (map[string]any, er
 	if err := area.Save(rec); err != nil {
 		return nil, err
 	}
+	b.cutArchives(id) // their views stand on the ciphertext that moves now, inside the record that goes
 	t := b.targetOfRecord(rec)
 	releaseScope := b.holdScopeForDelete(t.dataScope(), rec.Tile)
 	defer releaseScope()

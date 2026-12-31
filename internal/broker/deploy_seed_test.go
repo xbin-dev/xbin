@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -215,18 +214,6 @@ func (f *seedFx) rawPairs(scope, dep, name string) map[string]string {
 func (f *seedFx) kvWrites() int64 {
 	s := f.b.kv.db.Stats()
 	return s.TxStats.GetWrite()
-}
-
-// gatedPut stores a kv value as the kv API does, past scope's write gate in
-// dep: it waits while an act holds the gate.
-func (f *seedFx) gatedPut(scope, dep, name, key, val string) bool {
-	release, ok := f.b.nsWriting(httptest.NewRecorder(), scope, dep)
-	if !ok {
-		return false
-	}
-	defer release()
-	f.putKV(scope, dep, name, key, val)
-	return true
 }
 
 // covers D127i T8 T9 — seeding is a tile manager's act in a person's own
@@ -604,17 +591,20 @@ func TestSeedWithDivergentDeclarations(t *testing.T) {
 	})
 }
 
-// covers D127i 08-data §8.2 §8.3 — kv is copied consistently under the
-// primary's write gate: with writers adding to two buckets in turn through
-// the gate while the seed runs (and read transactions of 7 keys), dev gets
+// covers D127i 08-data §8.2 §8.3 — kv is copied consistently while nothing is
+// written to it (kvGate): with writers adding to two buckets in turn through
+// the API while the seed runs (and read transactions of 7 keys), dev gets
 // both buckets at one moment — log's keys a prefix of events', at most one
-// behind — and the writers resume once the gate lifts.
+// behind — and the writers resume once it is through.
 func TestSeedKVConsistentUnderWrites(t *testing.T) {
 	f := newSeedFx(t)
 	b := f.b
 	two := `{"resources":{"events":{"type":"kv"},"log":{"type":"kv"}}}`
 	nsWrite(t, b.Reg.Root, map[string]string{"apps/calendar/scope.json": two})
 	f.plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, two)})
+	if err := b.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
 	prev := seedReadKeys
 	seedReadKeys = 7
 	t.Cleanup(func() { seedReadKeys = prev })
@@ -634,7 +624,10 @@ func TestSeedKVConsistentUnderWrites(t *testing.T) {
 			default:
 			}
 			key := fmt.Sprintf("k%05d", i)
-			if !f.gatedPut(fxCalendar, util.MainDeployment, "events", key, "x") || !f.gatedPut(fxCalendar, util.MainDeployment, "log", key, "x") {
+			put := func(res string) bool {
+				return codeOf(nsKV(t, b, "PUT", auth.Principal{Owner: true}, "res:apps/calendar/"+res+"/"+key, "x")) == http.StatusOK
+			}
+			if !put("events") || !put("log") {
 				done <- -1
 				return
 			}
@@ -898,37 +891,6 @@ func TestSeedRefusals(t *testing.T) {
 	check(seedReq(fxCalendar, "dev"), 409, "the workspace disk is low")
 	if exists(f.nsRoot(fxCalendar, "dev")) || len(f.stops) > 0 || len(f.runs) > 0 {
 		t.Error("a refused seed made the namespace, stopped a deployment or ran a copy")
-	}
-}
-
-// covers 08-data §8.3 — the blob walk visits regular files and directories
-// only, parents first, each opened beneath its root: a symlink (to a file,
-// to a directory, out of the tree) and a FIFO are skipped, never opened.
-func TestSeedBlobWalkBeneath(t *testing.T) {
-	root, outside := t.TempDir(), t.TempDir()
-	nsWrite(t, root, map[string]string{"a": "1", "d/b": "22", "d/e/c": "333"})
-	nsWrite(t, outside, map[string]string{"secret": "no"})
-	for _, err := range []error{os.Symlink(filepath.Join(outside, "secret"), filepath.Join(root, "out")),
-		os.Symlink("d", filepath.Join(root, "dlink")), os.Symlink("a", filepath.Join(root, "alink")),
-		syscall.Mkfifo(filepath.Join(root, "d", "pipe"), 0o600)} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	var got []string
-	if err := walkBeneath(root, func(rel string, f *os.File, fi fs.FileInfo) error {
-		if f == nil {
-			got = append(got, rel+"/")
-			return nil
-		}
-		got = append(got, fmt.Sprintf("%s=%d", rel, fi.Size()))
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(got)
-	if want := []string{"a=1", "d/", "d/b=2", "d/e/", "d/e/c=3"}; !slices.Equal(got, want) {
-		t.Errorf("walked %v, want %v", got, want)
 	}
 }
 

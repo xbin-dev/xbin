@@ -69,6 +69,8 @@ type delCtx struct {
 	// scopeRel drops the act's hold of the tile's scope (Provision and the
 	// mounts skip it meanwhile): before the runtime follows the files
 	scopeRel func()
+	// volumes are the folders whose volumes the act has for itself (haveVolumes)
+	volumes []string
 	// who must hear their wiring changed once it is done
 	touchedProviders, touchedConsumers []string
 	// leftOut: what a restore didn't put back and offers instead
@@ -204,9 +206,7 @@ func (c *delCtx) do(s *tiledelete.Step) error {
 		h.ForgetJobs(ids)
 		return nil
 	case opUnmount:
-		rel, err := b.unmountForDelete(t)
-		c.releases = append(c.releases, rel...)
-		return err
+		return c.holdData()
 	case opRegs:
 		return b.dropRegistrations(t)
 	case opDeployments:
@@ -227,7 +227,7 @@ func (c *delCtx) do(s *tiledelete.Step) error {
 	case opPark:
 		return c.park(s)
 	case opMove:
-		if err := c.unmountedBefore(s); err != nil {
+		if err := c.volumesFor(s); err != nil {
 			return err
 		}
 		release := c.holdLayer(s.From)
@@ -308,7 +308,7 @@ func (c *delCtx) undo(s *tiledelete.Step) error {
 	case opPark:
 		return c.unpark(s)
 	case opMove:
-		if err := c.unmountedBefore(s); err != nil { // a view left over its place would hide what comes back
+		if err := c.volumesFor(s); err != nil { // a view left over its place would hide what comes back
 			return err
 		}
 		_, err := c.mover().Out(s.To, s.From)
@@ -423,53 +423,73 @@ func (b *Broker) stopForDelete(t *delTarget) error {
 	return nil
 }
 
-// unmountForDelete unmounts every decrypted view of the tile's data — main's
-// volumes, every deployment's and every person's partition's — and holds
-// them so nothing mounts them again while the delete runs (the releases go
-// with the act). Only a tile that roots its scope has data of its own.
-func (b *Broker) unmountForDelete(t *delTarget) ([]func(), error) {
+// holdData has the tile's data for the act until it ends (the releases go
+// with it): every deployment's and every person's partition's namespace, their
+// and main's write gates, every volume, every kv file closed. Only a tile that
+// roots its scope has data of its own.
+func (c *delCtx) holdData() error {
+	b, t := c.b, c.t
 	if !t.RootsScope {
-		return nil, nil
-	}
-	var rel []func()
-	root := b.Reg.Root
-	if t.OwnsMain {
-		g := b.nsTab().gate(nsOf(t.Scope, util.MainDeployment))
-		g.Lock()
-		rel = append(rel, g.Unlock)
-		main, _ := scopeKeys(t.Scope, util.MainDeployment)
-		if err := b.unmountUnder(filepath.Join(root, ".xbin", "resenc", filepath.FromSlash(main.DirKey)), main.DirKey); err != nil {
-			return rel, err
-		}
+		return nil
 	}
 	ids := []nsID{}
 	for _, dep := range b.namespaceDeps(t.Scope) {
 		ids = append(ids, nsOf(t.Scope, dep))
 	}
 	_ = b.eachPartitionNamespace(t.Scope, func(id nsID) { ids = append(ids, id) })
+	b.endSeeds("its tile's deletion", t.Scope) // (each holds its target until it is through)
 	for _, id := range ids {
 		release, err := b.holdNS(id, "deleting its tile")
 		if err != nil {
-			return rel, err
+			return refuse(409, "%s", err)
 		}
-		rel = append(rel, release)
+		c.releases = append(c.releases, release)
+	}
+	folders, written := []string{deploymentsLevel + "/" + t.EscS, scopePartitionsKey(t.Scope)}, ids
+	if t.OwnsMain {
+		folders, written = append(folders, t.SK), append(slices.Clone(ids), nsOf(t.Scope, util.MainDeployment))
+	}
+	release, err := b.gates("its tile's deletion", written...)
+	if err != nil {
+		return refuse(409, "%s", err)
+	}
+	c.releases = append(c.releases, release)
+	if err := c.haveVolumes(folders...); err != nil {
+		return err
+	}
+	for _, id := range ids {
 		k, err := id.keys()
 		if err != nil {
-			return rel, err
-		}
-		if err := b.unmountUnder(filepath.Join(root, ".xbin", "resenc", filepath.FromSlash(k.NS)), k.DirKey); err != nil {
-			return rel, err
+			return err
 		}
 		if id.pkey != "" {
 			b.forgetPartitionKV(id)
 		}
 		if b.kv != nil {
 			if err := b.kv.closeNamespace(k.NS); err != nil {
-				return rel, err
+				return err
 			}
 		}
 	}
-	return rel, nil
+	return nil
+}
+
+// haveVolumes has the volumes in folders for the act until it ends: nobody
+// has one, and none is mounted, while their ciphertext moves. While somebody
+// has one the act is refused, and names him.
+func (c *delCtx) haveVolumes(folders ...string) error {
+	folders = slices.DeleteFunc(folders, func(f string) bool { return slices.Contains(c.volumes, f) })
+	act := "its tile's deletion"
+	if c.restoring {
+		act = "its tile's restore"
+	}
+	done, err := c.b.excludeVolumes(act, folders...)
+	if err != nil {
+		return refuse(409, "%s", err)
+	}
+	c.volumes = append(c.volumes, folders...)
+	c.releases = append(c.releases, func() { done(); c.volumes = nil })
+	return nil
 }
 
 // dropRegistrations forgets, in memory, what the tile's deployments beyond
@@ -642,13 +662,12 @@ func (c *delCtx) noteHeld() {
 	slices.Sort(c.rec.Partitions)
 }
 
-// unmountedBefore makes sure nothing is mounted over the data a move takes
-// (a scope's main volumes, its namespaces): unmounted again, and still
-// mounted refuses the move — never a store moved from under a live view.
-func (c *delCtx) unmountedBefore(s *tiledelete.Step) error {
-	if s.Store != "resources" && s.Store != "namespaces" || !strings.HasPrefix(s.From, "data/resources-enc/") {
+// volumesFor has the volumes for the act whose ciphertext step s moves: never
+// is one moved from under a live view, or to a place where one is.
+func (c *delCtx) volumesFor(s *tiledelete.Step) error {
+	key, ok := strings.CutPrefix(s.From, "data/resources-enc/")
+	if !ok || s.Store != "resources" && s.Store != "namespaces" {
 		return nil
 	}
-	dirKey := strings.TrimPrefix(s.From, "data/resources-enc/")
-	return c.b.unmountUnder(filepath.Join(c.b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(dirKey)), dirKey)
+	return c.haveVolumes(key)
 }

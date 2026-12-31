@@ -93,7 +93,11 @@ func getKV(t *testing.T, b *Broker) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := base64.StdEncoding.DecodeString(b.dumpKV(rk)["k"])
+	kv, err := b.dumpKV(rk, func(key string) { t.Errorf("%s doesn't decrypt", key) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := base64.StdEncoding.DecodeString(kv["k"])
 	return string(v)
 }
 
@@ -105,9 +109,7 @@ func archiveOf(t *testing.T, b *Broker, comp string) (backup.Manifest, []string,
 	}
 	var buf bytes.Buffer
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +266,7 @@ func TestSealedRestoreTakesOnlyXbindsOwnArchives(t *testing.T) {
 	}
 	// a file is never read out of its backup, however the path is written
 	for _, comp := range []string{"xbin/fix", "/xbin/fix/", " xbin/fix", "xbin/none"} {
-		_, code, err := b.extractMember(comp, "latest", backup.KVName)
+		_, _, code, err := b.extractMember(comp, "latest", backup.KVName)
 		var se *sealedError
 		if code != 400 || !errors.As(err, &se) {
 			t.Errorf("extractMember(%q): %d %v, want a sealed refusal", comp, code, err)
@@ -532,7 +534,7 @@ func TestSealedSpellingsWhereNamesAreKept(t *testing.T) {
 		if sealedOwn(auth.Principal{Component: "xbin/fix", Via: "instance"}, comp, "x") != nil {
 			t.Errorf("its backend is refused what is its own, spelled %q", comp)
 		}
-		if _, _, err := b.extractMember(comp, "latest", backup.KVName); !errors.As(err, &se) {
+		if _, _, _, err := b.extractMember(comp, "latest", backup.KVName); !errors.As(err, &se) {
 			t.Errorf("extractMember(%q): %v", comp, err)
 		}
 	}

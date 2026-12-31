@@ -25,7 +25,7 @@ func (b *Broker) nsEnterID(w http.ResponseWriter, id nsID, want string) (release
 		return nil, false
 	}
 	if want != "writer" {
-		return func() {}, true
+		return b.cuttable(id, aDownload, func(string) { stopWriting(w) }), true
 	}
 	return b.nsWritingID(w, id)
 }
@@ -54,7 +54,8 @@ func (b *Broker) nsWritingID(w http.ResponseWriter, id nsID) (release func(), ok
 			return nil, false
 		}
 	}
-	return g.RUnlock, true
+	done := b.cuttable(id, anUpload, func(string) { stopReading(w) })
+	return func() { done(); g.RUnlock() }, true
 }
 
 // nsHeld is whether deployment dep of tile, in scope, may not start

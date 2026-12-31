@@ -106,7 +106,7 @@ func cmdBackupsPartition(args []string) error {
 	}
 	for _, v := range vs {
 		row, _ := v.(map[string]any)
-		fmt.Printf("%-32v %v\t%v bytes\n", row["version"], row["time"], row["size"])
+		fmt.Printf("%-32v %v\t%v bytes%s\n", row["version"], row["time"], row["size"], incompleteWord(row["incomplete"] == true))
 	}
 	return nil
 }
@@ -133,6 +133,8 @@ func cmdRestorePartition(args []string) error {
 		fmt.Printf("Restoring %s's %v partition from version %v replaces its data, vault and registrations (dry run: nothing changed).\n", f.tile, check["partition"], check["version"])
 		return nil
 	}
+	lacks, _ := check["unreadable"].(string)
+	notRestored{Unreadable: lacks}.warn() // before the question
 	want := fmt.Sprintf("%s %v", f.tile, check["partition"])
 	delete(body, "dryRun")
 	body["version"] = check["version"] // the version checked, not a newer one

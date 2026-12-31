@@ -1324,7 +1324,9 @@ partitioned tile, **each person's partition gets archives of its own**:
   and people's terminal layers, partition agent history and mail are in no
   archive. A partition that can't be archived doesn't fail the backup; the
   answer lists it (`partitions: {archived, failed}`), and `bx backup`
-  then exits 1. A plaintext-vault workspace (`--insecure-vault`) archives
+  then exits 1. Where a file of a person's can't be read, an admin hears
+  which resource it is in and never which file; the person's own restore
+  names it. A plaintext-vault workspace (`--insecure-vault`) archives
   no partition — a person's data never leaves in the clear — and the
   answer (and `bx backup`, as a warning) says so. A schedule's retention
   keeps each partition's newest versions, and deletes every version of a

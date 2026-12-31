@@ -20,9 +20,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -111,7 +109,10 @@ func nowStamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 type nsTable struct {
 	mu    sync.Mutex
 	held  map[nsID]string // the act holding it
+	begun map[nsID]int    // how many acts that change it have begun so far (actsOn)
 	gates map[nsID]*sync.RWMutex
+	uses  map[nsID]map[*nsUse]bool // the requests and backups at work on it (cutoff.go)
+	kv    map[string]*sync.RWMutex // kvGate, by resKeys.quotaKey
 }
 
 var nsTables sync.Map // workspace root → *nsTable
@@ -120,7 +121,7 @@ func (b *Broker) nsTab() *nsTable {
 	if t, ok := nsTables.Load(b.Reg.Root); ok {
 		return t.(*nsTable)
 	}
-	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, gates: map[nsID]*sync.RWMutex{}})
+	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, uses: map[nsID]map[*nsUse]bool{}, kv: map[string]*sync.RWMutex{}})
 	return t.(*nsTable)
 }
 
@@ -135,6 +136,19 @@ func (t *nsTable) gate(id nsID) *sync.RWMutex {
 	return t.gates[id]
 }
 
+// kvGate is held shared while a value of k's namespace is written, for the write
+// itself and not while its client sends it. An online seed has it alone, for a
+// moment: it needs all of the kv resources as they are at one time.
+func (b *Broker) kvGate(k resKeys) *sync.RWMutex {
+	t := b.nsTab()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.kv[k.quotaKey()] == nil {
+		t.kv[k.quotaKey()] = &sync.RWMutex{}
+	}
+	return t.kv[k.quotaKey()]
+}
+
 // holdNS holds id for act, for the act's whole run: requests answer 503
 // (nsAvailable), backends don't start (nsStartBlocked), other acts 409.
 func (b *Broker) holdNS(id nsID, act string) (release func(), err error) {
@@ -145,7 +159,28 @@ func (b *Broker) holdNS(id nsID, act string) (release func(), err error) {
 		return nil, nsBusy(id.dep, other)
 	}
 	t.held[id] = act
+	if act != nsCopied && act != nsSweeping {
+		t.begun[id]++
+	}
 	return func() { t.mu.Lock(); delete(t.held, id); t.mu.Unlock() }, nil
+}
+
+// actsOn counts the acts so far that change id's data; while one is under way
+// that is the error. Who looks at data that he doesn't have (is there a volume
+// at all?) asks before and after: with the same number twice, none came
+// between.
+func (b *Broker) actsOn(id nsID) (int, error) {
+	t := b.nsTab()
+	t.mu.Lock()
+	n, act := t.begun[id], t.held[id]
+	t.mu.Unlock()
+	switch {
+	case act != "" && act != nsCopied && act != nsSweeping:
+		return n, nsBusy(id.dep, act)
+	case b.scopeHeldForDelete(id.scope):
+		return n, errScopeHeldForDelete
+	}
+	return n, nil
 }
 
 // busyAct is the act holding id; the sweep's brief hold keeps nothing off.
@@ -444,8 +479,11 @@ func (b *Broker) ResetDeploymentData(tile, dep, by string, vault, dryRun bool,
 			stop(t, dep) // every claimant's dep addresses the namespace
 		}
 	}
+	if id.main() {
+		b.stopScopeSandboxes(id.scope, "its tile's data was reset")
+	}
 	if c.Scope != "" {
-		if err := b.wipe(id); err != nil {
+		if err := b.wipe(id, "a reset"); err != nil {
 			return nil, err
 		}
 		now := nowStamp(time.Now())
@@ -477,32 +515,42 @@ func (b *Broker) dropVaultFile(tile, dep string) error {
 	return nil
 }
 
-// wipe empties id's data, keeping ns.json (reset; a seed's step 4), under
-// its write gate; the caller holds id.
-func (b *Broker) wipe(id nsID) error {
-	g := b.nsTab().gate(id)
-	g.Lock()
-	defer g.Unlock()
-	if id.main() {
-		return b.wipeMain(id.scope)
+// wipe empties id's data for act, keeping ns.json (reset; a seed's step 4); the
+// caller holds id, and has stopped who uses it.
+func (b *Broker) wipe(id nsID, act string) error {
+	if !id.main() {
+		return b.wipeNS(id, act, false)
 	}
-	return b.wipeNS(id, false)
+	release, err := b.gates(act, id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return b.wipeMain(id.scope, act)
 }
 
-// wipeNS removes id's data beyond main (08-data §9.1 steps 2–3): volumes
-// unmounted and verified first, then the kv file closed and all but ns.json
-// removed — or, whole, the root and emptied parents too. RemoveAll never
+// wipeNS removes id's data beyond main (08-data §9.1 steps 2–3) for act, once
+// nobody writes to it or has a volume of it: the kv file closed (a write under
+// way would make it again), then all but ns.json
+// removed, or, whole, the root and emptied parents too. RemoveAll never
 // follows a link; cipher directories and the kv file are xbind's own.
-func (b *Broker) wipeNS(id nsID, whole bool) error {
+func (b *Broker) wipeNS(id nsID, act string, whole bool) error {
 	k, err := id.keys()
 	if err != nil {
 		return err
 	}
-	data := filepath.Join(b.Reg.Root, "data", "resources-enc", filepath.FromSlash(k.NS))
-	mounts := filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(k.NS))
-	if err := b.unmountUnder(mounts, k.DirKey); err != nil {
+	release, err := b.gates(act, id)
+	if err != nil {
 		return err
 	}
+	defer release()
+	done, err := b.excludeVolumes(act, k.NS)
+	if err != nil {
+		return err
+	}
+	defer done()
+	data := filepath.Join(b.Reg.Root, "data", "resources-enc", filepath.FromSlash(k.NS))
+	mounts := filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(k.NS))
 	if b.kv != nil {
 		if err := b.kv.closeNamespace(k.NS); err != nil {
 			return err
@@ -534,10 +582,10 @@ func (b *Broker) wipeNS(id nsID, whole bool) error {
 	return errors.Join(errs...)
 }
 
-// wipeMain empties main's storage of scope (main not the primary, §9.1):
-// the resources the scope declares, at today's keys, volumes verified
-// unmounted first, kv buckets deleted from data/kv.db.
-func (b *Broker) wipeMain(scope string) error {
+// wipeMain empties main's storage of scope for act (main not the primary,
+// §9.1): the resources the scope declares, at today's keys, volumes first,
+// all of them or none, then kv buckets deleted from data/kv.db.
+func (b *Broker) wipeMain(scope, act string) error {
 	sm, _ := b.Reg.Scope(scope)
 	if sm == nil || b.resenc == nil {
 		return nil
@@ -552,93 +600,20 @@ func (b *Broker) wipeMain(scope string) error {
 			buckets = append(buckets, k.Bucket)
 		}
 	}
-	for _, k := range vols {
-		if err := b.unmountUnder(b.resenc.MountDir(k.DirKey, k.Name), k.DirKey); err != nil {
-			return err
-		}
-	}
-	var errs []error
-	for _, k := range vols {
-		cerr, merr := os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name))
-		errs = append(errs, cerr, merr)
-		if cerr == nil && merr == nil {
-			errs = append(errs, b.forgetVolumeType(k)) // the volume is gone: its record too
-		}
-	}
-	if b.kv != nil && len(buckets) > 0 {
-		errs = append(errs, b.kv.db.Update(func(tx *bolt.Tx) error {
-			for _, name := range buckets {
-				if err := tx.DeleteBucket([]byte(name)); err != nil && !errors.Is(err, bolt.ErrBucketNotFound) {
-					return err
-				}
-			}
-			return nil
-		}))
-	}
-	return errors.Join(errs...)
-}
-
-// nsMountPoints is mountPointsUnder; tests fake it.
-var nsMountPoints = mountPointsUnder
-
-// unmountUnder unmounts every volume at or under dir (resenc's, under
-// dirKey); one still mounted is an error, and the caller removes nothing.
-func (b *Broker) unmountUnder(dir, dirKey string) error {
-	pts, err := nsMountPoints(dir)
-	if err != nil || len(pts) == 0 {
+	if err := b.removeVolumes(act, vols); err != nil {
 		return err
 	}
-	base := filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(dirKey))
-	for _, p := range pts {
-		if name, err := filepath.Rel(base, p); err == nil && name != "." && !strings.HasPrefix(name, "..") && b.resenc != nil {
-			if err := b.resenc.Unmount(dirKey, filepath.ToSlash(name)); err != nil {
-				slog.Warn("resource encryption: unmount failed", "mount", p, "err", err)
+	if b.kv == nil || len(buckets) == 0 {
+		return nil
+	}
+	return b.kv.db.Update(func(tx *bolt.Tx) error {
+		for _, name := range buckets {
+			if err := tx.DeleteBucket([]byte(name)); err != nil && !errors.Is(err, bolt.ErrBucketNotFound) {
+				return err
 			}
 		}
-	}
-	if pts, err = nsMountPoints(dir); err == nil && len(pts) > 0 {
-		err = fmt.Errorf("%s is still mounted, so nothing was removed: stop what uses it and try again", pts[0])
-	}
-	return err
-}
-
-// mountPointsUnder lists the mount points at or under dir: directories
-// whose device differs from the parent's, or whose stat fails (a dead FUSE
-// mount: ENOTCONN). It never follows a link or enters a mount, whose content
-// alone is a sandbox's.
-func mountPointsUnder(dir string) ([]string, error) {
-	dev := func(fi fs.FileInfo) uint64 {
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			return uint64(st.Dev) // an int32 on darwin
-		}
-		return 0
-	}
-	parent, err := os.Lstat(filepath.Dir(dir))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	var out []string
-	var walk func(p string, up uint64) error
-	walk = func(p string, up uint64) error {
-		fi, err := os.Lstat(p)
-		switch {
-		case errors.Is(err, fs.ErrNotExist) || err == nil && !fi.IsDir():
-			return nil
-		case err != nil || dev(fi) != up:
-			out = append(out, p)
-			return nil
-		}
-		ents, err := os.ReadDir(p) // walk-ok: an unmounted directory of .xbin/resenc, xbind's own
-		for _, e := range ents {
-			if err == nil && e.IsDir() { // the entry's own type: a symlink is never entered
-				err = walk(filepath.Join(p, e.Name()), dev(fi))
-			}
-		}
-		return err
-	}
-	return out, walk(dir, dev(parent))
+		return nil
+	})
 }
 
 // ---- removal and GC ----
@@ -675,7 +650,7 @@ func (b *Broker) DropDeploymentData(tile, dep string, dryRun bool) (bool, error)
 	}
 	defer release()
 	_ = b.markBusy(id, nsRemoving, false) // left on failure, for the sweep
-	if err := b.wipeNS(id, true); err != nil {
+	if err := b.wipeNS(id, "a removal", true); err != nil {
 		// …which finishes the removal if nobody claims the data then, and forgets
 		// it if somebody does. One that waited for a reason of its own could come
 		// when a new deployment of this name has the data and its tile is away for
@@ -740,7 +715,7 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 	}
 	switch {
 	case m.Busy == nsRemoving && !claimed:
-		return b.wipeNS(id, true)
+		return b.wipeNS(id, aSweep, true)
 	case m.Busy == nsRemoving:
 		return note("", func(m *nsMeta) { m.Busy = "" })
 	case m.Busy != "":
@@ -753,10 +728,7 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 		return nil
 	case claimed:
 		return note("claimed", func(m *nsMeta) { m.Orphaned = "" })
-	case m.Orphaned == "":
-		if k, err := id.keys(); err == nil {
-			_ = b.unmountUnder(filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(k.NS)), k.DirKey)
-		}
+	case m.Orphaned == "": // (its volumes stay with who has them: a tile whose folder is away for a moment runs on)
 		slog.Warn("deployment data orphaned: no tile claims it", "scope", id.scope, "deployment", id.dep,
 			"deletes", nowStamp(now.Add(nsOrphanGrace)))
 		return note("orphaned", func(m *nsMeta) { m.Orphaned = stamp })
@@ -766,7 +738,7 @@ func (b *Broker) sweepOne(id nsID, now time.Time) error {
 		return nil
 	}
 	slog.Info("deployment data deleted: orphaned past the grace period", "scope", id.scope, "deployment", id.dep, "since", m.Orphaned)
-	return b.wipeNS(id, true)
+	return b.wipeNS(id, aSweep, true)
 }
 
 // OrphanedNamespace is a namespace no tile claims, as admins see it.

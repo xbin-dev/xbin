@@ -35,14 +35,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -50,8 +48,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	bolt "go.etcd.io/bbolt"
 
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -596,74 +592,14 @@ func archiveKey(tile, dep string) string {
 // root tile c: a schema-2 manifest naming dep, then the data of every
 // resource dep's namespace declares, as a main archive lays data out. It
 // holds nothing else: no source, terminal layer, registrations or vault.
-func (b *Broker) writeDeploymentArchive(bw *backup.Writer, c *registry.Component, dep string) error {
-	if b.vaultSealed() {
-		return fmt.Errorf("vault sealed — unseal before backing up encrypted resources")
-	}
-	declared, err := b.declaredIn(c.Path, dep)
-	if err != nil {
-		slog.Warn("backup: resources left out of a deployment archive", "tile", c.Path, "deployment", dep, "err", err)
-	}
+func (b *Broker) writeDeploymentArchive(bw *backup.Writer, c *registry.Component, dep string, data *archiveData) error {
 	m := backup.Manifest{Schema: backup.SchemaDeployment, Component: c.Path, Deployment: dep, Scope: c.Path, ScopeRoot: true,
-		Resources: map[string]string{}, XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339),
+		Resources: data.resources(), XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339),
 		Includes: []string{"data"}}
-	for name, res := range declared {
-		m.Resources[name] = res.Type
-	}
 	if err := bw.Manifest(m); err != nil {
 		return err
 	}
-	kv := map[string]map[string]string{}
-	for _, name := range slices.Sorted(maps.Keys(declared)) {
-		k, err := b.resKeys(resTarget{Scope: c.Path, Name: name}, dep)
-		if err != nil {
-			return err
-		}
-		switch typ := declared[name].Type; {
-		case typ == "kv":
-			if kv[name], err = b.dumpNSKV(k); err != nil {
-				return fmt.Errorf("%s's %s: %w", dep, name, err)
-			}
-		case fileBackedType(typ) && b.resenc.Encrypted(k.DirKey, k.Name): // a volume never written holds nothing
-			if !b.ensureVolume(k, c.Path, typ) {
-				return fmt.Errorf("%s's %s can't be mounted to be archived", dep, name)
-			}
-			prefix := map[string]string{"sqlite": backup.SQLitePrefix, "filesystem": backup.FSPrefix, "blob": backup.BlobPrefix}[typ]
-			if err := bw.TreeBeneath(prefix+name+"/", b.resMount(k, false), nil); err != nil { // never follows a link out (§11.6)
-				return err
-			}
-		}
-	}
-	if len(kv) == 0 {
-		return nil
-	}
-	j, _ := json.Marshal(kv)
-	return bw.File(backup.KVName, 0o644, j)
-}
-
-// dumpNSKV reads one kv resource of a namespace beyond main as dumpKV does,
-// but a value that doesn't decode fails the archive instead of leaving it
-// out.
-func (b *Broker) dumpNSKV(k resKeys) (map[string]string, error) {
-	out := map[string]string{}
-	db, err := b.kvDB(k, false)
-	if err != nil {
-		return nil, err
-	}
-	return out, kvView(db, func(tx *bolt.Tx) error {
-		bk := tx.Bucket([]byte(k.Bucket))
-		if bk == nil {
-			return nil
-		}
-		return bk.ForEach(func(key, v []byte) error {
-			pv, err := b.decodeKV(k.KVLabel, append([]byte(nil), v...))
-			if err != nil {
-				return err
-			}
-			out[string(key)] = base64.StdEncoding.EncodeToString(pv)
-			return nil
-		})
-	})
+	return b.writeData(bw, data)
 }
 
 // ---- small helpers ----
