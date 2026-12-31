@@ -183,7 +183,9 @@ func (b *Broker) haveOne(u *volumeUse, who string, wait time.Duration) (*resenc.
 	h, err := b.resenc.Use(v, who, 0, admit)
 	if in := (*resenc.InUseError)(nil); errors.As(err, &in) {
 		if slices.ContainsFunc(in.By, func(by string) bool { return by != who }) {
-			b.changeModes() // (its own earlier version is the runner's to stop)
+			b.changeModes(func(o volumeUse) bool { // (its own earlier version is the runner's to stop)
+				return o.k == u.k && o.single != b.resSingleTenant(u.rt.Scope, u.typ)
+			})
 		}
 		if b.holders.leave(u.k) {
 			wait = max(wait, leaveWait)

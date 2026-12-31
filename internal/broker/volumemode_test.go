@@ -339,13 +339,33 @@ func TestNobodyIsToldTwice(t *testing.T) {
 	f.b.PauseBackends = func(tiles []string) func() { <-goOn; return pause(tiles) }
 	f.containers(true)
 	for range 3 {
-		if got := f.b.changeModes(); len(got) != 0 {
+		if got := f.b.modesChanged(); len(got) != 0 {
 			t.Errorf("told again: %v", got)
 		}
 	}
 	close(goOn)
 	f.changed()
-	if got := f.b.changeModes(); len(got) != 0 {
+	if got := f.b.modesChanged(); len(got) != 0 {
 		t.Errorf("told to go once it has the volume as it is to be mounted: %v", got)
+	}
+}
+
+// A save gives a resource of a scope that hosts containers another type, and
+// what was saved with it may not even compile: the version that runs goes on,
+// and nothing that has to do with neither stops it, a sign-in somewhere, a
+// grant to another tile.
+func TestASaveStopsNobodyLater(t *testing.T) {
+	f := newModeFx(t)
+	f.containers(true)
+	f.took()
+	f.start(fxCalendar, 0)
+	f.start(fxSide, 0)
+	redeclare(t, f.b, f.b.Reg.Root+"/apps/calendar/scope.json", "files", "sqlite")
+	f.b.usersEvent()
+	if w := call(t, f.b.apiGrantsAdd, wsOwner, "POST", "/grants", `{"from":"`+fxEmail+`","target":"cap:containers","role":"writer"}`, nil); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if got := f.took(); !slices.Equal(got, []string{"changed " + fxEmail}) || f.mode() != "single-tenant" {
+		t.Errorf("a change of people, and a grant elsewhere, after such a save: %q, and the files are mounted %s", got, f.mode())
 	}
 }

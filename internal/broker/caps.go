@@ -65,7 +65,7 @@ func (b *Broker) capSweep() {
 	if b.Reg == nil {
 		return
 	}
-	b.changeModes()
+	b.modesChanged()
 	if b.OnCapChange == nil {
 		return
 	}

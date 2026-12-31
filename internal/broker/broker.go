@@ -891,7 +891,7 @@ func (b *Broker) grantRestart(g registry.Grant) {
 	// cap:containers changes how the scope's filesystem resources are mounted,
 	// which no two versions can have side by side: whoever has them stops
 	// first, this tile among them, and starts again with it (volumemode.go).
-	if g.Target == ContainersCap && slices.Contains(b.changeModes(), g.From) {
+	if g.Target == ContainersCap && slices.Contains(b.modesChanged(), g.From) {
 		return
 	}
 	if b.OnGrantChange == nil {
