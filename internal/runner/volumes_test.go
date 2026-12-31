@@ -576,6 +576,56 @@ func TestEveryEndLetsGo(t *testing.T) {
 	}
 }
 
+// A deploy that had to end the guest before and then doesn't come up starts
+// that one's checkpoint again. It has the volumes for itself: the one that
+// failed has let them go. Where it can't have them, the tile isn't failed.
+func TestAGuestThatFailsGivesWayToTheOneBefore(t *testing.T) {
+	const c1 = "start apps/x main g"
+	for name, tc := range map[string]struct {
+		cant   bool // the volume can't be had once the new one has failed
+		serves string
+		log    []string
+	}{
+		"it can have them":   {false, "healthy g4 c1", []string{c2b, asks, sp(2), st(3), sp(3), asksOwn, c1 + "4"}},
+		"it can't have them": {true, "idle g3", []string{c2b, asks, sp(2), st(3), sp(3), "apps/x, waiting 10s: refused"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newVolRig(t, vmMan, "db")
+			g.mans["c1"], g.mans["c2"] = vmMan, vmMan
+			g.up()
+			if err := g.pause("c1"); err != nil {
+				t.Fatal(err)
+			}
+			g.settle()
+			g.takeAll()
+			healthy, can := g.r.engine.healthy, func() {}
+			g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+				err := healthy(c, inst)
+				if inst.gen == 3 {
+					if tc.cant {
+						can = g.cant()
+					}
+					return errors.New("it never answered")
+				}
+				return err
+			}
+			if err := g.deployPinned("c2"); err == nil || !strings.Contains(err.Error(), "it never answered") {
+				t.Errorf("the deploy: %v", err)
+			}
+			g.settle()
+			g.expectLog(tc.log, false)
+			if got := g.served(); got != tc.serves {
+				t.Errorf("served by %s, want %s", got, tc.serves)
+			}
+			can()
+			if got := g.ensure(); got != "g4" {
+				t.Errorf("a request is answered %s", got)
+			}
+			g.end()
+		})
+	}
+}
+
 // Who waits for a version to end wants its volumes: a reset, or the next
 // version in the other mode. They are let go before he hears of the end.
 func TestLetGoBeforeTheEndIsHeard(t *testing.T) {
