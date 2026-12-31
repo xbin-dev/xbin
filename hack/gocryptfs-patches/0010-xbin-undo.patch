@@ -1591,7 +1591,7 @@ index 0000000..28d2b86
 +}
 diff --git a/internal/fusefrontend/xbin_undo_mend.go b/internal/fusefrontend/xbin_undo_mend.go
 new file mode 100644
-index 0000000..4a4bc86
+index 0000000..b6f89ce
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend.go
 @@ -0,0 +1,412 @@
@@ -1764,7 +1764,7 @@ index 0000000..4a4bc86
 +			err = nametransform.Fsync(int(log.Fd()))
 +		}
 +		if err != nil {
-+			return err
++			return fmt.Errorf("its time can't be set: %w", err)
 +		}
 +	}
 +	var wg sync.WaitGroup

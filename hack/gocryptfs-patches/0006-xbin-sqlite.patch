@@ -210,10 +210,10 @@ index 39ab324..b015d04 100644
  }
 diff --git a/internal/fusefrontend/xbin_notsqlite_test.go b/internal/fusefrontend/xbin_notsqlite_test.go
 new file mode 100644
-index 0000000..eb9e738
+index 0000000..55c3bad
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_notsqlite_test.go
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,79 @@
 +package fusefrontend
 +
 +import (
@@ -221,8 +221,6 @@ index 0000000..eb9e738
 +	"os"
 +	"syscall"
 +	"testing"
-+
-+	"golang.org/x/sys/unix"
 +)
 +
 +// Files of other programs that are only called like SQLite's: what can't be
@@ -269,41 +267,26 @@ index 0000000..eb9e738
 +// half: the next try may have it. A journal that read as empty then would be passed
 +// over, and the database stay half changed. So it is an error, as with any file.
 +func TestXbinErrorOfTheDiskIsNotEmpty(t *testing.T) {
-+	// (this process's memory can't be read where nothing is mapped, as at its
-+	// beginning; one gigabyte from there we map something, which is no block)
-+	const far = 1<<30/4128 + 1
-+	area, _, errno := syscall.Syscall6(syscall.SYS_MMAP, 1<<30, 16384, syscall.PROT_READ|syscall.PROT_WRITE,
-+		syscall.MAP_PRIVATE|syscall.MAP_ANON|unix.MAP_FIXED_NOREPLACE, ^uintptr(0), 0)
-+	if errno != 0 {
-+		t.Fatal(errno)
-+	}
-+	defer syscall.Syscall(syscall.SYS_MUNMAP, area, 16384, 0)
-+	mem, err := os.OpenFile("/proc/self/mem", os.O_RDWR, 0)
++	bad, err := os.OpenFile("/proc/self/mem", os.O_RDWR, 0) // nothing is mapped at its beginning: EIO
 +	must(t, err)
-+	defer mem.Close()
-+	_, err = mem.WriteAt(bytes.Repeat([]byte("m"), 16384), int64(area))
-+	must(t, err)
-+
-+	dir := t.TempDir()
-+	rn := newVolume(t, dir, Args{})
++	defer bad.Close()
++	rn := newVolume(t, t.TempDir(), Args{})
 +	put(t, rn, "x", database(4096))
 +	for _, name := range []string{"x-journal", "x-shm"} {
 +		put(t, rn, name, journal(5, 4096))
 +		_, f := lookupOpen(t, rn, name)
-+		was := f.fd
-+		f.fd = mem
-+		f.fileTableEntry.ID = nil
++		good := f.fd
++		f.fd, f.fileTableEntry.ID = bad, nil
 +		if got, errno := read(f, 4096, 0); errno != syscall.EIO {
 +			t.Errorf("%s: the disk can't read it, and it reads as %d bytes, %v", name, len(got), errno)
 +		}
 +		if f.beginAnew() {
 +			t.Errorf("%s: it was emptied", name)
 +		}
-+		f.fileTableEntry.ID = make([]byte, 16)
-+		if got, errno := read(f, 4096, far*4096); name == "x-journal" && errno != syscall.EIO {
-+			t.Errorf("%s: its beginning can't be read, and another block, which is none, reads as %d bytes, %v", name, len(got), errno)
++		if name == "x-journal" && f.readsEmpty(2) {
++			t.Errorf("%s: whether it counts can't be read, and a block that can't be read either is empty", name)
 +		}
-+		f.fd, f.fileTableEntry.ID = was, nil
++		f.fd, f.fileTableEntry.ID = good, nil
 +		if got, errno := read(f, 4096, 0); errno != 0 || !bytes.Equal(got, journal(5, 4096)[:4096]) {
 +			t.Errorf("%s: when the disk reads again it is %d bytes, %v", name, len(got), errno)
 +		}
