@@ -23,7 +23,7 @@ func TestWhatIsSharedGivesWayToATilesBuild(t *testing.T) {
 
 	over := r.tileBuild() // a tile is being built as the background wants to begin
 	began, ended := make(chan int, 9), make(chan error, 1)
-	a := &r.builds.aside
+	a := &r.asides
 	builds := func() int { a.mu.Lock(); defer a.mu.Unlock(); return a.builds }
 	hourLater := func() { a.mu.Lock(); defer a.mu.Unlock(); a.last = a.last.Add(-time.Hour) }
 	n := 0

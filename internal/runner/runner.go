@@ -229,6 +229,7 @@ type Runner struct {
 	act    activity   // activity.go: builds and the rebuilds changes asked for, for tests
 	tog    together   // together.go: tiles that changed together take over together
 	hist   histState  // hist.go: what a tile's history is told (D384, D386)
+	asides asideWork  // sharedaside.go: whom what is compiled for all tiles gives way to
 	builds goBuilds   // gocaches.go, uptodate.go: the server's Go caches, the builds under way
 }
 

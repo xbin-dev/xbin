@@ -50,7 +50,6 @@ const (
 type goBuilds struct {
 	shared shared      // sharedcache.go: the server's caches
 	onto   buildsUnder // uptodate.go: the builds under way, by their output
-	aside  asideWork   // sharedaside.go: whom the making of those gives way to
 }
 
 // cacheUse is how a build uses the caches. The zero value: the tile's own

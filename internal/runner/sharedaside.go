@@ -43,7 +43,7 @@ type asideWork struct {
 
 // tileBuild says that a tile's build begins; what it answers, that it is over.
 func (r *Runner) tileBuild() (over func()) {
-	a := &r.builds.aside
+	a := &r.asides
 	a.mu.Lock()
 	a.builds++
 	end := a.end
@@ -73,7 +73,7 @@ func (r *Runner) shortForBoth() bool {
 // aside runs work, of the background, when no tile's build is in its way, and
 // again from the beginning where one came and ended it.
 func (r *Runner) aside(ctx context.Context, work func(context.Context) error) error {
-	a := &r.builds.aside
+	a := &r.asides
 	for {
 		mine, end := context.WithCancel(ctx)
 		for !r.asideTurn(end) {
@@ -101,7 +101,7 @@ func (r *Runner) aside(ctx context.Context, work func(context.Context) error) er
 // build ends it then.
 func (r *Runner) asideTurn(end context.CancelFunc) bool {
 	short := r.shortForBoth()
-	a := &r.builds.aside
+	a := &r.asides
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if short && (a.builds > 0 || time.Since(a.last) < asideQuiet) {
