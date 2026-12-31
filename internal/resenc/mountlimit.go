@@ -14,7 +14,6 @@ package resenc
 // for a request.
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -112,28 +111,11 @@ func (m *Manager) Count() int {
 // "fuse.<name>"). It reads the whole table of mounts: a slow clock's. 0
 // where that can't be read.
 func (m *Manager) OtherFuseMounts() (n int) {
-	tableReads.Add(1)
-	f, err := os.Open(mountInfo)
-	if err != nil {
-		return 0
-	}
-	defer f.Close()
 	volumes, deleted := realPath(filepath.Join(m.root, ".xbin", "resenc")), realPath(filepath.Join(m.root, "data", "deleted")) // (the latter's: MountView)
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	for sc.Scan() {
-		left, right, _ := strings.Cut(sc.Text(), " - ")
-		typ, _, _ := strings.Cut(right, " ")
-		if typ != "fuse" && !strings.HasPrefix(typ, "fuse.") {
-			continue
-		}
-		at := ""
-		if fields := strings.Fields(left); len(fields) > 4 {
-			at = unescapeMountField(fields[4])
-		}
-		if !covers(volumes, at) && !covers(deleted, at) {
+	eachMount(mountInfo, func(at, typ string) {
+		if (typ == "fuse" || strings.HasPrefix(typ, "fuse.")) && !covers(volumes, at) && !covers(deleted, at) {
 			n++
 		}
-	}
+	})
 	return n
 }

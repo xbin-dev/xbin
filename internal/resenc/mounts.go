@@ -103,26 +103,35 @@ var tableReads atomic.Int64
 func TableReads() int64 { return tableReads.Load() }
 
 // mountsUnder lists what is mounted at dir and under it, by its real path.
-func mountsUnder(dir string) []string {
-	tableReads.Add(1)
-	f, err := os.Open("/proc/self/mountinfo")
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
+func mountsUnder(dir string) (out []string) {
 	dir = realPath(dir)
-	var out []string
-	sc := bufio.NewScanner(f)
+	eachMount("/proc/self/mountinfo", func(at, _ string) {
+		if covers(dir, at) {
+			out = append(out, at)
+		}
+	})
+	return out
+}
+
+// eachMount calls f for each mount in table, a mountinfo: where it is, and the
+// type of its file system.
+func eachMount(table string, f func(at, typ string)) {
+	tableReads.Add(1)
+	t, err := os.Open(table)
+	if err != nil {
+		return
+	}
+	defer t.Close()
+	sc := bufio.NewScanner(t)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
-		// mountinfo field 5 (index 4) is the mount point, octal-escaped.
-		if fields := strings.Fields(sc.Text()); len(fields) > 4 {
-			if mp := unescapeMountField(fields[4]); covers(dir, mp) {
-				out = append(out, mp)
-			}
+		left, right, _ := strings.Cut(sc.Text(), " - ")
+		typ, _, _ := strings.Cut(right, " ")
+		// the mount point is the fifth field, octal-escaped
+		if fields := strings.Fields(left); len(fields) > 4 {
+			f(unescapeMountField(fields[4]), typ)
 		}
 	}
-	return out
 }
 
 // unescapeMountField decodes the octal escapes (\040 space, \011 tab, …) the
