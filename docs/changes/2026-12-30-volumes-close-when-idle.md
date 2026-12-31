@@ -26,9 +26,11 @@ whose every mount takes longer, that is an hour.
 - Granting or revoking `cap:containers`, or an org's policy that takes it away,
   stops every backend of the tile's scope that has a `filesystem` resource and
   starts it again with that mounted anew, and stops the tile sandboxes that mount
-  one. A
-  running backend went on before, and lost what it wrote: for some seconds the
-  tile that got the grant, until its next start another tile of the scope.
+  one. A running backend went on before, and lost what it wrote: for some seconds
+  the tile that got the grant, until its next start another tile of the scope.
+- A stop (a disable, a reset, the vault's seal) also ends the version that a save
+  replaced a moment before, within five seconds. It had up to thirty to finish
+  what it was at.
 
 Nothing on disk is different. The release before this one finds everything as
 it left it, and mounts all volumes again as it starts.
@@ -42,6 +44,8 @@ it left it, and mounts all volumes again as it starts.
   them.
 - **Monitoring** that counts mounts or `gocryptfs` processes: there are as many
   as volumes in use.
+- **A backend that needs longer than five seconds to save** when it gets SIGTERM,
+  if it is stopped right after a save. Any other stop gave it five already.
 
 Tiles, frontends, `bx` and the API need nothing.
 
@@ -62,6 +66,9 @@ XBIN_VOLUME_IDLE=off
 and a volume that was used once stays mounted until the vault is sealed or xbind
 stops. One that nothing has used since isn't mounted even then. Any other
 duration (`30m`, `2h`) is how long every volume stays.
+
+A backend that takes long to save its state should save as it goes, not when it
+is told to stop.
 
 ## Why
 

@@ -193,7 +193,8 @@ var (
 	failureSaid = 10 * time.Minute
 	// workWait is how long one waits for somebody else's mount or unmount of
 	// the same volume: a mount is ended after mountLimit, and may have had to
-	// end an earlier gocryptfs first.
+	// end an earlier gocryptfs first. (One that puts right what a power cut left
+	// may take longer, mendLimit: who waits for it is refused, and asks again.)
 	workWait = mountLimit + 30*time.Second
 	// exitGrace is how long a gocryptfs may take to end once its view is
 	// unmounted. It takes a millisecond or two; longer where it has to
