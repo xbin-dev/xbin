@@ -1,7 +1,7 @@
 package resenc_test
 
 // use_test.go: how a volume is had and let go, each rule by itself, over the
-// stand-in. All of them at once: storm_test.go. The real gocryptfs:
+// stand-in. All of them at once: TestRealStorm. The real gocryptfs:
 // real_linux_test.go.
 
 import (
@@ -513,6 +513,25 @@ func TestPlaces(t *testing.T) {
 	}
 	if most.Load() != 3 || dearMost.Load() != 2 {
 		t.Errorf("%d new and %d old volumes at a time, want 3 and 2", most.Load(), dearMost.Load())
+	}
+}
+
+// Who waits for a place is told of one that is free again: nothing else may
+// happen that wakes him.
+func TestAPlaceIsHandedOn(t *testing.T) {
+	r := newRig(t)
+	r.SetPlaces(1, 1)
+	entered, goOn, ends := make(chan bool), make(chan bool), make(chan error)
+	r.k.Fail = func(resenc.View) error { entered <- true; <-goOn; return nil }
+	for _, v := range []resenc.Volume{db, files} {
+		go func() { _, err := r.Use(v, "a start", 0, nil); ends <- err }()
+	}
+	for range 2 {
+		<-entered
+		goOn <- true
+		if err := <-ends; err != nil {
+			t.Error(err)
+		}
 	}
 }
 

@@ -56,18 +56,6 @@ func (v *fakeVolumes) HoldMount(tile, res, who string, wait time.Duration) (*res
 	return h, err
 }
 
-// up has the volume behind res mounted for the rest of the test, and answers
-// its view: a folder that the test can look into.
-func (v *fakeVolumes) up(tile, res string) string {
-	v.t.Helper()
-	h, err := v.HoldMount(tile, res, "the test", 0)
-	if err != nil {
-		v.t.Fatal(err)
-	}
-	v.t.Cleanup(h.Release)
-	return h.Dir
-}
-
 // bind binds what a sandbox binds of the views (their folders), until the
 // answer is called.
 func (v *fakeVolumes) bind(dirs ...string) (unbind func()) {
