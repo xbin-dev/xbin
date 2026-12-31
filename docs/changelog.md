@@ -110,6 +110,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 **Post-quantum cryptography**
 
+- **Whoever runs the Public HTTPS (Traefik) tile should update it: visitors get a post-quantum key exchange**
+  ([changes/2026-12-31-public-https-post-quantum.md](changes/2026-12-31-public-https-post-quantum.md)).
+  After the upgrade: `bx builtin update traefik --safe`, or the Tile Manager's Updates. Its version 13 has Traefik 3.8.3
+  instead of 3.1.7 of October 2024. A browser of today gets X25519MLKEM768 from it, which a quantum computer can't undo
+  later, and an older one what it got before. Until then a public address has X25519 alone. The update takes seconds and
+  ends the connections that are open; certificates stay. The setup also checks the SHA-256 of what it downloads. While that
+  can't be had, the sites go on with the Traefik that was there, also after a restart of xbind, and the tile's page says so.
+  And the first visitor after a start no longer gets Traefik's own certificate for a moment.
+
+- **What a front needs for the same** is a table in [install.md](install.md#key-exchange): nginx, Caddy, Cloudflare,
+  Google's and Amazon's load balancers, Tailscale, WireGuard, and a command that shows what yours agrees on. xbind's own TLS
+  (`--ingress-cert`), what it asks of others, and tiles' Go programs have it already; tests hold on to that now.
+
+- **New for tiles with a `setup`: `"setupFallback": true`** ([elements.md](elements.md)). While the setup fails, or hasn't
+  run yet on a new base image, the backend starts with the environment that it had before, and the setup is tried again by
+  itself. Without the key all is as it was: a failed setup keeps a tile that isn't up down until the next save.
+
+- **Fixed: a running backend could lose what its `setup` had installed.** Its environment was removed as soon as the next
+  one was built, also when the next backend then didn't come up and the old one went on.
+
 - **SSH into sandboxes takes post-quantum keys** (`sandbox-terminal` v22; `API.md` in the tile, SSH). The US government
   asked on 2026-12-30 to replace Ed25519 and P-256. With OpenSSH 10.6 or later make a key with
   `ssh-keygen -t mldsa44-ed25519`, with an older one `ssh-keygen -t rsa -b 3072`, and add it on the tile's page, which has
