@@ -173,8 +173,9 @@ type goBuild struct {
 	// caches (writeBuildWork), bound read-write with its go.work.sum; "" =
 	// the tile holds no Go module: GOWORK=off.
 	gowork string
-	// caches is how it uses its caches (gocaches.go); zero: they are all it
-	// has, each at its own path.
+	// place is where it sees its modules, and caches how it uses its caches
+	// (gocaches.go); zero: they are all it has, each at its own path.
+	place  modulesPlace
 	caches cacheUse
 	// record is where the build is written down when it went well, for the
 	// next start (uptodate.go); "" = it isn't. seen is what the files that the
@@ -238,13 +239,20 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			g.work = &w
 		}
 	}
-	var place *modulesPlace
-	g.caches, place = r.cachesFor(g.gocache, g.work)
+	placed := true
+	if confine.Isolated() { // without a sandbox nothing can be shown at another path
+		id, err := goID()
+		if err != nil {
+			return &BuildError{Output: "go toolchain: " + err.Error()}
+		}
+		g.place, placed = placeOf(g.gocache, id)
+		g.caches.constant = g.place.At != ""
+	}
 	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
 	if g.work != nil {
 		g.gowork = filepath.Join(work, buildWorkName(g.work.GoWork), "go.work")
 	}
-	if g.work == nil || !plainSettings() {
+	if g.work == nil || goSettings() {
 		g.record = ""
 	}
 	if g.record != "" {
@@ -260,11 +268,17 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		}
 		slog.Info("go build", "component", c.Path, "changed", changed)
 	}
-	if place != nil {
+	var needs []string
+	if g.work != nil {
+		_, needs = g.work.Reads()
+	}
+	g.caches = r.sharedFor(g.place, needs)
+	defer r.askShared(needs) // for the builds after this one, which has what is there now
+	if !placed {
 		if err := os.MkdirAll(filepath.Dir(g.gocache), 0o755); err != nil {
 			return err
 		}
-		if err := place.write(g.gocache); err != nil {
+		if err := g.place.write(g.gocache); err != nil {
 			return err
 		}
 	}
@@ -295,12 +309,13 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 			return "", err
 		}
 	}
+	run := cmd
+	var list []byte
 	if g.record != "" {
+		run = listed(cmd, entry)
 		dropBroken(g.out)
-		end := r.gobuild.onto.begin(g.out, g.record)
-		list := r.listBeside(cmd, entry, g)
+		end := r.builds.onto.begin(g.out, g.record)
 		defer func() {
-			list.end(err == nil)
 			var text []byte
 			var why error
 			if err == nil {
@@ -311,14 +326,16 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 			}
 		}()
 	}
-	res, err := confine.Run(context.Background(), cmd)
+	res, err := confine.Run(context.Background(), run)
 	if err != nil {
 		if _, ok := confine.ExitCode(err); ok || strings.Contains(err.Error(), "timed out") {
-			out = strings.TrimSpace(string(res.Stdout) + string(res.Stderr) + "\n" + timeoutNote(err))
+			// (all that go build says is on its stderr)
+			out = strings.TrimSpace(string(res.Stderr[:min(len(res.Stderr), buildOutputMax)]) + "\n" + timeoutNote(err))
 			return out, &BuildError{Output: withHint(out, g.work)}
 		}
 		return "", fmt.Errorf("build sandbox: %w", err)
 	}
+	list = res.Stdout
 	return "", nil
 }
 
@@ -368,8 +385,8 @@ func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (con
 		confine.RW(gocache),  // bind-ok: .xbin/cache/tile/<key>/go-build, made by xbind; a build has it, never its parent
 	}
 	switch u := g.caches; { // where it sees its modules (gocaches.go)
-	case u.constant && u.sources != "":
-		binds = append(binds, confine.At(u.sources, modulesPath, true)) // bind-ok: shared modules, under .xbin/cache/go-shared: xbind's own, read-only
+	case u.sources:
+		binds = append(binds, confine.At(u.sqlite.modules, modulesPath, true)) // bind-ok: shared modules, under .xbin/cache/go-shared: xbind's own, read-only
 	case u.constant:
 		binds = append(binds, confine.At(modcache, modulesPath, false)) // bind-ok: .xbin/cache/tile/<key>/mod, as go-build
 	default:

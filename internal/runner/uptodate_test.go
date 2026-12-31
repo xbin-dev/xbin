@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +39,7 @@ const upMain = `package main
 import (
 	"embed"
 
+	_ "example.com/dep/more"
 	_ "example.com/dep/sub"
 	_ "x/backend/far/off"
 
@@ -79,8 +80,8 @@ func newUpSpace(t *testing.T) *upSpace {
 	for rel, text := range map[string]string{
 		"xbin.json":        `{"schema":1}`,
 		"apps/x/xbin.json": `{"runtime":"go"}`,
-		"apps/x/go.mod": "module x\n\ngo 1.24\n\nrequire (\n\texample.com/dep v1.0.0\n\texample.com/dep/sub v1.0.0\n\tgithub.com/xbin-dev/xbin/sdk v0.0.0\n)\n\n" +
-			"replace example.com/dep => ./dep\n\nreplace example.com/dep/sub => ./depsub\n",
+		"apps/x/go.mod": "module x\n\ngo 1.24\n\nrequire (\n\texample.com/dep v1.0.0\n\texample.com/dep/more v1.0.0\n\texample.com/dep/sub v1.0.0\n\tgithub.com/xbin-dev/xbin/sdk v0.0.0\n)\n\n" +
+			"replace (\n\texample.com/dep => ./dep\n\texample.com/dep/more => ./depmore\n\texample.com/dep/sub => ./depsub\n)\n",
 		"apps/x/backend/main.go":            upMain,
 		"apps/x/backend/off.go":             "//go:build never\n\npackage main\n\nfunc init() { println(\"never\") }\n",
 		"apps/x/backend/main_test.go":       "package main\n",
@@ -95,7 +96,9 @@ func newUpSpace(t *testing.T) *upSpace {
 		"apps/x/backend/part/part.h":        "#define LEN 0\n",
 		"apps/x/dep/go.mod":                 "module example.com/dep\n",
 		"apps/x/dep/dep.go":                 "package dep\n\nconst Name = \"dep\"\n",
+		"apps/x/dep/more/more.go":           "package more\n",
 		"apps/x/dep/sub/README":             "no package, so far\n",
+		"apps/x/depmore/go.mod":             "module example.com/dep/more\n", // (and no package, so far)
 		"apps/x/depsub/go.mod":              "module example.com/dep/sub\n",
 		"apps/x/depsub/sub.go":              "package sub\n",
 		"apps/x/backend/far/off/off.go":     "package off\n",
@@ -154,9 +157,9 @@ func (w *upSpace) put(rel, text string) { w.t.Helper(); putIn(w.t, w.root, rel, 
 
 // builds is how many go builds of the tile have run.
 func (w *upSpace) builds() int {
-	w.r.gobuild.onto.mu.Lock()
-	defer w.r.gobuild.onto.mu.Unlock()
-	return w.r.gobuild.onto.all[w.out]
+	w.r.builds.onto.mu.Lock()
+	defer w.r.builds.onto.mu.Unlock()
+	return w.r.builds.onto.all[w.out]
 }
 
 // build builds the tile as a start does, and reports whether a go build ran.
@@ -184,7 +187,7 @@ func clockOn(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = os.Remove(p)
-		return stampOf(&st).changed()
+		return max(st.Mtim.Nano(), st.Ctim.Nano())
 	}
 	// (and a tick of it more: a time that a program gave a file is ahead of it)
 	for from := now(); now() <= from+int64(fineClock+20*time.Millisecond); {
@@ -207,6 +210,7 @@ func TestNoBuildWhereNothingChanged(t *testing.T) {
 	looked := map[string][2]string{
 		"a go.mod between a package and its module":     {"apps/x/backend/far/go.mod", "module far\n"},
 		"a package that two modules hold":               {"apps/x/dep/sub/sub.go", "package sub\n"},
+		"…one of them at its root":                      {"apps/x/depmore/more.go", "package more\n"},
 		"a go.mod in the directory of a package of it":  {"apps/x/backend/part/go.mod", "module part\n"},
 		"a go.mod between a package and what it embeds": {"apps/x/backend/deep/go.mod", "module deep\n"},
 	}
@@ -464,10 +468,13 @@ func TestBuildAfterSettings(t *testing.T) {
 	root, _ := upGo(t)
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("XBIN_CONFINE_TRACE", trace)
-	runs := func() int { // of the go command
+	runs := func() (tools []string) { // sh: a build with the list of what it read, go: one without
 		b, _ := os.ReadFile(trace)
 		_ = os.Remove(trace)
-		return strings.Count(string(b), "\n")
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			tools = append(tools, l[strings.LastIndex(l, " ")+1:])
+		}
+		return tools
 	}
 	w := newUpSpace(t)
 	clockOn(t)
@@ -476,16 +483,14 @@ func TestBuildAfterSettings(t *testing.T) {
 	runs()
 	again := func(what string) {
 		t.Helper()
-		if w.build(); runs() != 2 { // it, and the list beside it
+		if w.build(); !slices.Equal(runs(), []string{"sh"}) {
 			t.Errorf("%s: no build", what)
 		}
 		w.none(what + ", and nothing since")
-		if n := runs(); n != 0 {
-			t.Errorf("%s: the go command ran %d times for a start that builds nothing", what, n)
+		if ran := runs(); !slices.Equal(ran, []string{""}) {
+			t.Errorf("%s: %q ran for a start that builds nothing", what, ran)
 		}
 	}
-	t.Setenv("GOFLAGS", "-tags=mine")
-	again("GOFLAGS")
 	t.Setenv("GOPRIVATE", "example.com/*")
 	again("a setting of the operator's")
 	touch(t, filepath.Join(root, "bin/go"))
@@ -503,16 +508,15 @@ func TestBuildAfterSettings(t *testing.T) {
 		t.Helper()
 		for range 2 {
 			w.build()
-			if n := runs(); n != 1 {
-				t.Errorf("%s: the go command ran %d times for a start, want one build and no list", what, n)
+			if ran := runs(); !slices.Equal(ran, []string{"go"}) {
+				t.Errorf("%s: %q ran for a start, want one build and no list", what, ran)
 			}
 		}
 	}
-	overlay := filepath.Join(t.TempDir(), "overlay.json")
-	putIn(t, filepath.Dir(overlay), "overlay.json", "{}")
-	t.Setenv("GOFLAGS", "-overlay="+overlay)
-	each("a flag that names a file")
+	t.Setenv("GOFLAGS", "-tags=mine")
+	each("the operator's own flags")
 	t.Setenv("GOFLAGS", "")
+	again("without them again")
 	t.Setenv("XBIN_GO_BUILD", "always")
 	each("XBIN_GO_BUILD=always")
 }
@@ -522,28 +526,6 @@ func touch(t *testing.T, p string) {
 	now := time.Now()
 	if err := os.Chtimes(p, now, now); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// Which flags of GOFLAGS leave a build to be told by the files it lists.
-func TestPlainSettings(t *testing.T) {
-	t.Setenv("GOTOOLCHAIN", "")
-	for flags, want := range map[string]bool{
-		"": true, "-tags=a,b": true, "--trimpath": true, "-ldflags=-s": true, "-mod=mod": true, "-mod=readonly -p=2": true,
-		"-mod=vendor": false, "-overlay=/x.json": false, "-pgo=/x.pgo": false, "-toolexec=/x": false, "-modfile=x.mod": false,
-		"-a": false, "'-ldflags=-s -w'": false, "-ldflags=-X=main.v=1": false, "-gcflags=-N": false, "-something=new": false,
-	} {
-		t.Setenv("GOFLAGS", flags)
-		if got := plainSettings(); got != want {
-			t.Errorf("GOFLAGS=%s: %v, want %v", flags, got, want)
-		}
-	}
-	t.Setenv("GOFLAGS", "")
-	for toolchain, want := range map[string]bool{"local": true, "auto": true, "go1.30.1": true, "path": false, "go1.30.1+path": false} {
-		t.Setenv("GOTOOLCHAIN", toolchain)
-		if got := plainSettings(); got != want {
-			t.Errorf("GOTOOLCHAIN=%s: %v, want %v", toolchain, got, want)
-		}
 	}
 }
 
@@ -592,62 +574,123 @@ func TestTooYoungToTell(t *testing.T) {
 	w.build()
 	w.none("files that are old enough")
 
-	at := buildClock{here: time.Unix(1000, 5), there: time.Unix(1000, 5).UnixNano()}
+	start := time.Unix(1000, 5)
 	fineClock = 50 * time.Millisecond
 	for ago, want := range map[time.Duration]bool{
 		-time.Second: false, 0: false, 49 * time.Millisecond: false, 51 * time.Millisecond: true,
 		2*time.Second + 5: false, 4*time.Second + 5: true, // whole seconds: a clock that may not count in less
 	} {
-		s := stamp{1, 0, at.here.Add(-ago).UnixNano(), 1}
-		if got := at.before(s); got != want {
-			t.Errorf("changed %v before the build: %v, want %v", ago, got, want)
+		at := start.Add(-ago).UnixNano()
+		for _, s := range []stamp{{1, 0, at, 1}, {1, at, 0, 1}} {
+			if got := s.before(start.UnixNano()); got != want {
+				t.Errorf("changed %v before the build, %v: %v, want %v", ago, s, got, want)
+			}
 		}
 	}
-	other := at // the workspace is another machine's, whose clock is behind
-	other.there -= int64(time.Minute)
-	if s := (stamp{1, other.there + 1, other.there + 1, 1}); other.before(s) {
-		t.Error("a file that changed after the build began, by its own machine's clock, was taken to be older")
-	}
-	for off, want := range map[time.Duration]bool{0: true, time.Millisecond: true, time.Second: false, -time.Second: false} {
-		if got := at.steady(at.here.Add(time.Minute+off), time.Minute); got != want {
-			t.Errorf("a clock that is %v off after a minute: %v", off, got)
+	for off, want := range map[time.Duration]bool{0: false, time.Millisecond: false, time.Second: true, -time.Second: true} {
+		if got := clockSet(time.Minute+off, time.Minute); got != want {
+			t.Errorf("a clock that is %v off after a minute: set %v", off, got)
 		}
+	}
+}
+
+// The workspace can be another machine's, whose clock is behind xbind's: the
+// time that it gave the build's go.work tells when that began there.
+func TestTooYoungByAnotherClock(t *testing.T) {
+	upSDK(t)
+	w := newUpSpace(t)
+	clockOn(t)
+	w.build()
+	g, cmd := w.asked()
+	res, err := confine.Run(t.Context(), listed(cmd, "./backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, time.Now()); err != nil {
+		t.Fatalf("files that are older than the build: %v", err)
+	}
+	fi, err := os.Stat(filepath.Join(w.root, "apps/lib/greet/greet.go"))
+	if err == nil {
+		err = os.Chtimes(g.gowork, fi.ModTime(), fi.ModTime())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, time.Now()); err == nil || !strings.Contains(err.Error(), "changed as it was built") {
+		t.Errorf("files that are as old as the build's go.work, by the clock that they have in common: %v", err)
 	}
 }
 
 // The tile's files can be another machine's, whose clock is behind, so that
 // one that changes as it is built looks older than the build: it isn't what it
-// was when the last build's files were looked at, or when the list was made.
+// was when the last build's files were looked at, before this one.
 func TestChangedByAClockThatIsBehind(t *testing.T) {
 	upSDK(t)
 	w := newUpSpace(t)
 	clockOn(t)
 	w.build()
 	g, cmd := w.asked()
+	_, g.seen = w.r.changedSince(w.c, cmd, g)
+	res, err := confine.Run(t.Context(), listed(cmd, "./backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	began := time.Now().Add(time.Hour) // all that happens now is an hour older than the build
 	if err := os.Chtimes(g.gowork, began, began); err != nil {
 		t.Fatal(err)
 	}
-	for name, when := range map[string]string{"nothing": "", "before the list was made": "seen", "after it": "first"} {
-		b := w.r.listBeside(cmd, "./backend", g)
-		<-b.done
-		if b.err != nil {
-			t.Fatal(b.err)
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, began); err != nil {
+		t.Errorf("nothing changed: %v", err)
+	}
+	w.append("apps/lib/greet/greet.go", "\n")
+	if _, err := w.r.writtenDown(w.c, cmd, g, res.Stdout, began); err == nil || !strings.Contains(err.Error(), "greet.go changed as it was built") {
+		t.Errorf("another tile's file changed: %v", err)
+	}
+}
+
+// A list of what a build read counts only when it is whole: one that failed on
+// its way names files that all are as they were, and lacks others.
+func TestAListThatFailed(t *testing.T) {
+	upSDK(t)
+	root, _ := upGo(t)
+	p := filepath.Join(root, "bin", "go")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putIn(t, root, "bin/go", strings.Replace(string(b), "|| exit $?\n", "|| exit $?\n[ \"$1\" = list ] && exit 1\n", 1))
+	w := newUpSpace(t)
+	clockOn(t)
+	for range 2 {
+		if !w.build() {
+			t.Error("no build, by a list that failed")
 		}
-		b.seen = maps.Clone(b.first)
-		if when != "" {
-			w.append("apps/lib/greet/greet.go", "\n")
+	}
+}
+
+// A file that is new in a directory counts whatever the directory's times say:
+// where they come from another machine they can be behind.
+func TestADirectoryIsItsNames(t *testing.T) {
+	root := t.TempDir()
+	names := func() int64 {
+		t.Helper()
+		s, err := (&Runner{Root: root}).look(filepath.Join(root, "backend"))
+		if err != nil || s[1] == 0 || s[2] == 0 {
+			t.Fatal(s, err)
 		}
-		if when == "seen" {
-			var err error
-			if b.first, err = w.r.lookAll(b.reads.paths()); err != nil {
-				t.Fatal(err)
-			}
-		}
-		text, err := w.r.writtenDown(w.c, cmd, g, b, began)
-		if changed := err != nil && strings.Contains(err.Error(), "greet.go changed as it was built"); changed != (when != "") || (text == nil) != changed {
-			t.Errorf("a change %s: %v", name, err)
-		}
+		return s[0]
+	}
+	putIn(t, root, "backend/main.go", "")
+	was := names()
+	putIn(t, root, "backend/new.go", "")
+	if names() == was {
+		t.Error("a new file: the directory's stamp has the same names")
+	}
+	if err := os.Remove(filepath.Join(root, "backend/new.go")); err != nil {
+		t.Fatal(err)
+	}
+	if names() != was {
+		t.Error("the file is gone again: the directory's stamp has other names")
 	}
 }
 
@@ -728,10 +771,11 @@ func TestWhatIsWrittenDownIsForThisTile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, edit := range map[string]func(l *lastBuild){
-		"another tile's":  func(l *lastBuild) { l.Tile = "apps/y" },
-		"another format":  func(l *lastBuild) { l.Format++ },
-		"nothing read":    func(l *lastBuild) { l.Read = nil },
-		"nothing built":   func(l *lastBuild) { l.Bin = stamp{} },
+		"another tile's": func(l *lastBuild) { l.Tile = "apps/y" },
+		"another format": func(l *lastBuild) { l.Format++ },
+		"nothing read":   func(l *lastBuild) { l.Read = nil },
+		"nothing built":  func(l *lastBuild) { l.Bin = stamp{} },
+		"zeros where a crash left the binary its size and its times": func(l *lastBuild) { l.Head = hashOf([]byte("another beginning")) },
 		"another's files": func(l *lastBuild) { l.Read = map[string]stamp{"/etc/passwd": {1, 2, 3, 4}} },
 	} {
 		var l lastBuild

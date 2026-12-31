@@ -736,8 +736,6 @@ var delegateClasses = map[string]delegateRow{
 	"POST /go-build-versions/check":          dNever(neverAdmin),
 	"POST /go-build-versions/dismiss":        dNever(neverAdmin),
 	"POST /unreadable-files/dismiss":         dNever(neverAdmin),
-	"GET /kernel-use":                        dNever(neverAdmin), // (its rows are alerts, which an agent reads: GET /alerts)
-	"POST /kernel-use/dismiss":               dNever(neverAdmin),
 	"PUT /vm/policy":                         dNever(neverAdmin),
 	"PUT /native-runtime":                    dNever(neverAdmin),
 	"PUT /chrome":                            dNever(neverAdmin),

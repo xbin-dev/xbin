@@ -21,26 +21,27 @@ From the next release on:
 - `clone` and `unshare` with `CLONE_NEWUSER` answer `EPERM`, and `clone3` answers
   `ENOSYS`, after which the C library uses `clone`.
 
-Until then those two work as before, and xbind notes who uses them. For each tile and
-each of the two, once: an alert to the workspace's admins and the tile's managers, and
-a line in xbind's log. `bx doctor` lists all of them. Dismissing an alert ends it for
-everybody, also after a restart.
+Until then those two work as before, and xbind says which tiles use them: `bx doctor`
+names them, administrators get one alert for all of them together, and xbind's log has a
+line for each tile and each of the two, with the process's number on the server.
 
 ## Who's affected
 
 **Now:** a tile whose backend opens an `AF_ALG` socket. A program does that by name
 (`socket.AF_ALG` in Python, OpenSSL's `afalg` engine, libkcapi), so it is rare. Nothing
 in the base image and no tile that comes with xbin does. xbind names nobody here: the
-socket is refused without asking it, and the program says what it was told.
+program says what it was told.
 
 **With the next release:** a tile whose backend, or a program it starts, needs io_uring
-or a user namespace of its own and has no other way. You have one if an alert or
-`bx doctor` names it and the program isn't one of those that go on without.
+or a user namespace of its own and has no other way. Look at the tiles that the alert and
+`bx doctor` name. xbind looks at the running backends every ten minutes and when
+`bx doctor` asks, so a program that lives for seconds can be missed: try such a one
+without, as below.
 
 Not affected:
 
 - Node, and what else is built on its event loop libuv (uvloop in Python, CMake): they
-  ask for io_uring at each start and go on when they get none. No alert names them.
+  ask for io_uring at each start and go on when they get none. They aren't named.
 - Chromium, Playwright, Puppeteer: in a backend they run with `--no-sandbox`
   already, and make no namespace then.
 - What runs in a Docker container with Docker's default settings, which refuse
@@ -57,11 +58,12 @@ that is what closes the hole for good (see Why).
 
 **io_uring and user namespaces, before the next release:**
 
-1. Run `bx doctor`, or look at the alerts. A tile that hasn't run since the
-   upgrade isn't known yet: open it once.
+1. Run `bx doctor` with admin credentials while your tiles run. A tile that hasn't
+   run since xbind started isn't known: open it once.
 2. Try the program without: start it in a terminal on the tile, which refuses
    io_uring already (a restricted person's also user namespaces), or in a Docker
-   container with the default settings. If it runs, dismiss the alert.
+   container with the default settings. If it runs, there is nothing to do, and
+   Dismiss hides the alert for you.
 3. If it doesn't:
    - io_uring: use epoll or threads; a library that can use io_uring usually has
      another way.
@@ -71,9 +73,8 @@ that is what closes the hole for good (see Why).
      (`"vm": true` in `xbin.json`, once an admin has allowed VM backends). Its
      kernel has both; it has no `AF_ALG`.
 
-If `bx doctor` says that uses can't be seen on your host (a kernel before
-Linux 5.5, or xbind under another supervisor), go by this list alone. A user
-namespace made with `clone3` isn't seen anywhere.
+A tile stays named until it has started again without them, or in a VM, or until xbind
+restarts.
 
 ## Why
 

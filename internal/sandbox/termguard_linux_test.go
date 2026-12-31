@@ -19,6 +19,7 @@ func seccompCall(nr uint32, arch uint32, args ...uint64) []byte {
 	binary.BigEndian.PutUint32(b[4:], arch)
 	for i, a := range args {
 		binary.BigEndian.PutUint32(b[scOffArg0+8*i:], uint32(a))
+		binary.BigEndian.PutUint32(b[scOffArg0+8*i+4:], uint32(a>>32))
 	}
 	return b
 }

@@ -144,7 +144,6 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 	if r.ContainerCaps != nil && r.ContainerCaps(c) {
 		spec.Containers = true // container-host tile (cap:containers): keep caps, minimal seccomp
 	}
-	spec.Surface = r.surfaceOf(c) // …and a plain one is watched for what the next release refuses it (surface.go)
 	switch {
 	case !primary: // never the host network or a provider's splice (D127o)
 	case r.NetHost != nil && r.NetHost(c):

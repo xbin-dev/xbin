@@ -5,8 +5,8 @@ conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
 what is running and how it is doing — status, backends, the
 runtime view, how near the server is to its ends, GPUs, Go build versions,
-kernel interfaces that backends lose with the next release, VM sandboxes, the sandbox
-inventory, a tile's metrics and logs, and workspace alerts.
+VM sandboxes, the sandbox inventory, a tile's metrics and logs, and
+workspace alerts.
 
 Rows are paths below `/api/xbin/`; the words before the first full stop
 of a row say who may call it.
@@ -147,7 +147,13 @@ GET    /runtime                    admin. full runtime visibility →
                                    tile with deployments; the others' rows (the
                                    same shape plus deployment) are listed in a
                                    top-level deploymentBackends[], to people
-                                   only, absent while none runs. resources[]
+                                   only, absent while none runs. A top-level
+                                   refusedNext, {<tile>: [io_uring | user
+                                   namespaces]}, names the tiles whose
+                                   backends use what the next release refuses
+                                   them (docs/isolation.md); absent while none
+                                   does. They are looked at anew for whoever
+                                   asks, at most every ten seconds. resources[]
                                    rows gain deployment on a scope with a
                                    deployment record or deployments beyond
                                    main ("main" for main's), and a scope's
@@ -257,33 +263,6 @@ POST   /go-build-versions/dismiss  admin. body {tile?} (none: every tile the
                                    alert names) → the GET report. Hides the
                                    alert's line for the tile until its lines
                                    change; 404 a tile the check doesn't list
-GET    /kernel-use                 any. tiles whose backends use a kernel
-                                   interface that the next release refuses
-                                   them (docs/isolation.md): {watched, why?,
-                                   docs, uses:[{tile, kind, program?, first,
-                                   last, dismissed?, message}]}. A workspace
-                                   admin gets every tile, a person those they
-                                   manage, a tile's own credentials (its
-                                   terminal's) that tile. kind: io_uring or
-                                   userns (new user namespaces). program:
-                                   who made the call the first time, absent
-                                   when it had ended before xbind looked or
-                                   ran in a person's partition. last: the
-                                   latest start of the tile that did, to the
-                                   hour. Kept over restarts in
-                                   data/kernel-use.json. Node and what else
-                                   is built on libuv, which do without,
-                                   aren't listed.
-                                   watched false: uses can't be seen here,
-                                   and why (no --isolate, a kernel before
-                                   5.5, another seccomp listener above
-                                   xbind). `bx doctor` renders it
-POST   /kernel-use/dismiss?tile=&kind= a workspace admin or a manager of the
-                                   tile, in their own session (or the shell
-                                   they drive): somebody knows of it. The
-                                   alert ends for everybody, for good; GET
-                                   /kernel-use still lists it → 204. 404 no
-                                   such use was seen
 GET    /vm                         authenticated. VM sandboxes (D89)
                                    → {status:{available,reason,emulated?,
                                    note?}, policy:
@@ -1053,11 +1032,11 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    dismiss: the route a POST to which
                                    dismisses the alert
                                    (/go-build-versions/dismiss). Kind
-                                   kernel-use (warn, tile), to admins and
-                                   the tile's managers: its backend uses
-                                   what the next release refuses it (GET
-                                   /kernel-use); dismiss
-                                   /kernel-use/dismiss?tile=&kind=. Kinds
+                                   refused-next (warn), to admins and the
+                                   shell an admin drives: tiles' backends use
+                                   what the next release refuses them (GET
+                                   /runtime's refusedNext names each); no
+                                   dismiss (it goes with its cause). Kinds
                                    llm, llm-quota and llm-setup (D226,
                                    protocol/llm.md): the LLM connector's,
                                    to admins and to the shell an admin

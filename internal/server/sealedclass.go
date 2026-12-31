@@ -403,7 +403,6 @@ var sealedRules = map[string]SealedRule{
 	"POST /imports/detach":                 {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /imports/moved":                  {Class: SealedRefused, Body: []string{"tile"}, What: "it isn't imported: its code is the xbin release's"},
 	"POST /go-build-versions/dismiss":      {Class: SealedRefused, Body: []string{"tile"}, What: "it is built by the xbin release"},
-	"POST /kernel-use/dismiss":             {Class: SealedRefused, Query: []string{"tile"}, What: "its code is the xbin release's"},
 	"POST /grants":                         {Class: SealedRefused, Body: []string{"from", "target"}, What: "its grants are fixed by the xbin release, and nothing is granted a call into it or its resources"},
 	"POST /owner":                          {Class: SealedRefused, Body: []string{"tile"}, What: "it has no owner: workspace admins manage it"},
 	"POST /partitions/consents":            {Class: SealedRefused, Query: []string{"from", "to"}, Body: []string{"from", "to"}, What: "no tile reaches people's partitions of it"},
@@ -568,7 +567,6 @@ var sealedRules = map[string]SealedRule{
 	"DELETE /imports/signins/{id}":                         {Class: SealedNoTile}, // (a sign-in's id names no tile)
 	"POST /imports/signins/{id}/hostkey":                   {Class: SealedNoTile},
 	"GET /go-build-versions":                               {Class: SealedNoTile},
-	"GET /kernel-use":                                      {Class: SealedNoTile},
 	"GET /gpus":                                            {Class: SealedNoTile},
 	"GET /ingress":                                         {Class: SealedNoTile},
 	"GET /ingress-routes":                                  {Class: SealedNoTile},

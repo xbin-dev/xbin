@@ -971,11 +971,6 @@ check couldn't compare — [the migration
 note](/docs/changes/2026-09-30-go-build-workspace.md)); strict tile asset gating (tiles whose absolute `/c/` URLs, `inject:false` or escaping symlinks
 the strict modes refuse — from `GET /api/xbin/tile-assets`; under the
 default legacy mode these are what the coming enforcement will refuse);
-tiles whose backends use a kernel interface the next release refuses them
-(`GET /api/xbin/kernel-use`: every tile with admin credentials, in a tile's
-terminal that tile; one somebody said they know of is a note, as is a host where
-uses can't be seen; [the migration
-note](/docs/changes/2026-12-30-kernel-interfaces.md));
 partitioned tiles holding a grant on another partitioned tile's people's
 data, with whose data their code reaches and how many people used each edge
 in 30 days (admin credentials; [partitions.md](/docs/partitions.md));
@@ -993,6 +988,10 @@ is installed, `/run/reboot-required` exists or its modules are gone — a
 warning, never counted as a problem — `✓ … no reboot pending`, or `· …
 reboot state unknown: <why>`; installed kernels only, never updates not yet
 installed ([isolation.md](/docs/isolation.md), "Host kernel");
+the tiles whose backends use what the next release refuses them, all in one `!`
+line that is never counted as a problem (admin credentials: `GET
+/api/xbin/runtime`'s `refusedNext`; [the migration
+note](/docs/changes/2026-12-30-kernel-interfaces.md));
 host inotify budget; toolchains present for the runtimes in use.
 Run it first when something "doesn't reload".
 

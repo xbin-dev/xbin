@@ -729,7 +729,7 @@ db, _ := sql.Open("sqlite", xbin.Resource("db")+"?_pragma=journal_mode(WAL)") //
     // FILE PATH from XBIN_RES_DB. Just open it — xbind binds the resource dir
     // rw, so a fresh db (and its -wal/-shm) persists. Never invent a path.
     // Take modernc.org/sqlite v1.60.1 (go get modernc.org/sqlite@v1.60.1): this
-    // server has it compiled; another version is compiled for your tile alone.
+    // server compiles it once for all tiles, any other version for yours alone.
 secret, _ := xbin.Secret("api-key")    // own vault only
 _ = xbin.Publish(xbin.Resource("bus"), "changed", payload)
 
@@ -986,12 +986,11 @@ and production isolate). **Design for this — it's default-deny:**
   userland (`"setup":"pip install torch"`). Owner-approved; ungranted = no GPU.
   A terminal can pick a GPU per session from its window menu (owner plane).
 - **Don't build on `AF_ALG` sockets, io_uring or user namespaces of your own.** A
-  backend gets no `AF_ALG` socket (`EAFNOSUPPORT`); it may use the other two in this
-  release and is refused them from the next one on, and `bx doctor` names the tiles
-  that do (docs/isolation.md, Kernel interfaces closed to a backend). Use the
-  language's own ciphers, epoll or threads, and start a browser with `--no-sandbox`:
-  the backend is in a sandbox already. Node and Python's uvloop go on without
-  io_uring by themselves.
+  backend gets no `AF_ALG` socket (`EAFNOSUPPORT`), and from the next release on
+  neither of the other two (docs/isolation.md, Kernel interfaces closed to a backend).
+  Use the language's own ciphers, epoll or threads, and start a browser with
+  `--no-sandbox`: the backend is in a sandbox already. Node and Python's uvloop go on
+  without io_uring by themselves.
 - Same-scope resources (`res:<your-scope>/…`) are auto-granted; declare them in
   `scope.json` and request in `uses`.
 - See **§Interfaces** below for the richer wiring model (`net` providers, `http`

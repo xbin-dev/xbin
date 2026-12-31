@@ -83,6 +83,9 @@ func (st *State) registerRuntimeAPI(srv *server.Server) {
 		if deps := rd.deploymentBackends(auth.PrincipalOf(r), bs); len(deps) > 0 {
 			out["deploymentBackends"] = deps
 		}
+		if tiles := run.RefusedNext(10 * time.Second); len(tiles) > 0 { // what the next release refuses them (runner/refusednext.go)
+			out["refusedNext"] = tiles
+		}
 		server.WriteJSON(w, http.StatusOK, out)
 	})
 	// Ingress overview (plans/ingress.md): exposes + bindings + routes from

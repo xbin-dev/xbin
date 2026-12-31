@@ -3,10 +3,12 @@ package runner
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deps"
@@ -75,8 +77,8 @@ func TestOneSQLite(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(sqliteMod, "\ngo 1."+strconv.Itoa(sqliteGo)+".") {
-		t.Errorf("sqliteGo is %d, sqlite/go.mod.txt says another", sqliteGo)
+	if !strings.Contains(sqliteMod, "\ngo 1."+strconv.Itoa(sharedGoMin)+".") {
+		t.Errorf("sharedGoMin is %d, sqlite/go.mod.txt says another", sharedGoMin)
 	}
 }
 
@@ -84,7 +86,7 @@ func TestOneSQLite(t *testing.T) {
 // a new tile's at the path that all share; one that an xbind before this one
 // built, where they were, for as long as its cache is of use.
 func TestModulesPlace(t *testing.T) {
-	const now = "go1.26.3"
+	const now = "1a2b"
 	for name, c := range map[string]struct {
 		cache bool   // the tile has a build cache
 		file  string // modules.json
@@ -93,14 +95,14 @@ func TestModulesPlace(t *testing.T) {
 	}{
 		"a new tile":                         {want: modulesPlace{Go: now, At: modulesPath}},
 		"a tile of an xbind before":          {cache: true, want: modulesPlace{Go: now}},
-		"…built by this one since":           {cache: true, file: `{"go":"go1.26.3","at":""}`, want: modulesPlace{Go: now}, known: true},
-		"…and by another Go now":             {cache: true, file: `{"go":"go1.26.1","at":""}`, want: modulesPlace{Go: now, At: modulesPath}},
-		"a tile of this one":                 {cache: true, file: `{"go":"go1.26.3","at":"/gomod"}`, want: modulesPlace{Go: now, At: modulesPath}, known: true},
-		"…with modules of its own":           {cache: true, file: `{"go":"go1.26.3","at":"/gomod","own":true}`, want: modulesPlace{Go: now, At: modulesPath, Own: true}, known: true},
-		"…and by another Go now, once more":  {cache: true, file: `{"go":"go1.25.9","at":"/gomod","own":true}`, want: modulesPlace{Go: now, At: modulesPath}},
-		"its cache was deleted":              {file: `{"go":"go1.26.3","at":""}`, want: modulesPlace{Go: now, At: modulesPath}},
-		"what is written down is cut short":  {cache: true, file: `{"go":"go1.2`, want: modulesPlace{Go: now}},
-		"what is written down is of a later": {cache: true, file: `{"go":"go1.26.3","at":"/elsewhere"}`, want: modulesPlace{Go: now}},
+		"…built by this one since":           {cache: true, file: `{"go":"1a2b","at":""}`, want: modulesPlace{Go: now}, known: true},
+		"…and by another Go now":             {cache: true, file: `{"go":"3c4d","at":""}`, want: modulesPlace{Go: now, At: modulesPath}},
+		"a tile of this one":                 {cache: true, file: `{"go":"1a2b","at":"/run/gomod"}`, want: modulesPlace{Go: now, At: modulesPath}, known: true},
+		"…with modules of its own":           {cache: true, file: `{"go":"1a2b","at":"/run/gomod","own":true}`, want: modulesPlace{Go: now, At: modulesPath, Own: true}, known: true},
+		"…and by another Go now, once more":  {cache: true, file: `{"go":"3c4d","at":"/run/gomod","own":true}`, want: modulesPlace{Go: now, At: modulesPath}},
+		"its cache was deleted":              {file: `{"go":"1a2b","at":""}`, want: modulesPlace{Go: now, At: modulesPath}},
+		"what is written down is cut short":  {cache: true, file: `{"go":"1a`, want: modulesPlace{Go: now}},
+		"what is written down is of a later": {cache: true, file: `{"go":"1a2b","at":"/elsewhere"}`, want: modulesPlace{Go: now}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
@@ -131,16 +133,15 @@ func TestModulesPlace(t *testing.T) {
 }
 
 // What a build is given of the caches: each shared one read-only, the tile's
-// own to write, SQLite's compiled packages only where their keys can fit, and
-// with nothing shared exactly what builds were always given.
+// own to write, and with nothing shared, as for a tile from before, exactly
+// what builds were always given.
 func TestCachesOfABuild(t *testing.T) {
-	// SQLite in the version of now, and in the one of an xbind before
-	all := sharedPaths{helper: "/i/bx", library: "/s/library", sqlite: []sharedSQLite{{modules: "/s/q/mod", packages: "/s/q/go-build-1"}, {modules: "/s/p/mod", packages: "/s/p/go-build-1"}}}
-	library := sharedPaths{helper: "/i/bx", library: "/s/library"}
-	helper := []sandbox.Bind{confine.At("/i/bx", "/run/go-cache/bx", true), confine.At("/s/library", "/run/go-cache/library", true)}
-	both := []sandbox.Bind{confine.At("/s/q/go-build-1", "/run/go-cache/sqlite0", true), confine.RO("/s/q/mod/cache/download"),
-		confine.At("/s/p/go-build-1", "/run/go-cache/sqlite1", true), confine.RO("/s/p/mod/cache/download")}
-	const proxies = "GOPROXY=file:///s/q/mod/cache/download,file:///s/p/mod/cache/download,https://p"
+	q := sharedSQLite{name: "sqlite-1", modules: "/s/q/mod", packages: "/s/q/go-build-1"}
+	uncompiled := sharedSQLite{name: "sqlite-1", modules: "/s/q/mod"}
+	library := []sandbox.Bind{confine.At("/i/bx", "/run/go-cache/bx", true), confine.At("/s/library", "/run/go-cache/library", true)}
+	packages, downloads := confine.At("/s/q/go-build-1", "/run/go-cache/sqlite", true), confine.RO("/s/q/mod/cache/download")
+	own, shared := confine.At("/t/mod", "/run/gomod", false), confine.At("/s/q/mod", "/run/gomod", true)
+	const helper = "GOCACHEPROG=/run/go-cache/bx __go-cache /run/go-cache/library"
 	if _, err := hostToolchain(); err != nil {
 		t.Skip("no go:", err)
 	}
@@ -153,114 +154,266 @@ func TestCachesOfABuild(t *testing.T) {
 	for name, c := range map[string]struct {
 		u     cacheUse
 		binds []sandbox.Bind
-		env   []string
+		env   []string // after GOCACHE
 	}{
-		"nothing": {cacheUse{}, []sandbox.Bind{confine.RW("/t/go-build"), confine.RW("/t/mod")},
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/t/mod", "GOPROXY=https://p"}},
-		"a new tile without shared caches": {cacheUse{constant: true}, []sandbox.Bind{confine.RW("/t/go-build"), confine.At("/t/mod", "/gomod", false)},
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", "GOPROXY=https://p"}},
-		"an old tile": {cacheUse{shared: all}, slices.Concat([]sandbox.Bind{confine.RW("/t/go-build"), confine.RW("/t/mod")}, helper,
-			[]sandbox.Bind{confine.RO("/s/q/mod/cache/download"), confine.RO("/s/p/mod/cache/download")}),
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/t/mod", proxies,
-				"GOCACHEPROG=/run/go-cache/bx __go-cache -keep /run/go-cache/library"}},
-		"a new tile": {cacheUse{constant: true, shared: all}, slices.Concat([]sandbox.Bind{confine.RW("/t/go-build"), confine.At("/t/mod", "/gomod", false)}, helper, both),
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", proxies,
-				"GOCACHEPROG=/run/go-cache/bx __go-cache /run/go-cache/library /run/go-cache/sqlite0 /run/go-cache/sqlite1"}},
-		"a new tile with the older SQLite alone": {cacheUse{constant: true, shared: all, sources: "/s/p/mod"}, slices.Concat([]sandbox.Bind{confine.RW("/t/go-build"), confine.At("/s/p/mod", "/gomod", true)}, helper, both),
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", proxies,
-				"GOCACHEPROG=/run/go-cache/bx __go-cache /run/go-cache/library /run/go-cache/sqlite0 /run/go-cache/sqlite1"}},
-		"a new tile before SQLite is there": {cacheUse{constant: true, shared: library}, slices.Concat([]sandbox.Bind{confine.RW("/t/go-build"), confine.At("/t/mod", "/gomod", false)}, helper),
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", "GOPROXY=https://p", "GOCACHEPROG=/run/go-cache/bx __go-cache /run/go-cache/library"}},
-		"…while another Go's are made, or its helper fails": {cacheUse{constant: true, shared: all.uncompiled(), sources: "/s/q/mod"}, []sandbox.Bind{confine.RW("/t/go-build"), confine.At("/s/q/mod", "/gomod", true),
-			confine.RO("/s/q/mod/cache/download"), confine.RO("/s/p/mod/cache/download")},
-			[]string{"GOCACHE=/t/go-build", "GOMODCACHE=/gomod", proxies}},
+		"a tile from before": {cacheUse{}, []sandbox.Bind{confine.RW("/t/mod")},
+			[]string{"GOMODCACHE=/t/mod", "GOPROXY=https://p"}},
+		"a new tile, nothing shared": {cacheUse{constant: true}, []sandbox.Bind{own},
+			[]string{"GOMODCACHE=/run/gomod", "GOPROXY=https://p"}},
+		"a new tile": {cacheUse{constant: true, library: "/s/library", helper: "/i/bx"}, slices.Concat([]sandbox.Bind{own}, library),
+			[]string{"GOMODCACHE=/run/gomod", "GOPROXY=https://p", helper}},
+		"…with SQLite among others": {cacheUse{constant: true, library: "/s/library", helper: "/i/bx", sqlite: q}, slices.Concat([]sandbox.Bind{own}, library, []sandbox.Bind{packages, downloads}),
+			[]string{"GOMODCACHE=/run/gomod", "GOPROXY=file:///s/q/mod/cache/download,https://p", helper + " /run/go-cache/sqlite"}},
+		"…with SQLite alone": {cacheUse{constant: true, library: "/s/library", helper: "/i/bx", sqlite: q, sources: true}, slices.Concat([]sandbox.Bind{shared}, library, []sandbox.Bind{packages, downloads}),
+			[]string{"GOMODCACHE=/run/gomod", "GOPROXY=file:///s/q/mod/cache/download,https://p", helper + " /run/go-cache/sqlite"}},
+		"…which this Go hasn't compiled": {cacheUse{constant: true, library: "/s/library", helper: "/i/bx", sqlite: uncompiled, sources: true}, slices.Concat([]sandbox.Bind{shared}, library, []sandbox.Bind{downloads}),
+			[]string{"GOMODCACHE=/run/gomod", "GOPROXY=file:///s/q/mod/cache/download,https://p", helper}},
+		"…whose helper failed": {cacheUse{constant: true, sqlite: q, sources: true}, []sandbox.Bind{shared, downloads},
+			[]string{"GOMODCACHE=/run/gomod", "GOPROXY=file:///s/q/mod/cache/download,https://p"}},
 	} {
 		cmd, _, err := r.goBuildCmd(x, "./backend", goBuild{outDir: "/w/.xbin/build/x", gocache: "/t/go-build", modcache: "/t/mod", caches: c.u})
 		if err != nil {
 			t.Fatal(err)
 		}
 		// after what every build sees and before what is this one's alone
-		if at := slices.Index(cmd.Binds, confine.RW("/t/go-build")); at < 0 || !slices.Equal(cmd.Binds[at:], c.binds) {
+		if at := slices.Index(cmd.Binds, confine.RW("/t/go-build")); at < 0 || !slices.Equal(cmd.Binds[at+1:], c.binds) {
 			t.Errorf("%s: binds\n got %+v\nwant at the end %+v", name, cmd.Binds, c.binds)
 		}
-		if got := c.u.env("/t/go-build", "/t/mod", "https://p"); !slices.Equal(got, c.env) {
+		if got := c.u.env("/t/go-build", "/t/mod", "https://p"); !slices.Equal(got, append([]string{"GOCACHE=/t/go-build"}, c.env...)) {
 			t.Errorf("%s: env\n got %q\nwant %q", name, got, c.env)
 		}
 	}
 }
 
-// Which version's sources stand in for a tile's own module cache: of all that
-// are there the one that has what its go.mod files require, that of an xbind
-// before or after this one too, whatever Go builds; none, where it needs more.
-func TestSourcesOfATile(t *testing.T) {
-	if _, err := hostToolchain(); err != nil {
-		t.Skip("no go:", err)
+// plainGo is an isolated xbind whose Go is new enough for shared caches and
+// whose operator has no settings for it. There is no rootfs: a confined run
+// fails.
+func plainGo(t *testing.T) {
+	t.Helper()
+	if tc, err := hostToolchain(); err != nil || !goAtLeast(tc.version, sharedGoMin) {
+		t.Skipf("no go 1.%d or later: %v", sharedGoMin, err)
 	}
-	t.Setenv("XBIN_GO_CACHE", "")
-	t.Setenv("XBIN_SDK_PATH", "/nowhere")
+	for _, k := range []string{"XBIN_GO_CACHE", "GOFLAGS", "GOTOOLCHAIN", "GOAMD64", "GOARM64", "GOEXPERIMENT"} {
+		t.Setenv(k, "")
+	}
 	confine.Configure(t.TempDir())
-	defer confine.Configure("")
+	t.Cleanup(func() { confine.Configure("") })
+}
+
+// tilesThatRequire is a workspace of Go tiles, each with these lines in its
+// go.mod.
+func tilesThatRequire(t *testing.T, requires map[string]string) *Runner {
+	t.Helper()
+	t.Setenv("XBIN_SDK_PATH", "/nowhere")
 	root := t.TempDir()
-	tile := func(name, requires string) {
+	for name, lines := range requires {
 		putIn(t, root, "apps/"+name+"/xbin.json", `{"runtime":"go"}`)
-		putIn(t, root, "apps/"+name+"/go.mod", "module "+name+"\n\ngo 1.24\n"+requires)
+		putIn(t, root, "apps/"+name+"/go.mod", "module "+name+"\n\ngo 1.24\n"+lines)
 		putIn(t, root, "apps/"+name+"/backend/main.go", "package main\n\nfunc main() {}\n")
 	}
-	i := strings.Index(sqliteMod, "\nrequire")
-	older := strings.Replace(sqliteMod, "modernc.org/sqlite v1.", "modernc.org/sqlite v1.0", 1)
-	tile("now", sqliteMod[i:])
-	tile("before", older[i:])
-	tile("more", sqliteMod[i:]+"\nrequire example.com/more v1.0.0\n")
-	tile("nothing", "")
-	r := &Runner{Root: root, Isolate: true}
-	put := func(name, mod string) {
-		putIn(t, r.sharedDir(), name+"/go.mod", mod)
-		putIn(t, r.sharedDir(), name+"/mod/cache/download/x", "")
-	}
-	put("sqlite-1", older)
-	put(sqliteName(), sqliteMod)
-	put("sqlite-2/no/version/of/it", sqliteMod)
-	putIn(t, r.sharedDir(), "sqlite-3/go.mod", sqliteMod) // its sources are gone
-	putIn(t, r.sharedDir(), sharedNew+"1/go.mod", sqliteMod)
 	reg, err := registry.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Reg = reg
-	for name, want := range map[string]string{"now": sqliteName(), "before": "sqlite-1", "more": "", "nothing": sqliteName()} {
-		c, ok := reg.Component("apps/" + name)
-		if !ok {
-			t.Fatalf("no apps/%s", name)
-		}
-		w, ok := r.buildWork(c, "./backend", "", nil)
+	return &Runner{Root: root, Isolate: true, Reg: reg}
+}
+
+func (r *Runner) tile(t *testing.T, name string) *registry.Component {
+	t.Helper()
+	c, ok := r.Reg.Component("apps/" + name)
+	if !ok {
+		t.Fatalf("no apps/%s", name)
+	}
+	return c
+}
+
+// sqliteLines are sqliteMod's require lines.
+func sqliteLines() string { return sqliteMod[strings.Index(sqliteMod, "\nrequire"):] }
+
+// What a tile's build takes of what is there: Go's library as a new tile;
+// SQLite in the version that its go.mod files name, that of an xbind before or
+// after this one too; that version's sources in place of a module cache of its
+// own where they require nothing else. A tile from before takes nothing.
+func TestSharedForATile(t *testing.T) {
+	plainGo(t)
+	older := func(s string) string {
+		return strings.Replace(s, "modernc.org/sqlite v1.", "modernc.org/sqlite v1.0", 1)
+	}
+	r := tilesThatRequire(t, map[string]string{
+		"now": sqliteLines(), "before": older(sqliteLines()), "more": sqliteLines() + "\nrequire example.com/more v1.0.0\n", "nothing": "",
+		"other": "\nrequire modernc.org/sqlite v1.2.3\n", "uuid": "\nrequire github.com/google/uuid v1.6.0\n",
+	})
+	id, err := goID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	putIn(t, r.Root, "bx", "")
+	r.SetSharedGo(SharedGo{Bx: filepath.Join(r.Root, "bx")})
+	putIn(t, r.sharedDir(), "library-"+id+"/trim.txt", "")
+	put := func(name, mod string) {
+		putIn(t, r.sharedDir(), name+"/go.mod", mod)
+		putIn(t, r.sharedDir(), name+"/mod/cache/download/x", "")
+	}
+	put("sqlite-1", older(sqliteMod))
+	put(sqliteName(), sqliteMod)
+	putIn(t, r.sharedDir(), sqliteName()+"/"+sharedBuilt+id+"/x", "")
+	putIn(t, r.sharedDir(), "sqlite-1/"+sharedBuilt+"another/x", "")
+	putIn(t, r.sharedDir(), "sqlite-3/go.mod", sqliteMod) // its sources are gone
+	putIn(t, r.sharedDir(), sharedNew+"1/go.mod", sqliteMod)
+	new := modulesPlace{Go: id, At: modulesPath}
+	needsOf := func(name string) []string {
+		w, ok := r.buildWork(r.tile(t, name), "./backend", "", nil)
 		if !ok {
 			t.Fatalf("apps/%s: no module", name)
 		}
-		gocache, _ := goCaches(root, c.Path)
-		u, _ := r.cachesFor(gocache, &w)
-		if want != "" {
-			want = filepath.Join(r.sharedDir(), want, "mod")
+		_, needs := w.Reads()
+		return needs
+	}
+	for name, want := range map[string]struct {
+		sqlite            string
+		packages, sources bool
+	}{
+		"now": {sqliteName(), true, true}, "before": {"sqlite-1", false, true}, "more": {sqliteName(), true, false},
+		"nothing": {}, "other": {}, "uuid": {},
+	} {
+		u := r.sharedFor(new, needsOf(name))
+		if !u.constant || u.library == "" || u.helper == "" || u.sqlite.name != want.sqlite || u.sqlite.packages != "" != want.packages || u.sources != want.sources {
+			t.Errorf("a tile that requires %s: %+v, want %+v", name, u, want)
 		}
-		if u.sources != want || len(u.shared.sqlite) != 2 || u.shared.library != "" {
-			t.Errorf("a tile that requires %s: %+v, want its sources in %q", name, u, want)
-		}
+	}
+	if u := r.sharedFor(modulesPlace{Go: id, At: modulesPath, Own: true}, needsOf("now")); u.sources || u.sqlite.packages == "" {
+		t.Errorf("a tile that the shared modules weren't all for: %+v", u)
+	}
+	if u := r.sharedFor(modulesPlace{Go: id}, needsOf("now")); !reflect.DeepEqual(u, cacheUse{}) {
+		t.Errorf("a tile from before: %+v, want nothing", u)
+	}
+	t.Setenv("GOAMD64", "v3") // nothing is compiled for the operator's own settings; the sources are the same
+	if u := r.sharedFor(new, needsOf("now")); u.library != "" || u.sqlite.packages != "" || !u.sources {
+		t.Errorf("with the operator's own settings for Go: %+v, want SQLite's sources alone", u)
 	}
 }
 
-// A workspace that is itself where builds see their modules: they would hide
-// it, so its tiles have them at their caches' own path.
-func TestModulesAreNotOverTheWorkspace(t *testing.T) {
-	if _, err := hostToolchain(); err != nil {
-		t.Skip("no go:", err)
+// SQLite's part is made once a tile that was built names its version, and not
+// before: many servers have no such tile.
+func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
+	plainGo(t)
+	r := tilesThatRequire(t, map[string]string{"nothing": "", "other": "\nrequire modernc.org/sqlite v1.2.3\n", "now": sqliteLines()})
+	putIn(t, r.Root, ".xbin/cache/tile", "") // no build gets as far as its sandbox: here is none
+	tried := make(chan bool, 8)
+	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 << 40 }})
+	id, err := goID()
+	if err != nil {
+		t.Fatal(err)
 	}
-	confine.Configure(t.TempDir())
-	defer confine.Configure("")
-	for root, constant := range map[string]bool{t.TempDir(): true, modulesPath: false, modulesPath + "/ws": false} {
-		r := &Runner{Root: root, Isolate: true}
-		gocache, _ := goCaches(root, "apps/x")
-		if u, put := r.cachesFor(gocache, nil); u.constant != constant || put == nil || put.At == modulesPath != constant {
-			t.Errorf("a workspace at %s: %+v, written down %+v", root, u, put)
+	putIn(t, r.sharedLibrary(id), "trim.txt", "") // Go's library is there
+	for _, name := range []string{"nothing", "other"} {
+		_, _ = r.build(r.tile(t, name))
+		if err := r.makeShared(t.Context()); err != nil || len(tried) != 0 {
+			t.Errorf("after a build of a tile that requires %s: %d parts tried, %v", name, len(tried), err)
 		}
+	}
+	putIn(t, r.sharedDir(), sqliteName()+"/go.mod", sqliteMod) // …and what is left of a part whose sources somebody deleted
+	r.StartSharedGo(0)
+	defer r.StopSharedGo()
+	_, _ = r.build(r.tile(t, "now"))
+	select {
+	case <-tried:
+	case <-time.After(time.Minute):
+		t.Error("a tile that names SQLite was built, and nothing makes its part")
+	}
+}
+
+// The host's Go can become another one under a running xbind: the library is
+// made for it after the next build, not only at the next start.
+func TestTheLibraryIsMadeForAnotherGo(t *testing.T) {
+	root, _ := upGo(t)
+	plainGo(t)
+	r := &Runner{Root: t.TempDir(), Isolate: true}
+	tried := make(chan bool, 8)
+	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { tried <- true; return 1 }})
+	id, err := goID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	putIn(t, r.sharedLibrary(id), "trim.txt", "")
+	if err := r.makeShared(t.Context()); err != nil || len(tried) != 0 {
+		t.Fatalf("the library of this Go is there: %v, %d parts tried", err, len(tried))
+	}
+	r.StartSharedGo(0)
+	defer r.StopSharedGo()
+	touch(t, filepath.Join(root, "bin", "go"))
+	r.askShared(nil)
+	select {
+	case <-tried:
+	case <-time.After(time.Minute):
+		t.Error("a build by another Go has ended, and nothing makes its library")
+	}
+	if !realDir(r.sharedLibrary(id)) {
+		t.Error("the library of the Go before is gone before there is another")
+	}
+}
+
+// Of two xbinds on one workspace the second leaves alone what the first is
+// making, which looks to it like something that a stop left half made.
+func TestOneXbindMakesTheSharedCaches(t *testing.T) {
+	plainGo(t)
+	root := t.TempDir()
+	first, second := &Runner{Root: root, Isolate: true}, &Runner{Root: root, Isolate: true}
+	second.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { t.Error("the second makes them too"); return 1 }})
+	half := filepath.Join(first.sharedDir(), sharedNew+"1")
+	first.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 {
+		putIn(t, half, "x", "")
+		if err := second.makeShared(t.Context()); err == nil || !pathExists(filepath.Join(half, "x")) {
+			t.Errorf("the second: %v, and what the first is making is there: %v", err, pathExists(half))
+		}
+		return 1 // too little for anything
+	}})
+	if err := first.makeShared(t.Context()); err == nil || !strings.Contains(err.Error(), "it waits for") {
+		t.Errorf("the first: %v", err)
+	}
+	second.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { return 1 }})
+	if err := second.makeShared(t.Context()); err == nil || pathExists(half) {
+		t.Errorf("once the first is over: %v, and what it left is there: %v", err, pathExists(half))
+	}
+}
+
+// Another Go is one of another version or with other programs: a distribution
+// mends its Go without a new version, and nothing compiled before is of use to
+// it. A copy of the same Go is the same.
+func TestAnotherGo(t *testing.T) {
+	root, _ := upGo(t)
+	id := func() string {
+		t.Helper()
+		id, err := goID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	was, p := id(), filepath.Join(root, "bin", "go")
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(p, p+".was"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p + ".was")
+	if err == nil {
+		err = os.WriteFile(p, b, 0o755)
+	}
+	if err == nil {
+		err = os.Chtimes(p, fi.ModTime(), fi.ModTime())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id() != was {
+		t.Error("a copy of the same Go is taken for another")
+	}
+	touch(t, p)
+	if id() == was {
+		t.Error("the same version with another program is taken for the same Go")
 	}
 }
 

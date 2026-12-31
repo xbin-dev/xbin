@@ -125,33 +125,33 @@ program can have io_uring make the socket (Linux 5.19 and later), where no filte
 looks; on most of the kernels with the hole it can't give it the key that the
 attack needs, on some of March and April 2026 it can.
 
-**io_uring and user namespaces work in this release, and xbind says who uses
-them.** The people who can change a tile are told once for each of the two: an
-alert for the workspace's admins and the tile's managers (kind `kernel-use`), and
-a line in xbind's log. The alert's Dismiss ends it for everybody. `bx doctor` goes
-on listing the tiles, with the day a use was last seen, and so does
-`GET /api/xbin/kernel-use` ([protocol](/docs/protocol/runtime.md)). Nobody is
-told of a socket that was refused: the program is, "Address family not supported
-by protocol".
+**io_uring and user namespaces work in this release as before, and xbind says which
+tiles use them.** It looks at the processes of the running backends, every ten minutes
+and when `bx doctor` asks. `bx doctor` names the tiles, administrators get one alert
+for all of them together, and xbind's log has a line for each tile and each of the
+two, with the process's number on the server. A tile stays named until it has started
+again without them, or in a VM, or until xbind restarts. A program that lives for
+seconds can be missed: try such a one without, as below. Nobody is told of a socket
+that was refused: the program is, "Address family not supported by protocol".
 
 **Most programs do without by themselves.** What runs in a Docker container
 with Docker's default settings runs without all three: Docker refuses them too.
 Tried here, with the calls refused:
 
 - **Node** 22 and 26: its event loop, libuv, asks for io_uring at every start and
-  goes on when it gets none. There is nothing to do, and no alert.
+  goes on when it gets none. There is nothing to do, and its tiles aren't named.
   `UV_USE_IO_URING=0` doesn't stop it from asking: that setting is about a second
   ring, for files.
-- **What else is built on libuv**, as uvloop in Python and CMake are: the same, and
-  no alert, unless libuv is part of the program itself. Then the alert names the
-  program, and there is nothing to do either.
+- **What else is built on libuv**, as uvloop in Python and CMake are: the same. Where
+  libuv is part of the program itself and that isn't Node, xbind can't tell, and names
+  the tile though there is nothing to do.
 - **Bun** 1.3 and 1.5 ask for none of the three.
 - **Chromium** (and Playwright and Puppeteer with it) starts in a backend only with
   `--no-sandbox`, today as well: a backend is root in its sandbox, and Chromium
   refuses to run as root with a sandbox of its own. With that option it asks for
   no namespace.
-- **Firefox** 162 asks for user namespaces and goes on without them. It is named
-  in an alert all the same.
+- **Firefox** 162 asks for user namespaces and goes on without them. Its tile is
+  named all the same.
 
 **To see whether yours does**, start the program in a terminal on the tile: a
 terminal refuses io_uring and `AF_ALG` already (unless the operator opened them,
@@ -168,23 +168,6 @@ user namespaces too. Or run it in a Docker container with the default settings.
 - *user namespaces*: turn the program's own sandbox off. The backend is in one.
 - A program that can't do without io_uring or user namespaces: run the backend
   in a VM (`"vm": true`), whose kernel has both. It has no `AF_ALG`.
-
-**How xbind knows.** The backend's filter asks xbind about these calls, and xbind
-lets each one go on, then looks which program it was. That takes some 10 to
-20 microseconds for a call, more on a busy server (and a program can make some
-25,000 in a second, not more), and nothing for any other. What it can't see is a
-user namespace made with `clone3`. Where the kernel can't ask (before Linux 5.5) or
-xbind itself runs under a supervisor that watches calls the same way, nothing is
-noted, and `bx doctor` says so. A server that has io_uring switched off for everybody
-(`kernel.io_uring_disabled=2`) names nobody for it. Rare things to know:
-
-- While xbind doesn't run (it is frozen by a debugger, or the server has no memory
-  left), such a call waits for it. Once xbind was killed, the call answers `ENOSYS`.
-- A signal that arrives in that moment can end the call with `EINTR` if the
-  program's handler was set without `SA_RESTART` (from Linux 7.4 never).
-- A program that installs a seccomp listener of its own takes the place of
-  xbind's: until the backend starts again these calls answer `ENOSYS`, and from
-  then on xbind doesn't ask about that tile.
 
 ### Sealed components run here too
 
@@ -276,9 +259,9 @@ What that means when you build a **Go backend** (`--isolate` workspaces):
 | toolchain | the host's Go, the same version as before, read-only |
 | sees | the workspace read-only (so every module the build uses resolves as always) with `.xbin/`, `data/` and `homes/` masked; the xbin SDK |
 | workspace | a **`go.work` of the build's own**, made from your tile's `go.mod` at each build: your module, the SDK, and only the other tiles' modules your own `go.mod`, manifest and code choose — never the workspace's root `go.work`, so no other tile's `go.mod` (its requirements, its `replace` lines, a module path it declares) changes what your tile compiles (D166; [elements.md](elements.md) §Cross-component code access has the rules) |
-| compiled once for all tiles | Go's own library, and SQLite's packages with their sources in the version [resources.md](resources.md) names: a build finds both in the server's shared caches under `.xbin/cache/go-shared/`, which xbind fills itself and every build sees **read-only**. So a first build compiles your own code and the SDK's, a second or so of processor time where it took twenty, or forty with SQLite. Where there are none (yet), each tile compiles them for itself ([maintenance.md](/docs/maintenance.md) §Go builds of tiles) |
+| compiled once for all tiles | Go's own library, and, from the first tile on that uses it, SQLite in the version [resources.md](resources.md) names, with its sources: a build finds both in the server's shared caches under `.xbin/cache/go-shared/`, which xbind fills itself and every build sees **read-only**. So a new tile's first build compiles your own code and the SDK's, a second or so of processor time where it took twenty, or forty with SQLite. Where they aren't there (yet), each tile compiles them for itself, and so do tiles that were built before 2026-12-30: they have them in their own caches ([maintenance.md](/docs/maintenance.md) §Go builds of tiles) |
 | writes | only your tile's own: its build output and its **own** build and module caches under `.xbin/cache/tile/` (one that builds of several tiles write would let one tile's build plant code in another's). The checksums a build adds (what `go` writes to `go.work.sum`: a module your `go.mod` names without a `go.sum` entry) go to a `go.work.sum` beside the build's own `go.work` there, seeded from the workspace's |
-| modules | whatever the host's module cache already holds is served from it read-only, offline; new modules are downloaded — **public addresses only** (the operator sets `XBIN_BUILD_NET=host` for a GOPROXY or private modules on the LAN). The build sees them under `/gomod`, which is the path a stack trace names (a tile from before 2026-12-30 sees them under the workspace's `.xbin/cache/tile/` until it is built with another Go) |
+| modules | whatever the host's module cache already holds is served from it read-only, offline; new modules are downloaded — **public addresses only** (the operator sets `XBIN_BUILD_NET=host` for a GOPROXY or private modules on the LAN). The build sees them under `/run/gomod`, which is the path a stack trace names (a tile from before 2026-12-30 sees them under the workspace's `.xbin/cache/tile/` until it is built with another Go) |
 | beside it | `go list -deps` of your entry runs in the same box: what the build reads, so that your next start can tell whether any of it has changed ([elements.md](elements.md) §Runtimes & backend lifecycle) |
 | not honoured | a `replace` to a path outside the workspace and the SDK (it isn't there); VCS stamping (`-buildvcs=false` — nothing your repo's config says runs, even inside the box) |
 | version check | once after the upgrade to D166's per-tile `go.work` (again when an admin asks, and after a build of yours that changed your `go.mod` while the alert names your tile), xbind lists the modules your entry links (`go list -deps`; `go list -m` when the shared `go.work` fails to load) under the workspace's shared `go.work` and under your own, in the same box with the same caches and network, to tell admins which `require` lines keep the versions your tile linked before ([the migration note](/docs/changes/2026-09-30-go-build-workspace.md)); it writes only `.xbin/cache/tile/<key>/versions/` (its `go.work` and `go.work.sum`) |

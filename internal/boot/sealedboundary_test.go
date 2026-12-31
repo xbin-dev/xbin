@@ -121,7 +121,6 @@ func boundaryReqs() map[string][]boundaryReq {
 		"PUT /ingress-hosts":              {{body: map[string]any{"component": P, "hosts": []string{"a.example.com"}}}},
 		"PUT /chrome":                     {{body: map[string]any{"path": P, "approved": true}}},
 		"POST /go-build-versions/dismiss": {{body: map[string]any{"tile": P}}},
-		"POST /kernel-use/dismiss":        {{path: "/kernel-use/dismiss?tile=" + P + "&kind=io_uring"}},
 		"GET /code/tree":                  {{path: "/code/tree?component=" + P}},
 		"GET /code/file":                  {{path: "/code/file?component=" + P + "&path=index.html"}},
 		"PUT /code/file":                  {{path: "/code/file?component=" + P + "&file=index.html", body: map[string]any{"content": "x", "base": ""}}},

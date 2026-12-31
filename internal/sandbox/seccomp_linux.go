@@ -86,11 +86,10 @@ func denyProgram(arch uint32, deny []uint32) []bpf.Instruction {
 // backendProgram is denyProgram for whatever runs under the backends' list
 // and isn't a network provider's: a tile's backend, xbind's own confined
 // tools, the host's side of a VM. It refuses the kernel's ciphers too
-// (scNoCiphers). asks are the questions of a backend that is watched
-// (surfaceAsks); none, for every other.
-func backendProgram(arch uint32, deny []uint32, asks ...bpf.Instruction) []bpf.Instruction {
-	p := append(scNoCiphers(scNoX32(scHead(arch))), asks...)
-	return append(scAnswer(p, retErrnoEPERM, deny...), bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)})
+// (scNoCiphers).
+func backendProgram(arch uint32, deny []uint32) []bpf.Instruction {
+	p := scAnswer(scNoCiphers(scNoX32(scHead(arch))), retErrnoEPERM, deny...)
+	return append(p, bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)})
 }
 
 // scNoCiphers appends: no socket of the kernel's ciphers (AF_ALG), answered as
@@ -103,7 +102,7 @@ func backendProgram(arch uint32, deny []uint32, asks ...bpf.Instruction) []bpf.I
 // 5.19 on io_uring makes one too, and no filter sees what a ring does. Nor can
 // it set the key there on most of the kernels that have the hole; those of
 // March and April 2026 (6.12, 6.18, 6.19) let it. So this is whole only once
-// io_uring is refused as well, with the next release (surface.go).
+// io_uring is refused as well, with the next release (docs/isolation.md).
 func scNoCiphers(p []bpf.Instruction) []bpf.Instruction {
 	allow := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}
 	p = scCall(p, unix.SYS_SOCKET, scArg(0), // the family
@@ -205,11 +204,21 @@ func containerDeny() []uint32 {
 	}
 }
 
-// installRestrictNamespaces / installContainerSeccomp (and
-// installBackendSeccomp, surface_linux.go) install the respective filter on
-// the calling thread (inherited across execve). Require no_new_privs (init
-// sets it). No-op on architectures without a known syscall table.
+// installRestrictNamespaces / installBackendSeccomp / installContainerSeccomp
+// install the respective filter on the calling thread (inherited across
+// execve). Require no_new_privs (init sets it). No-op on architectures
+// without a known syscall table.
 func installRestrictNamespaces() error { return installFilter(restrictNSProgram) }
+
+// installBackendSeccomp: a network provider keeps the kernel's ciphers, since
+// an admin gave it more than others have.
+func installBackendSeccomp(provider bool) error {
+	program := backendProgram
+	if provider {
+		program = denyProgram
+	}
+	return installFilter(func(arch uint32) []bpf.Instruction { return program(arch, backendDeny()) })
+}
 func installContainerSeccomp() error {
 	return installFilter(func(arch uint32) []bpf.Instruction { return denyProgram(arch, containerDeny()) })
 }
@@ -219,10 +228,15 @@ func installFilter(build func(arch uint32) []bpf.Instruction) error {
 	if !ok {
 		return nil
 	}
-	prog, err := assembleFilter(build(arch))
+	raw, err := bpf.Assemble(build(arch))
 	if err != nil {
-		return err
+		return fmt.Errorf("assemble seccomp: %w", err)
 	}
+	filter := make([]unix.SockFilter, len(raw))
+	for i, ins := range raw {
+		filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
+	}
+	prog := &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
 	// The system call itself, not unix.Prctl: a pointer made a uintptr stays
 	// where the kernel will look for it only in the call that takes it (a
 	// Go function in between is somewhere the runtime may move the stack
@@ -231,18 +245,6 @@ func installFilter(build func(arch uint32) []bpf.Instruction) error {
 		return fmt.Errorf("PR_SET_SECCOMP: %w", errno)
 	}
 	return nil
-}
-
-func assembleFilter(p []bpf.Instruction) (*unix.SockFprog, error) {
-	raw, err := bpf.Assemble(p)
-	if err != nil {
-		return nil, fmt.Errorf("assemble seccomp: %w", err)
-	}
-	filter := make([]unix.SockFilter, len(raw))
-	for i, ins := range raw {
-		filter[i] = unix.SockFilter{Code: ins.Op, Jt: ins.Jt, Jf: ins.Jf, K: ins.K}
-	}
-	return &unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}, nil
 }
 
 // dropAllCaps makes a backend truly unprivileged: it drops every capability

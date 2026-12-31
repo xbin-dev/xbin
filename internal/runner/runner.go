@@ -216,25 +216,25 @@ type Runner struct {
 	VolumeHooks                     // installed by the data plane; nil: no file resources (volumes.go)
 	PartitionHooks                  // installed by the identity and data planes; fail-closed (partitions.go)
 	LimitHooks                      // installed by the tile-limits plane; nil-safe (oom.go, D203)
-	SurfaceHooks                    // what backends use that the next release refuses; nil-safe (surface.go)
 	oom             oomState        // oom.go: each leaf's oom_kill count, and its latest kill
 	room            leafRoom        // leafroom.go: the versions living in each leaf, whose cap is the sum of theirs
 	inUse           inUse           // inspect.go: the trees and artifacts generations use
 	parts           partitionsState // people's partitions (partitions.go, partadmit.go)
 	warm            warming         // …and those being started ahead (partwarm.go)
+	refused         refusedNext     // refusednext.go: which tiles use what the next release refuses them
 
-	mu      sync.Mutex
-	states  map[string]*state
-	live    liveSet  // live.go: every generation started and not ended; the end of starting at shutdown
-	engine  *engine  // engine.go: nil = today's build, start, health, stop and clock
-	ao      alwaysOn // alwayson.go
-	netmux  *netMux
-	stats   statsState // live per-tile resource stats (stats.go)
-	long    longState  // the running sandboxes by class over the day (statslong.go)
-	act     activity   // activity.go: builds and the rebuilds changes asked for, for tests
-	tog     together   // together.go: tiles that changed together take over together
-	hist    histState  // hist.go: what a tile's history is told (D384, D386)
-	gobuild goBuilds   // gocaches.go, uptodate.go: the server's Go caches, the builds under way
+	mu     sync.Mutex
+	states map[string]*state
+	live   liveSet  // live.go: every generation started and not ended; the end of starting at shutdown
+	engine *engine  // engine.go: nil = today's build, start, health, stop and clock
+	ao     alwaysOn // alwayson.go
+	netmux *netMux
+	stats  statsState // live per-tile resource stats (stats.go)
+	long   longState  // the running sandboxes by class over the day (statslong.go)
+	act    activity   // activity.go: builds and the rebuilds changes asked for, for tests
+	tog    together   // together.go: tiles that changed together take over together
+	hist   histState  // hist.go: what a tile's history is told (D384, D386)
+	builds goBuilds   // gocaches.go, uptodate.go: the server's Go caches, the builds under way
 }
 
 func New(root string, a *auth.Auth, hub *events.Hub, reg *registry.Registry) *Runner {
