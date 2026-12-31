@@ -119,6 +119,7 @@ func (s *volStorm) save(man registry.Manifest, files []string) {
 	c := *s.c
 	c.Manifest = man
 	s.c, s.files = &c, files
+	saved(s.t, s.r, &c)
 	s.now.Unlock()
 	s.r.Changed(&c)
 }

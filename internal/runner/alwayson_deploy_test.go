@@ -116,6 +116,10 @@ func TestDeploymentEdgeSeamRows(t *testing.T) {
 		c := f.comps["apps/x"]
 		c.Manifest.VM = &registry.VMOpt{On: true}
 		c.Scope = "apps/x"
+		if err := os.WriteFile(filepath.Join(c.Dir, "scope.json"), []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		saved(t, f.r, c)
 		vs := giveVolumes(t, f.r)
 		vs.sandboxes(f.r.engine, &f.ends)
 		canon, devNS := vs.view("apps~x", "db"), vs.view(".deployments/apps~x/dev/fs", "db")

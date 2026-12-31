@@ -741,14 +741,13 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 	r.moved() // activity.go
 	ended := make(chan error, 1)
 	go func() {
+		c = r.asSaved(c)
 		err := r.runCurrent(c, s)
 		for err == errBuildAgain {
 			s.mu.Lock()
 			epoch = s.retry.epoch
 			s.mu.Unlock()
-			if now, ok := r.Reg.Component(c.Path); ok { // its manifest as saved
-				c = now
-			}
+			c = r.asSaved(c)
 			err = r.runCurrent(c, s)
 		}
 		retry := r.built(s, err)
@@ -768,6 +767,20 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 	case <-up:
 		return nil
 	}
+}
+
+// asSaved is c with its manifest as it is saved now. Whoever takes a build can
+// have waited for the one before it, with the manifest from before that: a save
+// of xbin.json that came meanwhile would be built without it, and nothing would
+// build it again. (The registry has a save before the runner hears of it, and
+// this is asked after the build was taken: a later one marks the state anew.)
+func (r *Runner) asSaved(c *registry.Component) *registry.Component {
+	if r.Reg != nil {
+		if now, ok := r.Reg.Component(c.Path); ok {
+			return now
+		}
+	}
+	return c
 }
 
 // WaitsTogether says whether tile's primary has a new version that is up and

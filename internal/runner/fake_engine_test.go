@@ -7,6 +7,7 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -118,6 +119,19 @@ func newSeamRunner(t *testing.T, comps ...*registry.Component) (*Runner, *fakeEn
 	ch, cancel := f.hub.Subscribe(nil)
 	t.Cleanup(cancel)
 	return f.runner(), f, &tape{ch: ch}
+}
+
+// saved has c's manifest in its xbin.json and in the registry, where a save has
+// it before the runner hears of it: a build takes it from there (asSaved).
+func saved(t testing.TB, r *Runner, c *registry.Component) {
+	t.Helper()
+	b, err := json.Marshal(c.Manifest)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(r.Root, filepath.FromSlash(c.Path), "xbin.json"), b, 0o644)
+	}
+	if err = errors.Join(err, r.Reg.Rescan()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // runner is a fresh Runner over the fake's workspace, hub and world: what

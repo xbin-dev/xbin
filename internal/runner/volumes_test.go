@@ -87,12 +87,14 @@ func (g *volRig) dir(name string) string { return g.vs.view("workspace", name) }
 
 // save is a save that gives the tile man and files.
 func (g *volRig) save(man registry.Manifest, files ...string) {
+	g.t.Helper()
 	c := *g.c
 	c.Manifest = man
 	g.c = &c
 	g.mu.Lock()
 	g.files = files
 	g.mu.Unlock()
+	saved(g.t, g.r, g.c)
 	g.r.Changed(g.c)
 }
 

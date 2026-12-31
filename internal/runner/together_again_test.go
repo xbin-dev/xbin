@@ -641,6 +641,7 @@ func TestTogetherGivenBackLater(t *testing.T) {
 func TestTogetherGivenBackAtItsStart(t *testing.T) {
 	g := newTogRig(t, "go", "py", "slow")
 	g.cs["py"].Manifest.Runtime = "python"
+	saved(t, g.r, g.cs["py"])
 	g.up("go", "py", "slow")
 	_, open := g.park("build slow")
 	var held atomic.Bool

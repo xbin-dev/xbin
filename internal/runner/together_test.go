@@ -1249,6 +1249,7 @@ func TestTogetherSetupBeforeTheWait(t *testing.T) {
 	c := *f.comps["apps/b"]
 	c.Manifest.Setup = "pip install flask"
 	f.comps["apps/b"] = &c
+	saved(t, f.r, &c)
 	dir := f.r.envLayerDir(&c) // its script runs until the lock is let go
 	mu := layerLock(dir)
 	mu.Lock()
