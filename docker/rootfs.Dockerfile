@@ -182,10 +182,13 @@ RUN case "$(dpkg --print-architecture)" in amd64) oa=x64-baseline ;; arm64) oa=a
 
 # Go dev tools every Go agent installs, into a system GOBIN on PATH (each
 # terminal has its own GOPATH, so a plain `go install` wouldn't be shared).
+# What was compiled and downloaded for them goes in the same step: it is a
+# gigabyte in root's home, where every terminal has another home over it.
 RUN GOBIN=/usr/local/bin GOFLAGS=-mod=mod go install golang.org/x/tools/gopls@latest || true \
     && GOBIN=/usr/local/bin go install github.com/go-delve/delve/cmd/dlv@latest || true \
     && curl -fsSL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh \
-       | sh -s -- -b /usr/local/bin || true
+       | sh -s -- -b /usr/local/bin || true; \
+    go clean -cache -modcache || true
 
 # GitHub CLI (official apt repo).
 RUN mkdir -p -m 755 /etc/apt/keyrings \

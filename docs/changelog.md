@@ -402,6 +402,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 - **The installer ends once all that it wrote is on the drive**, after it has started xbind. A server whose power
   went in the half minute after an upgrade came back with programs of no bytes.
+- **The base image is a gigabyte smaller on the drive.** What was downloaded and compiled for two Go tools in it (`gopls`,
+  `dlv`) was left in root's home, where no terminal sees it. The tools are there as before.
 - **The installer works on openSUSE.** It stopped where the system has no `/etc/modules-load.d`, and it wrote
   `user_allow_other` into `/etc/fuse.conf`, where openSUSE's `fusermount3` reads `/etc/fuse3.conf`: container
   tiles' stores could not be mounted. Run it again there.
