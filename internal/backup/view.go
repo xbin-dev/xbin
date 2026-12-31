@@ -38,7 +38,8 @@ type Unreadable struct {
 // LostPart is a run of blocks that are zeros in the archive because they
 // couldn't be read, or something that isn't in it at all: a folder that
 // couldn't be listed, with what was in it, a file that couldn't be opened, a kv
-// value that doesn't decrypt.
+// value that doesn't decrypt, or a part of all of it, of which nobody can say
+// which (DataPrefix): an act on the data had failed.
 type LostPart struct {
 	Name   string `json:"name"`             // the member; a folder's name ends with a slash, a kv value's is KVPrefix<resource>/<key>
 	Block  int64  `json:"block"`            // the first one, counted from 0

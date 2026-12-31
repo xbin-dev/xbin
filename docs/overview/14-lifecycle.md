@@ -207,6 +207,11 @@ that has everything. Take the file from there (`bx restore <tile> --file
 data/sqlite/db/db.sqlite --version <v>`), put it in the damaged one's place,
 and the next backup is whole.
 
+The same goes for data that a restore, a reset or a seed has left **partial**,
+because it failed or xbind was stopped in the middle of it. It is backed up as it
+is, and *incomplete*, so the last whole backup stays however many nights go by.
+Restore that one, and the next backup is whole.
+
 ## Sealed archives
 
 In a workspace with a vault barrier, **every archive xbind writes is

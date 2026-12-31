@@ -19,7 +19,10 @@ of a file (4,096 bytes) that doesn't decrypt any more. It is zeros in the
 archive; the backup's answer (`unreadable`), the list of versions
 (`incomplete`) and the restore say so. Up to v0.3.111 one such block failed
 every backup of its tile. A kv value that doesn't decrypt is left out and named
-in the same way; the archive used to end at it, without a word.
+in the same way; the archive used to end at it, without a word. So is a backup of
+data that a restore, a reset or a seed left partial: it counted as a whole one,
+and after as many nights as the schedule keeps backups the last whole one was
+deleted. Now that one stays.
 
 A scheduled backup that fails is an alert to admins now (it was a line in the
 log).

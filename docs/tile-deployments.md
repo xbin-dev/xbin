@@ -666,7 +666,8 @@ branch again.
   start, and another data act answers 409 `dev's data is being seeded`. One
   cut short (a crash, a failure) leaves the data **partial**: the deployment
   refuses to start (`seed of <scope> for dev failed at <step>: reset or seed
-  again`) until a reset or a new seed.
+  again`) until a reset or a new seed. A backup of partial data is *incomplete*,
+  and the last one that is whole is kept beside those.
 - The panel and `bx deployment ls` show each deployment's data: `original`
   (main), `started empty`, `seeded from main 2026-09-27`, `restored`, or
   `seeding…`/`resetting…` while it runs.

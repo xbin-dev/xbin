@@ -9,6 +9,7 @@ package broker
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"slices"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/backup"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -204,5 +206,51 @@ func TestSealedDataPairing(t *testing.T) {
 	}
 	if f.source() != "current" {
 		t.Errorf("a refused restore wrote the source: %q", f.source())
+	}
+}
+
+// What is left here of an offloaded tile is never backed up: that would be its
+// newest archive, which enabling it restores, and after some nights retention
+// would have deleted the one that is the tile.
+func TestAnOffloadedTileIsNotBackedUp(t *testing.T) {
+	f := newBkFx(t, false)
+	b := f.b
+	f.ns.putKV(bkTile, util.MainDeployment, "events", "m", "main-1")
+	admin := auth.Principal{Owner: true}
+	lifecycle := func(state string) (int, string) {
+		w := call(t, b.apiLifecycleSet, admin, "POST", "/lifecycle", `{"component":"`+bkTile+`","state":"`+state+`"}`, nil)
+		return w.Code, w.Body.String()
+	}
+	// it is marked before the first byte goes: an xbind that is stopped in between
+	// restores it when it is enabled
+	var marked string
+	b.rmTree = func(string) error { marked = b.Reg.LifecycleState(bkTile); return nil }
+	if err := b.offload(bkTile, true, func() error { return errors.New("not marked") }); err == nil || f.kv(util.MainDeployment, "m") != "m=main-1" {
+		t.Fatalf("an offload that can't be marked: %v, and its value is %q", err, f.kv(util.MainDeployment, "m"))
+	}
+	if code, said := lifecycle(registry.StateOffloadedFull); code != http.StatusOK || marked != registry.StateOffloadedFull {
+		t.Fatalf("offloaded: %d %s, and it was %q as its files went", code, said, marked)
+	}
+	n := len(f.arch.puts)
+	for range 3 {
+		b.runScheduledBackup(backupSchedule{Component: bkTile, Schedule: "@daily", Retention: 1})
+	}
+	const why = "apps/cal is offloaded-full: its last backup is all there is of it, and nothing newer to back up. Enable it first"
+	if w := call(t, b.apiBackupNow, admin, "POST", "/backup", `{"component":"`+bkTile+`"}`, nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), why) {
+		t.Errorf("a backup by hand: %d %s", w.Code, w.Body)
+	}
+	_, err := b.BackupDeploymentData(bkTile, "dev", false)
+	wantErr(t, err, http.StatusConflict, why)
+	if code, said := lifecycle(registry.StateOffloadedFull); code != http.StatusConflict || !strings.Contains(said, why) {
+		t.Errorf("offloaded once more, whole: %d %s", code, said)
+	}
+	if got := f.arch.puts[n:]; len(got) > 0 {
+		t.Errorf("archived all the same: %v", got)
+	}
+	if got := b.backupTroubles(); len(got) > 0 {
+		t.Errorf("alerts: %+v", got)
+	}
+	if code, said := lifecycle(registry.StateEnabled); code != http.StatusOK || f.kv(util.MainDeployment, "m") != "m=main-1" {
+		t.Errorf("enabled again: %d %s, and its value is %q", code, said, f.kv(util.MainDeployment, "m"))
 	}
 }

@@ -302,7 +302,7 @@ export class BxAdminBackup extends WithRouter(LitElement) {
         <td class="mono">${v.version}</td>
         <td class="muted">${v.time}</td>
         <td class="mono">${fmtBytes(v.size)}</td>
-        <td title="A part of the data couldn't be read when it was made">${v.incomplete ? 'incomplete' : ''}</td>
+        <td title="It lacks a part of the data">${v.incomplete ? 'incomplete' : ''}</td>
         <td style="white-space:nowrap">
           <button class="act quiet" @click=${() => this._restoreVersion(comp, v.version)}>Restore</button>
           <button class="act quiet" @click=${() => this._restoreFile(comp, v.version)}>File…</button>

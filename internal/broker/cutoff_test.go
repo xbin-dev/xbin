@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,6 +139,83 @@ func TestAnActCutsOffWhoNeverLetsGo(t *testing.T) {
 			}
 			comes(t, "everybody has let go", func() bool { return f.b.usesOf(nsOf(fxCalendar, "dev")) == 0 })
 		})
+	}
+}
+
+// A tile that is written to all the time lets an act through: nobody new writes
+// while one waits.
+func TestAnActGetsInBetweenWrites(t *testing.T) {
+	f := newActFx(t)
+	actWait = time.Minute // (nobody has to be cut off for it)
+	id := nsOf(fxCalendar, "dev")
+	stop := make(chan struct{})
+	var writers sync.WaitGroup
+	var writes atomic.Int64
+	for range 8 {
+		writers.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				release, ok := f.b.nsWritingID(httptest.NewRecorder(), id)
+				if !ok {
+					t.Error("a write was refused")
+					return
+				}
+				time.Sleep(3 * time.Millisecond)
+				release()
+				writes.Add(1)
+			}
+		})
+	}
+	comes(t, "the writers are at it", func() bool { return writes.Load() > 50 })
+	release, err := f.b.gates("a test", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := writes.Load()
+	time.Sleep(20 * time.Millisecond)
+	if now := writes.Load(); now > n+8 || f.b.usesOf(id) > 0 { // (those who had just let go count themselves)
+		t.Errorf("%d writes while an act had the gate", now-n)
+	}
+	release()
+	comes(t, "they go on", func() bool { return writes.Load() > n+50 })
+	close(stop)
+	writers.Wait()
+}
+
+// Nothing new of a person's is let in from her reset's first wait on: a page that
+// asks for one picture after the other would be there again each time it looks.
+func TestAPersonsResetLetsNobodyNewIn(t *testing.T) {
+	quickActs(t)
+	f := newPartBk(t)
+	b := f.b
+	f.write(map[string]string{"apps/pk/scope.json": `{"resources":{"docs":{"type":"kv"},"board":{"type":"kv","shared":true},"beat":{"type":"cron"},"feed":{"type":"bus"},"files":{"type":"filesystem"}}}`})
+	f.rescan()
+	fakeVolumes(t, b, b.barrier.DeriveKey)
+	f.fill()
+	key, err := b.resKeysIn(resTarget{Scope: pbTile, Name: "files"}, util.MainDeployment, f.pkeyOf("alice"))
+	must(t, err)
+	download := has(t, b, aDownload, key, pbTile, "filesystem")
+	id := nsID{scope: pbTile, dep: util.MainDeployment, pkey: f.pkeyOf("alice")}
+	cut := make(chan bool)
+	defer b.cuttable(id, aDownload, func(string) { close(cut) })() // (it is told once, however long it takes)
+	go func() {
+		<-cut // the reset has waited for it as long as it does, and waits on until it is gone
+		for _, want := range []string{"reader", "writer"} {
+			w := httptest.NewRecorder()
+			if _, ok := b.nsEnterID(w, id, want); ok || w.Code != http.StatusServiceUnavailable {
+				t.Errorf("a new %s while her reset waits: %v, %d %s", want, ok, w.Code, w.Body)
+			}
+		}
+		time.Sleep(1200 * time.Millisecond) // (longer than the act waits between two looks)
+		download.Release()
+	}()
+	w := call(t, b.apiPartitionReset, personP(t, f.partWS, "alice"), "POST", "/partitions/reset", `{"tile":"apps/pk","partition":"user:alice","confirm":"apps/pk user:alice"}`, nil)
+	if w.Code != http.StatusOK || f.get(partInst(pbTile, "alice"), "k") != "" {
+		t.Errorf("the reset: %d %s, her value %q", w.Code, w.Body, f.get(partInst(pbTile, "alice"), "k"))
 	}
 }
 
@@ -443,6 +522,23 @@ func TestALateValueMakesNothingAgain(t *testing.T) {
 	must(t, err)
 	if _, err := os.Lstat(filepath.Join(b.Reg.Root, "data", "resources-enc", filepath.FromSlash(k.NS))); err == nil {
 		t.Error("her namespace is there again after her reset")
+	}
+}
+
+// The same of a deployment that is removed.
+func TestALateValueMakesNoDeploymentsDataAgain(t *testing.T) {
+	f := newActFx(t)
+	c := begins(t, f.dataServer(calDev), stalledClients["a kv upload"])
+	comes(t, "the write", func() bool { return f.b.usesOf(nsOf(fxCalendar, "dev")) == 1 })
+	if gone, err := f.b.DropDeploymentData(fxCalendar, "dev", false); !gone || err != nil {
+		t.Fatalf("the removal: %v %v", gone, err)
+	}
+	_, _ = io.WriteString(c, strings.Repeat("x", 1000-len("the beginning")))
+	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("the late write is answered %v, %v", resp, err)
+	}
+	if exists(f.nsRoot(fxCalendar, "dev")) {
+		t.Error("dev's data is there again after its removal")
 	}
 }
 

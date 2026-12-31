@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -489,5 +492,47 @@ func TestDeletedTileAt(t *testing.T) {
 	f.b.runWipe(context.Background(), id)
 	if _, _, ok := f.b.DeletedTileAt(delTile); ok {
 		t.Error("a wiped tile's page stays")
+	}
+}
+
+// A volume of a deleted tile that nothing opens doesn't keep an admin from the
+// rest of its archive, which may be the last that is made: it is named there.
+// Where no volume can be mounted now, the download says so before it starts.
+func TestTheArchiveGoesWithoutAVolumeThatNothingOpens(t *testing.T) {
+	quickActs(t)
+	f := newWipeFx(t)
+	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	key, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
+	must(t, err)
+	h := has(t, f.b, "the test", key, delTile, "filesystem")
+	nsWrite(t, h.Dir, map[string]string{"report.pdf": "a report"})
+	h.Release()
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	id := out["id"].(string)
+	adm := session(f.admin(), "s.admin")
+	download := func(fails string) *httptest.ResponseRecorder {
+		k.Fail = func(v resenc.View) error {
+			if strings.Contains(v.Cipher, fails) {
+				return errors.New("Password incorrect")
+			}
+			return nil
+		}
+		_, link := f.archiveLink(adm, id, `{}`)
+		return f.fetch(adm, link["url"].(string))
+	}
+	w := download("/dev/fs/files")
+	if w.Code != http.StatusOK {
+		t.Fatalf("a download without dev's: %d %s", w.Code, w.Body)
+	}
+	_, files := untar(t, w.Body)
+	if files["data/files/files/report.pdf"] != "a report" || !strings.Contains(files["UNREADABLE.txt"], "  deployments/dev/kv/\n") || // (the fixture's is no bbolt)
+		!strings.Contains(files["README.txt"], "  - deployments/dev/files/files/: it can't be opened: ") || !strings.Contains(files["UNREADABLE.txt"], "  deployments/dev/files/files/\n") {
+		t.Errorf("the archive holds %v\n%s\n%s", slices.Sorted(maps.Keys(files)), files["README.txt"], files["UNREADABLE.txt"])
+	}
+	if w := download(""); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "can't be mounted to be archived: ") {
+		t.Errorf("where nothing can be mounted: %d %s", w.Code, w.Body)
 	}
 }
