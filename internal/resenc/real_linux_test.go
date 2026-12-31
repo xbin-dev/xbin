@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -312,7 +313,7 @@ func TestEndedUnderAWriter(t *testing.T) {
 	if d.conn == 0 {
 		t.Skip("the kernel's list of FUSE connections isn't there (" + fuseConnections + ")")
 	}
-	b, err := newBox(root, h.Dir, "f", `head -c 200000 /dev/zero > z; while head -c 200000 /dev/zero | dd of=z conv=notrunc bs=200000 2>/dev/null; do echo o; done; echo F ended`)
+	b, err := newBox(root, h, "f", `head -c 200000 /dev/zero > z; while head -c 200000 /dev/zero | dd of=z conv=notrunc bs=200000 2>/dev/null; do echo o; done; echo F ended`)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -349,7 +350,7 @@ func TestASealUnderAWriter(t *testing.T) {
 	m, root := testManager(t)
 	t.Cleanup(m.Close)
 	h := realUse(t, m, realDB, "a start")
-	b, err := newBox(root, h.Dir, "f", `while :; do if echo line >> "$3"; then echo o; else echo F; exit 0; fi; done`)
+	b, err := newBox(root, h, "f", `while :; do if echo line >> "$3"; then echo o; else echo F; exit 0; fi; done`)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -388,7 +389,7 @@ func TestEndsByItself(t *testing.T) {
 	if d.conn == 0 {
 		t.Skip("the kernel's list of FUSE connections isn't there (" + fuseConnections + ")")
 	}
-	b, err := newBox(root, h.Dir, "f", `while :; do echo line >> "$3" && echo o || echo F; done`)
+	b, err := newBox(root, h, "f", `while :; do echo line >> "$3" && echo o || echo F; done`)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -425,8 +426,8 @@ func TestASlowEndIsWaitedFor(t *testing.T) {
 	}
 	h.Release()
 	defer SetGraces(0, busyGrace)()
-	if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 || m.Lost() != 0 || d.Used() || d.Users() != nil {
-		t.Errorf("closed %v, Lost() = %d, used %v by %v", got, m.Lost(), d.Used(), d.Users())
+	if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 || m.Lost() != 0 || d.used() || d.Users() != nil {
+		t.Errorf("closed %v, Lost() = %d, used %v by %v", got, m.Lost(), d.used(), d.Users())
 	}
 	next := make(chan error, 1)
 	go func() {
@@ -543,15 +544,23 @@ type box struct {
 	said         string
 }
 
-func newBox(root, view, name, work string) (*box, error) {
+// Its work begins once it is known that what it has bound is h's view and not
+// the bare folder, which is there for a moment while a volume is mounted: what
+// it wrote there would lie on the disk in plain.
+func newBox(root string, h *Held, name, work string) (*box, error) {
 	bind, err := os.MkdirTemp(root, "box-")
 	if err != nil {
 		return nil, err
 	}
-	b := &box{read: make(chan struct{}), cmd: exec.Command("sh", "-c", `mount --bind "$1" "$2" && cd "$2" && echo ready || exit 9; `+work, "sh", view, bind, name)}
+	b := &box{read: make(chan struct{}), cmd: exec.Command("sh", "-c", `mount --bind "$1" "$2" && cd "$2" && echo ready && read -r go || exit 9; `+work, "sh", h.Dir, bind, name)}
 	b.cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
 		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}}
+	in, err := b.cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
 	out, err := b.cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -578,7 +587,12 @@ func newBox(root, view, name, work string) (*box, error) {
 		b.stop()
 		return nil, errors.New("the sandbox couldn't bind the view")
 	}
-	return b, nil
+	if err := h.Err(); err != nil {
+		b.stop()
+		return nil, fmt.Errorf("the sandbox bound something else: %w", err)
+	}
+	_, err = io.WriteString(in, "go\n")
+	return b, err
 }
 
 // stop ends the box, waits until its last process is gone, and says what it
@@ -600,12 +614,13 @@ func (b *box) stop() (done, failed int, said string) {
 func TestRealStorm(t *testing.T) {
 	m, root := stopFDManager(t)
 	t.Cleanup(m.Close)
-	realUse(t, m, realDB, "a start").Drop()
-	b, err := newBox(root, root, "", "")
+	h := realUse(t, m, realDB, "a start")
+	b, err := newBox(root, h, "", "")
 	if err != nil {
 		t.Skip(err)
 	}
 	b.stop()
+	h.Drop()
 	single := realDB
 	single.SingleTenant = true
 	modes := true
@@ -615,6 +630,9 @@ func TestRealStorm(t *testing.T) {
 	} else {
 		h.Drop()
 	}
+	// however long a machine takes that has other things to do
+	defer SetSealWait(time.Minute)()
+	defer SetGraces(time.Minute, busyGrace)()
 	secs := 4
 	if s := os.Getenv("XBIN_STORM_SECS"); s != "" {
 		if secs, err = strconv.Atoi(s); err != nil {
@@ -671,16 +689,14 @@ func TestRealStorm(t *testing.T) {
 			}
 			defer h.Release()
 			file := fmt.Sprint("f", boxes.Add(1))
-			b, err := newBox(root, h.Dir, file, `while :; do if e=$( { echo line >> "$3"; } 2>&1 ); then echo o; else echo "F $e"; fi; done`)
+			b, err := newBox(root, h, file, `while :; do if e=$( { echo line >> "$3"; } 2>&1 ); then echo o; else echo "F $e"; fi; done`)
 			if err != nil {
 				if calm(since) {
 					bad("%v", err)
 				}
 				return
 			}
-			if h.Err() == nil {
-				time.Sleep(time.Duration(20+rand.IntN(300)) * time.Millisecond)
-			}
+			time.Sleep(time.Duration(20+rand.IntN(300)) * time.Millisecond)
 			done, failed, said := b.stop()
 			lines.Add(int64(done))
 			if failed > 0 && calm(since) {

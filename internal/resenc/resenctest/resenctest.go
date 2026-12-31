@@ -288,13 +288,6 @@ func (s *Server) End() error {
 	return nil
 }
 
-// Used implements resenc.Server.
-func (s *Server) Used() bool {
-	s.k.mu.Lock()
-	defer s.k.mu.Unlock()
-	return s.mounted || s.binds+s.open > 0
-}
-
 // Users implements resenc.Server.
 func (s *Server) Users() []string {
 	s.k.mu.Lock()

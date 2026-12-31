@@ -68,6 +68,7 @@ type view struct {
 type leftover struct {
 	server Server
 	said   bool // that somebody uses it, or nobody is to be blamed
+	slow   bool // it was said that it takes long to end
 }
 
 func (vol *volume) mount() Mount {
@@ -508,27 +509,23 @@ func (m *Manager) alone(vol *volume) error {
 	return nil
 }
 
-// uncounted says, once for each, that a gocryptfs serves on although nobody
-// has its view (Lost), and answers what is the matter with vol: who that is, or
-// that its gocryptfs only takes its time to end.
+// uncounted says what the matter is with vol, whose view nobody has and which
+// these gocryptfs serve still, and says it in the log, once for each. Either
+// somebody uses it who didn't say so, and then he is named and counts (Lost);
+// or it only takes its time to end.
 func (m *Manager) uncounted(vol *volume, still []*leftover) (why string) {
+	why = "the gocryptfs of " + vol.key + " hasn't ended yet"
 	for _, l := range still {
-		if !l.server.Used() {
-			if why == "" {
-				why = "the gocryptfs of " + vol.key + " hasn't ended yet"
-			}
-			if !l.said {
-				l.said = true
-				slog.Warn("resource encryption: the gocryptfs of a volume that was unmounted takes long to end, as on a slow disk; the volume's next mount waits for it", "volume", vol.key)
-			}
-			continue
+		by := strings.Join(l.server.Users(), ", ")
+		if by != "" {
+			why = vol.key + " is still in use by " + by
 		}
-		by := "a program that xbind doesn't know"
-		if users := l.server.Users(); len(users) > 0 {
-			by = strings.Join(users, ", ")
-		}
-		why = vol.key + " is still in use by " + by
-		if !l.said {
+		switch {
+		case l.said, l.slow && by == "":
+		case by == "":
+			l.slow = true
+			slog.Warn("resource encryption: the gocryptfs of a volume that was unmounted takes long to end, as on a slow disk or a very busy machine", "volume", vol.key)
+		default:
 			l.said = true
 			m.mu.Lock()
 			m.lost++
@@ -595,7 +592,9 @@ func (h *Held) Drop() {
 // the middle ends a walk early, and without an error. And who gave the view
 // to a sandbox, once that has made its binds: with an error it may have bound
 // the view that somebody else had mounted since, in his mode and not in h's,
-// and has to be ended.
+// or the bare folder that is there while he mounts it, and has to be ended.
+// Best before anything runs in it: what it writes to the bare folder lies on
+// the disk in plain.
 func (h *Held) Err() error {
 	h.m.mu.Lock()
 	defer h.m.mu.Unlock()

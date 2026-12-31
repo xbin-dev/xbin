@@ -219,7 +219,7 @@ var killGrace = 10 * time.Second
 // 40 that were being written to, where this left none. One whose view nobody
 // has any more is given the same time.
 func (d *daemon) End() error {
-	if d.Wait(0) || (d.abort() || !d.Used()) && d.Wait(killGrace) {
+	if d.Wait(0) || (d.abort() || !d.used()) && d.Wait(killGrace) {
 		return nil
 	}
 	if d.fd >= 0 {
@@ -281,9 +281,10 @@ func (d *daemon) connection() *os.File {
 	return dir
 }
 
-// Used implements Server: the kernel ends a connection with the last mount and
-// the last open file of its view.
-func (d *daemon) Used() bool {
+// used says whether anybody can have d's view still, or that can't be said: the
+// kernel ends a connection with the last mount and the last open file of its
+// view.
+func (d *daemon) used() bool {
 	if d.conn == 0 {
 		return true
 	}
@@ -318,7 +319,7 @@ func (d *daemon) abort() bool {
 // whoever serves it. It takes a second at most: somebody waits for the volume,
 // and there can be hundreds of namespaces.
 func (d *daemon) Users() (out []string) {
-	if d.dev == 0 || !d.Used() { // (unused, its number is another mount's by now, and that one's users are not d's)
+	if d.dev == 0 || !d.used() { // (unused, its number is another mount's by now, and that one's users are not d's)
 		return nil
 	}
 	pids := processes()
