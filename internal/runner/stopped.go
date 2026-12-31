@@ -87,6 +87,7 @@ func (r *Runner) spawned(s *state, inst *instance) error {
 	}
 	r.revoke(inst.token)
 	r.stopGen(inst, 2*time.Second)
+	r.live.letLooseGo(s.comp) // volumes.go: the stop came too early for it
 	return errStoppedWait
 }
 

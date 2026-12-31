@@ -887,6 +887,38 @@ func TestWithoutASandboxTheVolumesStay(t *testing.T) {
 	vs.nobody()
 }
 
+// ...also when the stop came too early for a version that was just being
+// spawned, or that a deploy starts. It ends a moment later, and who stopped the
+// tile waits for its volumes.
+func TestWithoutASandboxALateEndLetsGo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		asks int // how often it asks for its volumes before it is spawned
+		do   func(h *hostWorld)
+	}{
+		"a request": {2, func(h *hostWorld) { h.ensure() }},
+		"a restart": {1, func(h *hostWorld) { _ = h.r.Restart(t.Context(), h.c, "main", nil) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHostWorld(t, 0)
+			vs := giveVolumes(t, h.r)
+			var asked, stopped atomic.Int32
+			vs.told = func(string) { asked.Add(1) }
+			h.r.ShouldRun = func(string) bool { return stopped.Load() == 0 }
+			h.r.EnvForComponent = func(*registry.Component) []string {
+				if asked.Load() == int32(tc.asks) && stopped.Add(1) == 1 { // it is about to have a process
+					h.r.Stop("apps/x")
+				}
+				return []string{"XBIN_RES_FILES=" + vs.view("workspace", "files")}
+			}
+			tc.do(h)
+			if stopped.Load() == 0 {
+				t.Fatal("it wasn't stopped as it was spawned")
+			}
+			vs.nobody()
+		})
+	}
+}
+
 // What names a version to whoever has to wait for it.
 func TestHolder(t *testing.T) {
 	c := &registry.Component{Path: "apps/x"}

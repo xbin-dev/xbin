@@ -147,6 +147,7 @@ func (r *Runner) install(s *state, inst *instance, stamp bool) bool {
 	if gone {
 		r.revoke(inst.token)
 		r.stopGen(inst, 2*time.Second)
+		r.live.letLooseGo(s.comp) // volumes.go: whoever stopped it wants them
 	} else {
 		r.histStarted(s, stamp, replaced) // hist.go: its start and cause (D386); stamp is a deploy's
 	}
