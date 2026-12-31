@@ -154,35 +154,58 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   can't be read at all, nor what was in it before. A line that is being
   added to a file can take the lines in the same block with it, synced or
   not, and reading them is an I/O error (`EIO`) where a plain file would
-  have garbled bytes at most. SQLite is made for garbled bytes in what it
-  wrote last and not for an error, so xbin's gocryptfs reads such a block as
-  zeros wherever SQLite then puts it right by itself: the beginning of a
-  rollback journal, the first page of a database with its journal or log
-  beside it, and a `-shm` file. That goes for databases with pages of 4,096
-  bytes, SQLite's default, or more. Any other block stays an error. The same
-  when a volume's gocryptfs is killed.
+  have garbled bytes at most. The same when a volume's gocryptfs is killed.
+- **A SQLite database survives that** as it does in a plain directory, if its
+  pages have 4,096 bytes, SQLite's default, or more. SQLite is made for
+  garbled bytes in what it wrote last and not for an error, so xbin's
+  gocryptfs reads such a block as zeros wherever SQLite then puts it right by
+  itself or has no use for it: the beginning of a rollback journal, the first
+  page of a database with its journal or log beside it, a free page of a
+  database, and a `-shm` file. And before it writes again into a block of a
+  journal or a log that was synced, it keeps the old bytes in an *undo log*;
+  the next mount puts them back where the block can't be read. So you have
+  what SQLite promises for any disk. With `synchronous=FULL` each transaction
+  that was told as done is there (with `journal_mode=DELETE`, the default,
+  the very last one only with `EXTRA`). With `NORMAL` a power cut may take
+  the last ones, and breaks nothing. Smaller pages share a block, and such a
+  database may still end in an I/O error (`PRAGMA journal_mode=DELETE; PRAGMA
+  page_size=4096; VACUUM;` makes them larger). With `synchronous=OFF`, or
+  `journal_mode=MEMORY` or `OFF`, a power cut can break a database anywhere.
+- **What that costs.** With `journal_mode=WAL` and `synchronous=FULL` one more
+  sync for each commit, a short one; with `NORMAL` none until the next
+  checkpoint. With a rollback journal and `FULL` none, unless a transaction is
+  larger than SQLite's cache; with `NORMAL` one for each commit. No other file
+  pays anything. `XBIN_VOLUME_UNDO=off` in xbind's environment
+  ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
+  homes, from xbind's next start.
 - **When a file can't be read.** The program that reads it gets `EIO`.
   xbind's log says which tile, resource, file and block it was, and admins
   get an alert (kind `unreadable-file` in `GET /alerts`): once for each file
   while xbind runs, until one of them dismisses it. Look before you restore
-  anything: a database may be whole all the same, because SQLite doesn't
-  need every block of a log, or of a page nothing is stored in
-  (`sqlite3 <file> 'PRAGMA integrity_check'` in the tile's terminal says
-  whether it is). If it isn't, a backup brings the file back; nothing else
-  does. Of a person's partition the log and the alert say whose it is and
-  which resource, never a file.
+  anything: a database may be whole all the same (`sqlite3 <file> 'PRAGMA
+  integrity_check'` in the tile's terminal says whether it is). With
+  `journal_mode=WAL` the page that can't be read may be in the log too, and
+  the next checkpoint writes it anew; until then a plain copy of the file
+  fails (`PRAGMA wal_checkpoint(TRUNCATE)` makes one at once). If the database
+  isn't whole, a backup brings the file back; nothing else does. Of a person's
+  partition the log and the alert say whose it is and which resource, never a
+  file.
 - **What is gocryptfs's own in a volume's ciphertext folder**
-  (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the
-  volume's key, wrapped by the vault's; `gocryptfs.diriv`, in each folder,
-  16 bytes the names in it are encrypted with; and `gocryptfs.xbin-undo`, a
-  name xbin's gocryptfs has for blocks that are being written. All else
-  there is what your code stored, under encrypted names. A gocryptfs that
-  doesn't know the last one passes over it, says `could not decrypt entry
-  "gocryptfs.xbin-undo"`, and its `-fsck` counts it as one corrupt entry
-  (exit status 26). A volume whose making was cut short, with a key missing
-  or half written and nothing else in the folder, is made anew at the
-  tile's next start. With anything else in it and no `gocryptfs.conf`
-  nothing is touched, and the tile is held and says why.
+  (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the volume's
+  key, wrapped by the vault's; `gocryptfs.diriv`, in each folder, 16 bytes
+  the names in it are encrypted with; and `gocryptfs.xbin-undo`, the undo
+  log, a megabyte or so at most and encrypted like the files it is for. It is
+  there while the volume is mounted and has a database in use, and a proper
+  unmount removes it. In a volume that isn't mounted it says that the last
+  mount was cut short: leave it where it is, for the next mount needs it, and
+  take it along when you copy the folder. All else there is what your code
+  stored, under encrypted names. A gocryptfs that doesn't know the last one
+  passes over it, says `could not decrypt entry "gocryptfs.xbin-undo"`, and
+  its `-fsck` counts it as one corrupt entry (exit status 26). A volume whose
+  making was cut short, with a key missing or half written and nothing else
+  in the folder, is made anew at the tile's next start. With anything else in
+  it and no `gocryptfs.conf` nothing is touched, and the tile is held and
+  says why.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or
