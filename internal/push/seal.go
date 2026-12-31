@@ -1,7 +1,7 @@
 // Package push delivers notifications from xbind to the xbin app through
 // the push relay (plans/native.md §14): device registrations (a relay
-// handle + the device's X25519 public key, per user × device), end-to-end
-// sealing, an asynchronous sender with retries, rate limits, per-user tile
+// handle, the device's X25519 public key and the secret made with it, per
+// user × device), end-to-end sealing, an asynchronous sender with retries, rate limits, per-user tile
 // mutes, and the sources — POST /api/xbin/notify from tile backends and the
 // ACP agent session events. Wire formats: native/spec/push.md; the relay:
 // relay/README.md.
@@ -17,6 +17,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 // Payload is what a notification says. It is sealed to the device's key;
@@ -99,17 +100,21 @@ type Envelope struct {
 	CT  string `json:"ct"`
 }
 
-// hkdfInfo binds derived keys to this format; a v2 changes it.
-const hkdfInfo = "xbin-push-v1"
+// The two ways an envelope's key is made (kdf); the info binds it to its
+// way. The envelope's v is 1 for both: the relay takes no other, and which
+// it is shows in what opens it.
+const (
+	hkdfInfo       = "xbin-push-v1" // the X25519 agreement alone: apps from before the secret
+	hkdfInfoSecret = "xbin-push-v2" // the registration's secret (exchange.go) before it
+)
 
 var b64 = base64.RawURLEncoding
 
-// Seal encrypts plaintext (the payload's UTF-8 JSON) to a device's X25519
-// public key: an ephemeral X25519 key pair, shared = X25519(ephemeral,
-// recipient), key = HKDF-SHA256(shared, salt = ephemeralPublic ||
-// recipientPublic, info = "xbin-push-v1", 32 bytes), AES-256-GCM with a
-// random 12-byte nonce and no associated data.
-func Seal(recipientPublic, plaintext []byte) (Envelope, error) {
+// Seal encrypts plaintext (the payload's UTF-8 JSON) to a device: an
+// ephemeral X25519 key pair, shared = X25519(ephemeral, recipient), the key
+// by kdf from it and the registration's secret (nil: it has none),
+// AES-256-GCM with a random 12-byte nonce and no associated data.
+func Seal(recipientPublic, secret, plaintext []byte) (Envelope, error) {
 	eph, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		return Envelope{}, err
@@ -118,12 +123,12 @@ func Seal(recipientPublic, plaintext []byte) (Envelope, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return Envelope{}, err
 	}
-	return seal(eph, nonce, recipientPublic, plaintext)
+	return seal(eph, nonce, recipientPublic, secret, plaintext)
 }
 
 // seal is Seal with the randomness supplied (the test vectors).
-func seal(eph *ecdh.PrivateKey, nonce, recipientPublic, plaintext []byte) (Envelope, error) {
-	key, err := deriveKey(eph, recipientPublic)
+func seal(eph *ecdh.PrivateKey, nonce, recipientPublic, secret, plaintext []byte) (Envelope, error) {
+	key, err := deriveKey(eph, recipientPublic, secret)
 	if err != nil {
 		return Envelope{}, err
 	}
@@ -136,7 +141,7 @@ func seal(eph *ecdh.PrivateKey, nonce, recipientPublic, plaintext []byte) (Envel
 }
 
 // deriveKey is the sender side of the key agreement.
-func deriveKey(eph *ecdh.PrivateKey, recipientPublic []byte) ([]byte, error) {
+func deriveKey(eph *ecdh.PrivateKey, recipientPublic, secret []byte) ([]byte, error) {
 	rp, err := ecdh.X25519().NewPublicKey(recipientPublic)
 	if err != nil {
 		return nil, err
@@ -145,14 +150,21 @@ func deriveKey(eph *ecdh.PrivateKey, recipientPublic []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return kdf(shared, eph.PublicKey().Bytes(), recipientPublic)
+	return kdf(secret, shared, eph.PublicKey().Bytes(), recipientPublic)
 }
 
-func kdf(shared, ephemeralPublic, recipientPublic []byte) ([]byte, error) {
-	salt := make([]byte, 0, 64)
-	salt = append(salt, ephemeralPublic...)
-	salt = append(salt, recipientPublic...)
-	return hkdf.Key(sha256.New, shared, salt, hkdfInfo, 32)
+// kdf is HKDF-SHA256 over the X25519 agreement, with ephemeralPublic ||
+// recipientPublic as the salt. With a secret the input is secret || shared,
+// a hybrid shared secret as NIST SP 800-56C Rev. 2 §2 has it (Z || T): who
+// records an envelope needs the secret, which came of ML-KEM-768, and who
+// later gets the secret (it lies on the server) still needs the agreement,
+// whose ephemeral key is gone.
+func kdf(secret, shared, ephemeralPublic, recipientPublic []byte) ([]byte, error) {
+	salt := slices.Concat(ephemeralPublic, recipientPublic)
+	if len(secret) == 0 {
+		return hkdf.Key(sha256.New, shared, salt, hkdfInfo, 32)
+	}
+	return hkdf.Key(sha256.New, slices.Concat(secret, shared), salt, hkdfInfoSecret, 32)
 }
 
 func newAEAD(key []byte) (cipher.AEAD, error) {
@@ -164,8 +176,9 @@ func newAEAD(key []byte) (cipher.AEAD, error) {
 }
 
 // Open is the device side of Seal (the app implements the same; Go has it
-// for tests and tooling).
-func Open(recipient *ecdh.PrivateKey, env Envelope) ([]byte, error) {
+// for tests and tooling): with each of the secrets the device holds, then
+// with none. The tag tells the right one.
+func Open(recipient *ecdh.PrivateKey, env Envelope, secrets ...[]byte) ([]byte, error) {
 	if env.V != 1 {
 		return nil, errors.New("push: unknown envelope version")
 	}
@@ -186,15 +199,20 @@ func Open(recipient *ecdh.PrivateKey, env Envelope) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := kdf(shared, epk, recipient.PublicKey().Bytes())
-	if err != nil {
-		return nil, err
+	for _, secret := range append(slices.Clone(secrets), nil) {
+		key, err := kdf(secret, shared, epk, recipient.PublicKey().Bytes())
+		if err != nil {
+			return nil, err
+		}
+		aead, err := newAEAD(key)
+		if err != nil {
+			return nil, err
+		}
+		if pt, err := aead.Open(nil, nonce, ct, nil); err == nil {
+			return pt, nil
+		}
 	}
-	aead, err := newAEAD(key)
-	if err != nil {
-		return nil, err
-	}
-	return aead.Open(nil, nonce, ct, nil)
+	return nil, errors.New("push: not sealed to this device, or not whole")
 }
 
 // ParsePublicKey decodes a device's X25519 public key (base64url; padding
@@ -211,7 +229,7 @@ func ParsePublicKey(s string) ([]byte, error) {
 	if err != nil || len(raw) != 32 {
 		return nil, errors.New("publicKey: 32 bytes of X25519, base64url")
 	}
-	if _, err := deriveKey(mustEphemeral(), raw); err != nil {
+	if _, err := deriveKey(mustEphemeral(), raw, nil); err != nil {
 		return nil, errors.New("publicKey: not a usable X25519 key")
 	}
 	return raw, nil

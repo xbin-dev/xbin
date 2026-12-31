@@ -68,6 +68,9 @@ type deviceView struct {
 	// fresh handle at the relay and registers again.
 	NeedsNewHandle bool   `json:"needsNewHandle,omitempty"`
 	RelayError     string `json:"relayError,omitempty"` // handle_bound | handle_unknown
+	// SecretID names the secret its pushes are sealed with beside its X25519
+	// key (exchange.go); absent: the key alone
+	SecretID string `json:"secretId,omitempty"`
 	// Live Activities (activity.go): a push-to-start handle is registered;
 	// the agent sessions an activity is registered for
 	PushToStart bool     `json:"pushToStart,omitempty"`
@@ -93,6 +96,9 @@ func view(d Device, epoch string) deviceView {
 	v := deviceView{DeviceID: d.DeviceID, Kinds: k, Created: d.Created, Updated: d.Updated, LastSent: d.LastSent,
 		PushToStart: d.StartHandle != ""}
 	v.AgentStart = d.AgentStartHandle != ""
+	if d.Secret != nil {
+		v.SecretID = d.Secret.ID
+	}
 	v.LastTry, v.LastResult, v.LastWords, v.Sent, v.Failed = d.LastTry, d.LastResult, d.LastWords, d.Sent, d.Failed
 	for _, a := range d.Activities {
 		if a.Session == AgentSession {
@@ -111,9 +117,11 @@ func view(d Device, epoch string) deviceView {
 }
 
 // APIRegister is POST /devices/push {deviceId, handle, publicKey, kinds?,
-// startHandle?}: the app registers (or refreshes) where this user's pushes
-// go (startHandle: the relay's Live Activity handle of its push-to-start
-// token, "" to remove it, absent to keep it — activity.go). The
+// startHandle?, exchange?}: the app registers (or refreshes) where this
+// user's pushes go (startHandle: the relay's Live Activity handle of its
+// push-to-start token, "" to remove it, absent to keep it — activity.go;
+// exchange: a new secret is wanted, the answer's exchange is the workspace's
+// half of it — exchange.go). The
 // registration is bound to the login making it (Device): a device session
 // registers under its own device id only (403 otherwise); any other login's
 // registration ends with that login, and can't take over an enrolled
@@ -132,6 +140,7 @@ func (s *Service) APIRegister(w http.ResponseWriter, r *http.Request) {
 		StartHandle *string  `json:"startHandle"`
 		// the push-to-start handle of the workspace agent's card (D241)
 		AgentStartHandle *string `json:"agentStartHandle"`
+		Exchange         string  `json:"exchange"`
 	}
 	if decode(r, &body) != nil {
 		fail(w, http.StatusBadRequest, "need {deviceId, handle, publicKey, kinds?}")
@@ -187,8 +196,16 @@ func (s *Service) APIRegister(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, wait, "too many push registrations; try later")
 		return
 	}
+	var enc string
+	var next *Secret
+	if body.Exchange != "" {
+		if enc, next, err = exchange(body.Exchange); err != nil {
+			fail(w, http.StatusBadRequest, "exchange: an X-Wing public key (ML-KEM-768 and X25519), 1216 bytes, base64url")
+			return
+		}
+	}
 	d, err := s.st.upsert(Device{User: user, DeviceID: body.DeviceID, Session: session, Handle: body.Handle,
-		PublicKey: b64.EncodeToString(pub), Kinds: kinds}, s.o.Now().Unix(), body.StartHandle, body.AgentStartHandle)
+		PublicKey: b64.EncodeToString(pub), Kinds: kinds, NextSecret: next}, s.o.Now().Unix(), body.StartHandle, body.AgentStartHandle)
 	if errors.Is(err, errDeviceBound) {
 		fail(w, http.StatusConflict, err.Error())
 		return
@@ -197,15 +214,23 @@ func (s *Service) APIRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "could not store the registration: "+err.Error())
 		return
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"device": view(d, s.currentEpoch()), "workspace": s.Workspace(), "enabled": s.Enabled()})
+	out := map[string]any{"device": view(d, s.currentEpoch()), "workspace": s.Workspace(), "enabled": s.Enabled()}
+	if enc != "" {
+		out["exchange"] = enc
+	}
+	server.WriteJSON(w, http.StatusOK, out)
 }
 
-// APIList is GET /devices/push: the caller's registrations.
+// APIList is GET /devices/push?secrets=: the caller's registrations. The app
+// looks at every launch and says with it which secrets it holds (by id,
+// comma-separated); that decides what its own registration's pushes are
+// sealed with (Device.holds).
 func (s *Service) APIList(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.human(w, r)
 	if !ok {
 		return
 	}
+	s.st.phoneHolds(user, auth.PrincipalOf(r), strings.Split(r.URL.Query().Get("secrets"), ","))
 	out := []deviceView{}
 	e := s.currentEpoch()
 	for _, d := range s.devices(user) {
@@ -218,9 +243,9 @@ func (s *Service) APIList(w http.ResponseWriter, r *http.Request) {
 // Features are what this xbind's push plane does beyond push.md's first
 // version, for the app to feature-detect (GET /devices/push): the
 // workspace agent's notifications, their actions' rule, its Live Activity
-// (D241) — and "inbox/1" (inbox.Feature) while the notification inbox is
-// up (D347).
-var Features = []string{"agent-push/1", "agent-actions/1", "agent-activity/1"}
+// (D241), the secret pushes are sealed with (exchange.go) — and "inbox/1"
+// (inbox.Feature) while the notification inbox is up (D347).
+var Features = []string{"agent-push/1", "agent-actions/1", "agent-activity/1", "push-secret/1"}
 
 // APIUnregister is DELETE /devices/push/{deviceId}.
 func (s *Service) APIUnregister(w http.ResponseWriter, r *http.Request) {
