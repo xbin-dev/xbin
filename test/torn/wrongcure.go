@@ -4,7 +4,9 @@ package main
 // Each stands in for a gocryptfs that has it: a program with the same command
 // line that looks for unreadable blocks before the volume is served, makes
 // those read as empty that its rule names, and then becomes the real program.
-// (A block of zeros in the ciphertext is a hole and reads as zeros.)
+// (A block of zeros in the ciphertext is a hole and reads as zeros.) One that
+// keeps an undo log is told to keep none, or it would have put all right before
+// the stand-in looks.
 
 import (
 	"fmt"
@@ -32,25 +34,34 @@ func wrongCure(args []string) error {
 	}
 	rule, bin, args := args[0], args[1], args[2:]
 	if n := len(args); slices.Contains(args, "-fg") {
-		if err := emptyUnreadable(rule == "any", bin, args[n-2], args[n-1]); err != nil {
+		more, err := emptyUnreadable(rule == "any", bin, args[n-2], args[n-1])
+		if err != nil {
 			return err
 		}
+		args = append(more, args...)
 	}
 	return syscall.Exec(bin, append([]string{bin}, args...), os.Environ())
 }
 
 // emptyUnreadable opens the volume cipher beside the folder view, looks what
-// can't be read, and closes it again.
-func emptyUnreadable(any bool, bin, cipher, view string) error {
+// can't be read, and closes it again. more is what the program has to be told.
+func emptyUnreadable(any bool, bin, cipher, view string) (more []string, err error) {
 	dir, err := os.MkdirTemp(filepath.Dir(view), "cure")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(dir)
 	p, err := look(bin, dir, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	if p.undo {
+		p.more = append(p.more, "-xbin-no-undo")
+	}
+	return p.more, zeroUnreadable(p, any, dir, cipher)
+}
+
+func zeroUnreadable(p *program, any bool, dir, cipher string) error {
 	look := filepath.Join(dir, "view")
 	if err := os.Mkdir(look, 0o700); err != nil {
 		return err
