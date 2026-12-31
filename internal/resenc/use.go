@@ -69,6 +69,7 @@ type view struct {
 type leftover struct {
 	server Server
 	said   bool // that somebody uses it, or nobody is to be blamed
+	slow   bool // it was said that it takes long to end
 }
 
 func (vol *volume) mount() Mount {
@@ -80,11 +81,14 @@ func (m *Manager) volumeOf(scopeKey, name string) *volume {
 	key := scopeKey + "/" + name
 	vol := m.volumes[key]
 	if vol == nil {
-		vol = &volume{scopeKey: scopeKey, name: name, key: key, cipher: absPath(m.CipherDir(scopeKey, name)), dir: absPath(m.MountDir(scopeKey, name)),
-			work: make(chan struct{}, 1), holds: map[*Held]bool{}}
+		vol = newVolume(scopeKey, name, key, absPath(m.CipherDir(scopeKey, name)), absPath(m.MountDir(scopeKey, name)))
 		m.volumes[key] = vol
 	}
 	return vol
+}
+
+func newVolume(scopeKey, name, key, cipher, dir string) *volume {
+	return &volume{scopeKey: scopeKey, name: name, key: key, cipher: cipher, dir: dir, work: make(chan struct{}, 1), holds: map[*Held]bool{}}
 }
 
 // take takes vol's work, waiting for d at most (0: not at all); let gives it
@@ -232,9 +236,26 @@ func (m *Manager) Use(v Volume, who string, wait time.Duration, admit func() err
 		return nil, fmt.Errorf("resource %q/%q: not a plain path segment — refused", v.ScopeKey, v.Name)
 	}
 	m.mu.Lock()
-	vol := m.volumeOf(v.ScopeKey, v.Name)
-	h := &Held{Dir: m.MountDir(v.ScopeKey, v.Name), m: m, vol: vol, who: who, epoch: m.epoch}
-	vol.holds[h] = true // the count first, then the look
+	h := m.count(m.volumeOf(v.ScopeKey, v.Name), who)
+	m.mu.Unlock()
+	h.Dir = m.MountDir(v.ScopeKey, v.Name)
+	if err := m.enter(h, v, wait, admit); err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
+// count counts vol as who's (mu held). It comes before every look at whether he
+// may have it.
+func (m *Manager) count(vol *volume, who string) *Held {
+	h := &Held{Dir: vol.dir, m: m, vol: vol, who: who, epoch: m.epoch}
+	vol.holds[h] = true
+	return h
+}
+
+// enter has h's volume mounted as v wants it, or lets h go.
+func (m *Manager) enter(h *Held, v Volume, wait time.Duration, admit func() error) error {
+	m.mu.Lock()
 	err := m.refusal(h)
 	m.mu.Unlock()
 	if err == nil && admit != nil {
@@ -246,9 +267,8 @@ func (m *Manager) Use(v Volume, who string, wait time.Duration, admit func() err
 	}
 	if err != nil {
 		h.Release()
-		return nil, err
 	}
-	return h, nil
+	return err
 }
 
 // refusal is why h doesn't get its volume now (mu held). It is asked again
@@ -376,8 +396,9 @@ func (m *Manager) mount(h *Held, v Volume) error {
 	m.out(func() {
 		m.step("use: before the mount")
 		w := View{ScopeKey: vol.scopeKey, Name: vol.name, Cipher: vol.cipher, Dir: vol.dir, Password: pw, SingleTenant: v.SingleTenant, ReadOnly: v.readOnly}
-		if server, err = m.kernel.Mount(w); errors.Is(mountLimitErr(err), ErrMountLimit) && len(m.closeWhere(roomAtLimit, nil)) > 0 {
-			server, err = m.kernel.Mount(w)
+		if server, err = m.kernel.Mount(w); errors.Is(mountLimitErr(err), ErrMountLimit) {
+			m.closeWhere(roomAtLimit, nil)
+			server, err = m.kernel.Mount(w) // (also if it closed none: who mounts beside may have)
 		}
 		m.step("use: mounted, nobody told")
 	})
@@ -494,15 +515,23 @@ func (m *Manager) alone(vol *volume) error {
 	return nil
 }
 
-// uncounted says, once for each, that a gocryptfs serves on although nobody
-// has its view (Lost), and answers who that is.
-func (m *Manager) uncounted(vol *volume, still []*leftover) (by string) {
-	by = "a program that xbind doesn't know"
+// uncounted says what the matter is with vol, whose view nobody has and which
+// these gocryptfs serve still, and says it in the log, once for each. Either
+// somebody uses it who didn't say so, and then he is named and counts (Lost);
+// or it only takes its time to end.
+func (m *Manager) uncounted(vol *volume, still []*leftover) (why string) {
+	why = "the gocryptfs of " + vol.key + " hasn't ended yet"
 	for _, l := range still {
-		if users := l.server.Users(); len(users) > 0 {
-			by = strings.Join(users, ", ")
+		by := strings.Join(l.server.Users(), ", ")
+		if by != "" {
+			why = vol.key + " is still in use by " + by
 		}
-		if !l.said {
+		switch {
+		case l.said, l.slow && by == "":
+		case by == "":
+			l.slow = true
+			slog.Warn("resource encryption: the gocryptfs of a volume that was unmounted takes long to end, as on a slow disk or a very busy machine", "volume", vol.key)
+		default:
 			l.said = true
 			m.mu.Lock()
 			m.lost++
@@ -510,7 +539,7 @@ func (m *Manager) uncounted(vol *volume, still []*leftover) (by string) {
 			slog.Error("resource encryption: a volume that was unmounted is still in use by somebody xbind doesn't count; its next mount ends that", "volume", vol.key, "by", by)
 		}
 	}
-	return by
+	return why
 }
 
 // out runs f with mu free, for who holds it: f takes its time, or calls out.
@@ -576,7 +605,9 @@ func (h *Held) Drop() {
 // the middle ends a walk early, and without an error. And who gave the view
 // to a sandbox, once that has made its binds: with an error it may have bound
 // the view that somebody else had mounted since, in his mode and not in h's,
-// and has to be ended.
+// or the bare folder that is there while he mounts it, and has to be ended.
+// Best before anything runs in it: what it writes to the bare folder lies on
+// the disk in plain.
 func (h *Held) Err() error {
 	h.m.mu.Lock()
 	defer h.m.mu.Unlock()

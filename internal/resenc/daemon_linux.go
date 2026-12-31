@@ -101,14 +101,19 @@ func own(pid int) bool {
 	return err == nil && os.SameFile(its, mine)
 }
 
+// daemonNear is how many of the numbers after a gocryptfs are looked at for its
+// daemon first.
+const daemonNear = 1000
+
 // daemonAfter finds the daemon of cipher that the gocryptfs with the number
 // first has just forked. It forks it before anything else, and numbers are
 // given out in their order, so it is one of the next few dozen. Only where it
-// isn't, because the numbers began anew, is every process looked at: that
-// takes 68 ms where there are four thousand.
+// isn't, because the numbers began anew or a thousand other processes began
+// meanwhile, is every process looked at: that takes 68 ms where there are four
+// thousand.
 func daemonAfter(first int, cipher string) *daemon {
 	ours := func(c string) bool { return c == cipher }
-	for pid := first + 1; pid < first+1000; pid++ {
+	for pid := first + 1; pid < first+daemonNear; pid++ {
 		if d := daemonOf(pid, ours); d != nil {
 			return d
 		}
@@ -211,9 +216,10 @@ var killGrace = 10 * time.Second
 // whoever uses the view gets errors, and the gocryptfs finishes the writes it
 // is at and ends by itself, in a few milliseconds. A SIGKILL can come in the
 // middle of a write and leave a block that never decrypts again: 5 files of
-// 40 that were being written to, where this left none.
+// 40 that were being written to, where this left none. One whose view nobody
+// has any more is given the same time.
 func (d *daemon) End() error {
-	if d.Wait(0) || d.abort() && d.Wait(killGrace) {
+	if d.Wait(0) || (d.abort() || !d.used()) && d.Wait(killGrace) {
 		return nil
 	}
 	if d.fd >= 0 {
@@ -256,21 +262,47 @@ func (d *daemon) noteView(dir string) {
 	}
 }
 
-// abort has the kernel end d's connection; false where it can't be done. A
-// number is given to another mount once its own is gone, an inode isn't: so
-// the folder is opened, and only written to if it is the one that was noted.
-func (d *daemon) abort() bool {
+// connection opens the folder of d's connection; nil where there is none, or
+// none is known. A number is given to another mount once its own is gone, an
+// inode isn't: so the folder is opened, and is only d's if it is the one that
+// was noted.
+func (d *daemon) connection() *os.File {
 	if d.conn == 0 {
-		return false
+		return nil
 	}
 	dir, err := os.Open(filepath.Join(fuseConnections, strconv.Itoa(int(d.dev))))
 	if err != nil {
+		return nil
+	}
+	if fi, err := dir.Stat(); err != nil || fi.Sys().(*syscall.Stat_t).Ino != d.conn {
+		_ = dir.Close()
+		return nil
+	}
+	return dir
+}
+
+// used says whether anybody can have d's view still, or that can't be said: the
+// kernel ends a connection with the last mount and the last open file of its
+// view.
+func (d *daemon) used() bool {
+	if d.conn == 0 {
+		return true
+	}
+	dir := d.connection()
+	if dir == nil {
+		return false
+	}
+	_ = dir.Close()
+	return true
+}
+
+// abort has the kernel end d's connection; false where it can't be done.
+func (d *daemon) abort() bool {
+	dir := d.connection()
+	if dir == nil {
 		return false
 	}
 	defer dir.Close()
-	if fi, err := dir.Stat(); err != nil || fi.Sys().(*syscall.Stat_t).Ino != d.conn {
-		return false
-	}
 	fd, err := unix.Openat(int(dir.Fd()), "abort", unix.O_WRONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false
@@ -292,7 +324,7 @@ var usersLook = 500 * time.Millisecond
 // whoever serves it. It takes a second at most: somebody waits for the volume,
 // and there can be hundreds of namespaces.
 func (d *daemon) Users() (out []string) {
-	if d.dev == 0 {
+	if d.dev == 0 || !d.used() { // (unused, its number is another mount's by now, and that one's users are not d's)
 		return nil
 	}
 	pids := processes()

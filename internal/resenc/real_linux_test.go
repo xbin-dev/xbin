@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -56,29 +57,44 @@ func TestNoSearchThroughAllProcesses(t *testing.T) {
 	m, _ := testManager(t)
 	t.Cleanup(m.Close)
 	realUse(t, m, realDB, "a start").Release()
-	before, tables := searches.Load(), TableReads()
+	tables := TableReads()
 	const n = 8
 	for range n {
 		if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 || m.Mounted("apps~x", "db") {
 			t.Fatalf("closed %v", got)
 		}
+		before, last := searches.Load(), lastPid(t)
 		h := realUse(t, m, realDB, "a start")
+		// it is needed where so many processes began meanwhile, on the whole
+		// machine, that the daemon isn't among the next ones, or where their
+		// numbers began anew
+		if began := lastPid(t) - last; searches.Load() != before && began >= 0 && began < daemonNear {
+			t.Errorf("a mount went through all processes, though only %d began beside it", began)
+		}
 		if len(gocryptfsOn(t, m.CipherDir("apps~x", "db"))) != 1 || h.Err() != nil {
 			t.Fatalf("mounted: %v", h.Err())
 		}
 		h.Release()
 	}
-	// one may be needed: when the numbers of processes begin anew between a
-	// gocryptfs and its daemon
-	if got := searches.Load() - before; got > 1 {
-		t.Errorf("%d mounts and unmounts went through all processes %d times", n, got)
-	}
 	if got := TableReads() - tables; got != 0 {
-		t.Errorf("…and read the table of mounts %d times", got)
+		t.Errorf("%d mounts and unmounts read the table of mounts %d times", n, got)
 	}
 	if m.Lost() != 0 {
 		t.Errorf("Lost() = %d", m.Lost())
 	}
+}
+
+// lastPid is the number of the process that was started last.
+func lastPid(t *testing.T) (pid int) {
+	t.Helper()
+	b, err := os.ReadFile("/proc/loadavg")
+	if f := strings.Fields(string(b)); err == nil && len(f) == 5 {
+		pid, err = strconv.Atoi(f[4])
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pid
 }
 
 // A view whose gocryptfs died is mounted anew at the next use, which today's
@@ -140,6 +156,12 @@ func TestPlainFilesGoAside(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(root, ".xbin", "resenc-left")); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("its folder: %v, %v", fi, err)
 	}
+	// its name has room for the longest one a volume can have
+	far := Volume{Label: "far", ScopeKey: ".partitions/apps~" + strings.Repeat("n", 200) + "/main/u-0123456789abcdef0123456789abcdef/fs", Name: "db"}
+	if err := os.MkdirAll(filepath.Join(m.MountDir(far.ScopeKey, far.Name), "logs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realUse(t, m, far, "a start").Release()
 }
 
 // A gocryptfs that doesn't answer is ended after mountLimit, with the daemon
@@ -291,7 +313,7 @@ func TestEndedUnderAWriter(t *testing.T) {
 	if d.conn == 0 {
 		t.Skip("the kernel's list of FUSE connections isn't there (" + fuseConnections + ")")
 	}
-	b, err := newBox(root, h.Dir, "f", `head -c 200000 /dev/zero > z; while head -c 200000 /dev/zero | dd of=z conv=notrunc bs=200000 2>/dev/null; do echo o; done; echo F ended`)
+	b, err := newBox(root, h, "f", `head -c 200000 /dev/zero > z; while head -c 200000 /dev/zero | dd of=z conv=notrunc bs=200000 2>/dev/null; do echo o; done; echo F ended`)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -309,6 +331,9 @@ func TestEndedUnderAWriter(t *testing.T) {
 	other := &daemon{pid: d.pid, fd: -1, dev: d.dev, conn: d.conn + 1} // the number is another connection's by now
 	if other.abort() || !d.Alive() {
 		t.Error("a connection that only has the number was ended")
+	}
+	if by := other.Users(); len(by) > 0 {
+		t.Errorf("who has the mount that has the number now is named: %v", by)
 	}
 	next := realUse(t, m, realDB, "a start")
 	defer next.Release()
@@ -328,7 +353,7 @@ func TestASealUnderAWriter(t *testing.T) {
 	m, root := testManager(t)
 	t.Cleanup(m.Close)
 	h := realUse(t, m, realDB, "a start")
-	b, err := newBox(root, h.Dir, "f", `while :; do if echo line >> "$3"; then echo o; else echo F; exit 0; fi; done`)
+	b, err := newBox(root, h, "f", `while :; do if echo line >> "$3"; then echo o; else echo F; exit 0; fi; done`)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -367,7 +392,7 @@ func TestEndsByItself(t *testing.T) {
 	if d.conn == 0 {
 		t.Skip("the kernel's list of FUSE connections isn't there (" + fuseConnections + ")")
 	}
-	b, err := newBox(root, h.Dir, "f", `while :; do echo line >> "$3" && echo o || echo F; done`)
+	b, err := newBox(root, h, "f", `while :; do echo line >> "$3" && echo o || echo F; done`)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -380,6 +405,49 @@ func TestEndsByItself(t *testing.T) {
 		t.Errorf("the gocryptfs that was ended under a sandbox: %v, signal %v (%v)", how.ExitStatus(), how.Signal(), err)
 	}
 	if err := d.End(); err != nil { // again: it is gone
+		t.Error(err)
+	}
+}
+
+// A gocryptfs that hasn't ended when its volume is mounted again, though nobody
+// has its view any more, finishes what it is at: it is waited for, not killed.
+// (It stands still here, as it does behind a slow disk.)
+func TestASlowEndIsWaitedFor(t *testing.T) {
+	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
+		t.Skip(err)
+	}
+	defer unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0)
+	m, _ := testManager(t)
+	t.Cleanup(m.Close)
+	h := realUse(t, m, realDB, "a start")
+	d := h.view.server.(*daemon)
+	if d.conn == 0 {
+		t.Skip("the kernel's list of FUSE connections isn't there (" + fuseConnections + ")")
+	}
+	if err := syscall.Kill(d.pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	h.Release()
+	defer SetGraces(0, busyGrace)()
+	if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 || m.Lost() != 0 || d.used() || d.Users() != nil {
+		t.Errorf("closed %v, Lost() = %d, used %v by %v", got, m.Lost(), d.used(), d.Users())
+	}
+	next := make(chan error, 1)
+	go func() {
+		h, err := m.Use(realDB, "a start", 0, nil)
+		if err == nil {
+			h.Release()
+		}
+		next <- err
+	}()
+	if err := syscall.Kill(d.pid, syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	var how syscall.WaitStatus
+	if _, err := syscall.Wait4(d.pid, &how, 0, nil); err != nil || !how.Exited() {
+		t.Errorf("how it ended: %v, signal %v (%v)", how.ExitStatus(), how.Signal(), err)
+	}
+	if err := <-next; err != nil {
 		t.Error(err)
 	}
 }
@@ -479,15 +547,23 @@ type box struct {
 	said         string
 }
 
-func newBox(root, view, name, work string) (*box, error) {
+// Its work begins once it is known that what it has bound is h's view and not
+// the bare folder, which is there for a moment while a volume is mounted: what
+// it wrote there would lie on the disk in plain.
+func newBox(root string, h *Held, name, work string) (*box, error) {
 	bind, err := os.MkdirTemp(root, "box-")
 	if err != nil {
 		return nil, err
 	}
-	b := &box{read: make(chan struct{}), cmd: exec.Command("sh", "-c", `mount --bind "$1" "$2" && cd "$2" && echo ready || exit 9; `+work, "sh", view, bind, name)}
+	b := &box{read: make(chan struct{}), cmd: exec.Command("sh", "-c", `mount --bind "$1" "$2" && cd "$2" && echo ready && read -r go || exit 9; `+work, "sh", h.Dir, bind, name)}
 	b.cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
 		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}}
+	in, err := b.cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
 	out, err := b.cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -514,7 +590,12 @@ func newBox(root, view, name, work string) (*box, error) {
 		b.stop()
 		return nil, errors.New("the sandbox couldn't bind the view")
 	}
-	return b, nil
+	if err := h.Err(); err != nil {
+		b.stop()
+		return nil, fmt.Errorf("the sandbox bound something else: %w", err)
+	}
+	_, err = io.WriteString(in, "go\n")
+	return b, err
 }
 
 // stop ends the box, waits until its last process is gone, and says what it
@@ -536,12 +617,13 @@ func (b *box) stop() (done, failed int, said string) {
 func TestRealStorm(t *testing.T) {
 	m, root := stopFDManager(t)
 	t.Cleanup(m.Close)
-	realUse(t, m, realDB, "a start").Drop()
-	b, err := newBox(root, root, "", "")
+	h := realUse(t, m, realDB, "a start")
+	b, err := newBox(root, h, "", "")
 	if err != nil {
 		t.Skip(err)
 	}
 	b.stop()
+	h.Drop()
 	single := realDB
 	single.SingleTenant = true
 	modes := true
@@ -551,6 +633,9 @@ func TestRealStorm(t *testing.T) {
 	} else {
 		h.Drop()
 	}
+	// however long a machine takes that has other things to do
+	defer SetSealWait(time.Minute)()
+	defer SetGraces(time.Minute, busyGrace)()
 	secs := 4
 	if s := os.Getenv("XBIN_STORM_SECS"); s != "" {
 		if secs, err = strconv.Atoi(s); err != nil {
@@ -607,16 +692,14 @@ func TestRealStorm(t *testing.T) {
 			}
 			defer h.Release()
 			file := fmt.Sprint("f", boxes.Add(1))
-			b, err := newBox(root, h.Dir, file, `while :; do if e=$( { echo line >> "$3"; } 2>&1 ); then echo o; else echo "F $e"; fi; done`)
+			b, err := newBox(root, h, file, `while :; do if e=$( { echo line >> "$3"; } 2>&1 ); then echo o; else echo "F $e"; fi; done`)
 			if err != nil {
 				if calm(since) {
 					bad("%v", err)
 				}
 				return
 			}
-			if h.Err() == nil {
-				time.Sleep(time.Duration(20+rand.IntN(300)) * time.Millisecond)
-			}
+			time.Sleep(time.Duration(20+rand.IntN(300)) * time.Millisecond)
 			done, failed, said := b.stop()
 			lines.Add(int64(done))
 			if failed > 0 && calm(since) {

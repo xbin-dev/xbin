@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/resenc"
 )
@@ -42,22 +43,70 @@ func TestProbe(t *testing.T) {
 	}
 }
 
-// A deleted tile's view that couldn't be taken down, because a program on the
-// host had it open, is taken down before the next one is mounted there: never
-// two gocryptfs on one ciphertext, and a seal still finds the first.
-func TestAViewForOneThatStayed(t *testing.T) {
-	defer resenc.SetGraces(0, 0)()
-	r := newRig(t)
-	r.use(resenc.Volume{Label: key(db), ScopeKey: db.ScopeKey, Name: db.Name}, "apps/x").Drop()
-	at := filepath.Join(t.TempDir(), "view")
-	view := func() func() error {
-		t.Helper()
-		done, err := r.MountView(key(db), r.CipherDir("apps~x", "db"), at)
+// views are a deleted tile's volume, ready to be looked at, and MountView of it
+// at one place.
+func (r *rig) views(v resenc.Volume, at string) (view func() func() error) {
+	r.t.Helper()
+	r.use(resenc.Volume{Label: key(v), ScopeKey: v.ScopeKey, Name: v.Name}, "apps/x").Drop()
+	return func() func() error {
+		r.t.Helper()
+		done, err := r.MountView(key(v), r.CipherDir(v.ScopeKey, v.Name), at)
 		if err != nil {
-			t.Fatal(err)
+			r.t.Fatal(err)
 		}
 		return done
 	}
+}
+
+// Two downloads of a deleted tile at once: both read its volume to the end, in
+// one view that the last one takes down. The place is another volume's in a
+// download of one person's part, who gets an error there and nobody else's
+// files.
+func TestAViewForTwo(t *testing.T) {
+	r := newRig(t)
+	at := filepath.Join(t.TempDir(), "view")
+	view, other := r.views(db, at), r.views(files, at)
+	first, second := view(), view()
+	reads, err := r.k.Bind(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err := r.MountView(key(files), r.CipherDir(files.ScopeKey, files.Name), at); err == nil {
+		t.Errorf("another volume's view at the same place: %v", done())
+	}
+	if err := first(); err != nil || reads.Write() != nil || !r.k.Mounted(at) {
+		t.Errorf("the first one is done, %v: the second one reads %v, mounted %v", err, reads.Write(), r.k.Mounted(at))
+	}
+	reads.Close()
+	if err := second(); err != nil || r.k.Mounted(at) || r.Count() != 0 {
+		t.Errorf("both are done: %v, mounted %v, %d views", err, r.k.Mounted(at), r.Count())
+	}
+	// one that stayed until the idle pass took it is in nobody's way
+	third := view()
+	closed, err := r.k.OpenFile(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resenc.SetGraces(0, 0)()
+	if third() == nil {
+		t.Fatal("it was taken down under who has it open")
+	}
+	closed()
+	r.CloseIdle(r.later(time.Hour))
+	if err := other()(); err != nil {
+		t.Errorf("another volume's view at the place, once it is free: %v", err)
+	}
+}
+
+// A deleted tile's view that couldn't be taken down, because a program on the
+// host had it open, is there for the next one: never two gocryptfs on one
+// ciphertext, and a seal still finds it.
+func TestAViewForOneThatStayed(t *testing.T) {
+	defer resenc.SetGraces(0, 0)()
+	r := newRig(t)
+	at := filepath.Join(t.TempDir(), "view")
+	view := r.views(db, at)
+	mounts := r.k.Mounts()
 	done := view()
 	closed, err := r.k.OpenFile(at)
 	if err != nil {
@@ -66,9 +115,20 @@ func TestAViewForOneThatStayed(t *testing.T) {
 	if done() == nil || !r.k.Mounted(at) {
 		t.Fatal("it was taken down under who has it open")
 	}
-	r.k.Sealing(true) // who has it open loses it: that is meant
-	if done = view(); done() != nil || r.k.Mounted(at) {
-		t.Error("the next one stays")
+	if done = view(); r.k.Mounts() != mounts+1 {
+		t.Errorf("mounted %d times", r.k.Mounts()-mounts)
+	}
+	closed()
+	if err := done(); err != nil || r.k.Mounted(at) {
+		t.Errorf("once it is free: %v, mounted %v", err, r.k.Mounted(at))
+	}
+	done = view()
+	if closed, err = r.k.OpenFile(at); err != nil || done() == nil {
+		t.Fatal("it was taken down under who has it open", err)
+	}
+	r.k.Sealing(true)
+	if err := r.UnmountAll(); err != nil || r.k.Mounted(at) || r.k.Serves(r.CipherDir(db.ScopeKey, db.Name)) {
+		t.Errorf("a seal: %v, mounted %v", err, r.k.Mounted(at))
 	}
 	closed()
 }

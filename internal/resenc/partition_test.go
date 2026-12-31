@@ -81,7 +81,7 @@ func TestKinds(t *testing.T) {
 	}
 	was := runtime.GOMAXPROCS(0)
 	defer runtime.GOMAXPROCS(was)
-	for cpus, want := range map[int]int{1: 2, 8: 2, 32: 8} {
+	for cpus, want := range map[int]int{1: 8, 2: 8, 32: 8, 64: 16} {
 		runtime.GOMAXPROCS(cpus)
 		if got := mountPlaces(); got[cheap] != want || got[dear] != 2 {
 			t.Errorf("on %d processors %d and %d mount at a time, want %d and 2", cpus, got[cheap], got[dear], want)

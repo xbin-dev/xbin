@@ -85,7 +85,9 @@ func (m *Manager) Exclude(folders []string, act string, wait time.Duration) (don
 		vols := slices.DeleteFunc(m.in(folders), func(vol *volume) bool { return vol.view == nil && len(vol.left) == 0 })
 		m.out(func() {
 			m.step("act: nobody has it")
-			err = errors.Join(each(vols, m.empty), m.nothingMounted(folders))
+			if err = each(vols, m.empty); err == nil {
+				err = m.nothingMounted(folders)
+			}
 		})
 	}
 	if err != nil {
@@ -125,7 +127,7 @@ func (m *Manager) empty(vol *volume) error {
 	if len(still) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s is still in use by %s, so nothing was touched", vol.key, m.uncounted(vol, still))
+	return fmt.Errorf("%s, so nothing was touched", m.uncounted(vol, still))
 }
 
 // nothingMounted is an error if something is mounted in folders all the same:

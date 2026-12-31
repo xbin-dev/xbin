@@ -570,6 +570,36 @@ func TestRoomAtTheLimit(t *testing.T) {
 	}
 }
 
+// Two meet the limit at once, and the first one closes all that nobody has: the
+// second one finds none to close, and takes the room that the first one left.
+func TestRoomThatSomebodyElseMade(t *testing.T) {
+	r := newRig(t)
+	const limit = 2
+	quiet := []resenc.Volume{{Label: "q", ScopeKey: "apps~x", Name: "q1"}, {Label: "q", ScopeKey: "apps~x", Name: "q2"}}
+	for _, v := range quiet {
+		r.use(v, "apps/x").Release()
+	}
+	first := func() *resenc.Held { return nil }
+	r.k.Fail = func(v resenc.View) error {
+		if len(r.k.MountedUnder(r.MountDir("apps~x", ""))) < limit {
+			return nil
+		}
+		if v.Name == "files" { // it is refused now, and before it can do anything about it the other one has made room
+			once := first
+			first = func() *resenc.Held { return nil }
+			if h := once(); h != nil {
+				t.Cleanup(h.Release)
+			}
+		}
+		return errors.New("fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf")
+	}
+	first = func() *resenc.Held { return r.use(db, "apps/x") }
+	r.use(files, "apps/x").Release()
+	if n := r.Count(); n != limit {
+		t.Errorf("%d mounted, want the two that were asked for", n)
+	}
+}
+
 // The views are counted as they are made and end, without a look at the
 // system: how many are mounted now.
 func TestMountsCounted(t *testing.T) {
@@ -688,6 +718,26 @@ func TestUncounted(t *testing.T) {
 	m.Close()
 	if w := strings.Join(k.Wrong(), "\n"); strings.Count(w, "unmounted under 1") != 1 || strings.Count(w, "ended under 1") != 1 || strings.Contains(w, "second") {
 		t.Errorf("what the stand-in saw:\n%s", w)
+	}
+}
+
+// A gocryptfs that takes its time to end, once nobody has its view, is nobody's
+// use: no error in the log, no count. An act touches nothing before it is gone
+// and says why, and the next mount comes after it.
+func TestASlowEnd(t *testing.T) {
+	t.Cleanup(resenc.SetGraces(0, 0)) // (put back after the Manager's end, which would wait, too)
+	r := newRig(t)
+	r.k.Lingers = time.Hour // longer than anybody waits
+	r.use(db, "apps/x").Release()
+	if got := r.CloseIdle(r.later(time.Hour)); len(got) != 1 || r.Lost() != 0 {
+		t.Errorf("closed %v, Lost() = %d", got, r.Lost())
+	}
+	if _, err := r.Exclude([]string{"apps~x"}, "a reset", 0); err == nil || !strings.Contains(err.Error(), "hasn't ended yet, so nothing was touched") {
+		t.Errorf("an act beside it: %v", err)
+	}
+	r.use(db, "apps/x").Release()
+	if r.Lost() != 0 || r.k.Mounts() != 2 {
+		t.Errorf("the next mount: Lost() = %d after %d mounts", r.Lost(), r.k.Mounts())
 	}
 }
 
