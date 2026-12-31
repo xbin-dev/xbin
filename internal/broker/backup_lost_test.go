@@ -232,6 +232,33 @@ func TestACutArchiveIsNotKept(t *testing.T) {
 	}
 }
 
+// An archiver that is down fails every tile's backup: that is one alert, not one
+// for each. A sealed vault is none.
+func TestManyFailedBackupsAreOneAlert(t *testing.T) {
+	f := newActFx(t)
+	why := fmt.Errorf("archiver apps/archiver: bucket unreachable")
+	tiles := []string{fxCalendar, fxEmail, fxAgent, fxChat, fxShop, fxPlain}
+	for _, tile := range tiles[:5] {
+		f.b.scheduledBackupDone(tile, tile, why)
+	}
+	if got := alertsOf(t, f.b, "backup-failed"); len(got) != 5 {
+		t.Errorf("five: %q", got)
+	}
+	f.b.scheduledBackupDone(tiles[5], tiles[5], why)
+	want := []string{": 6 scheduled backups failed. One of them: The scheduled backup of apps/agent failed: archiver apps/archiver: bucket unreachable"}
+	if got := alertsOf(t, f.b, "backup-failed"); !slices.Equal(got, want) {
+		t.Errorf("six: %q, want %q", got, want)
+	}
+	for _, tile := range tiles {
+		f.b.scheduledBackupDone(tile, tile, nil)
+	}
+	f.b.barrier.Seal()
+	f.b.scheduledBackupDone(fxCalendar, fxCalendar, errVaultSealed)
+	if got := alertsOf(t, f.b, "backup-failed"); len(got) != 0 {
+		t.Errorf("sealed: %q", got)
+	}
+}
+
 // The alerts of a tile that is deleted, or renamed, end with it.
 func TestTheAlertsOfATileThatIsGone(t *testing.T) {
 	f := sealFx(t)

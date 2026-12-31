@@ -67,13 +67,24 @@ func (as *backupAlerts) list() (out []backupAlert) {
 	return out
 }
 
-// backupTroubles are the alerts about backups of tiles that are still there.
+// backupTroubles are the alerts about backups of tiles that are still there: a
+// line each, or one for all of a kind where they are many. An archiver that is
+// down fails every tile's.
 func (b *Broker) backupTroubles() (out []Alert) {
-	for _, a := range b.backupAlerts.list() {
-		if _, ok := b.Reg.Component(a.Tile); ok {
-			out = append(out, a.Alert)
+	all := b.backupAlerts.list()
+	for kind, words := range map[string]string{alertBackupFailed: "scheduled backups failed", alertBackupLacks: "of the last backups aren't whole"} {
+		var of []Alert
+		for _, a := range all {
+			if _, ok := b.Reg.Component(a.Tile); ok && a.Kind == kind {
+				of = append(of, a.Alert)
+			}
 		}
+		if n := len(of); n > mostNamed {
+			of = []Alert{{Level: "warn", Kind: kind, Message: fmt.Sprintf("%d %s. One of them: %s", n, words, of[0].Message)}}
+		}
+		out = append(out, of...)
 	}
+	slices.SortStableFunc(out, func(a, b Alert) int { return strings.Compare(a.Kind, b.Kind) })
 	return out
 }
 
@@ -111,13 +122,17 @@ func (b *Broker) noteArchived(provider string, s archiveSeal, key, v string, los
 }
 
 // scheduledBackupDone sets or ends the alert about the scheduled backup of
-// what: a tile, a deployment of it, its people's partitions.
+// what: a tile, a deployment of it, its people's partitions. While the vault is
+// sealed there is none, which is no news of any tile.
 func (b *Broker) scheduledBackupDone(tile, what string, err error) {
 	if err == nil {
 		b.backupAlerts.set("failed "+what, nil)
 		return
 	}
 	slog.Warn("scheduled backup failed", "of", what, "err", err)
+	if b.vaultSealed() {
+		return
+	}
 	b.backupAlerts.set("failed "+what, &backupAlert{Alert: Alert{Level: "warn", Kind: alertBackupFailed, Tile: tile,
 		Message: "The scheduled backup of " + what + " failed: " + err.Error()}})
 }
