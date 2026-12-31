@@ -312,19 +312,20 @@ func (b *Broker) openDataArchive(provider, comp string, m backup.Manifest) (r *b
 }
 
 // extractMember answers one member of comp's archive version: POST /restore
-// with file. xbind reads every archive itself — an archiver can't parse a
+// with file; and, in words, which blocks of it are zeros because they couldn't
+// be read. xbind reads every archive itself — an archiver can't parse a
 // sealed one — following a split main archive's data pointer for data/….
-func (b *Broker) extractMember(comp, version, name string) ([]byte, int, error) {
+func (b *Broker) extractMember(comp, version, name string) (data []byte, lacks string, code int, err error) {
 	comp = strings.Trim(strings.TrimSpace(comp), "/")
 	if err := sealedNone(comp, "its backup is restored whole; a file is never read out of it"); err != nil {
 		// its archive is its data, which only the component reads (D227):
 		// refused here, where a member would be read out, whatever the
 		// handler checked
-		return nil, http.StatusBadRequest, err
+		return nil, "", http.StatusBadRequest, err
 	}
 	provider := b.archiveProvider(comp)
 	if provider == "" {
-		return nil, http.StatusBadGateway, fmt.Errorf("no archiver bound for %q", comp)
+		return nil, "", http.StatusBadGateway, fmt.Errorf("no archiver bound for %q", comp)
 	}
 	body, err := b.fetchArchive(context.Background(), provider, backupKey(comp), version)
 	if err != nil {
@@ -332,52 +333,52 @@ func (b *Broker) extractMember(comp, version, name string) ([]byte, int, error) 
 		if errors.Is(err, errArchiveGone) {
 			code = http.StatusNotFound
 		}
-		return nil, code, err
+		return nil, "", code, err
 	}
 	br, err := b.openArchive(body)
 	if err != nil {
-		return nil, http.StatusConflict, err
+		return nil, "", http.StatusConflict, err
 	}
 	if br.M.PartitionArchive() { // an archiver's swap: a person's partition is never read out (G2)
-		return nil, http.StatusConflict, fmt.Errorf("the archiver served a person's partition archive as %s's: refused", comp)
+		return nil, "", http.StatusConflict, fmt.Errorf("the archiver served a person's partition archive as %s's: refused", comp)
 	}
 	if br.M.Component != comp { // another swap: one component's archive served as another's
-		return nil, http.StatusConflict, fmt.Errorf("the archiver served an archive of %q as %s's: refused", br.M.Component, comp)
+		return nil, "", http.StatusConflict, fmt.Errorf("the archiver served an archive of %q as %s's: refused", br.M.Component, comp)
 	}
 	if strings.HasPrefix(name, backup.DataPrefix) && br.M.Data != nil {
 		dr, gone, err := b.openDataArchive(provider, comp, br.M)
 		switch {
 		case err != nil:
-			return nil, http.StatusConflict, err
+			return nil, "", http.StatusConflict, err
 		case errors.As(gone, new(dataMissingError)):
-			return nil, http.StatusNotFound, gone
+			return nil, "", http.StatusNotFound, gone
 		case gone != nil:
-			return nil, http.StatusConflict, gone
+			return nil, "", http.StatusConflict, gone
 		}
 		br = dr
 	}
 	if name == backup.ManifestName {
 		data, _ := json.MarshalIndent(br.M, "", "  ")
-		return data, http.StatusOK, nil
+		return data, "", http.StatusOK, nil
 	}
+	found := false
 	for {
 		n, rd, err := br.Next()
-		if err == io.EOF && name == backup.UnreadableName && len(br.Lost.Parts) > 0 {
+		switch {
+		case err == io.EOF && name == backup.UnreadableName && len(br.Lost.Parts) > 0:
 			data, _ := json.MarshalIndent(br.Lost, "", "  ")
-			return data, http.StatusOK, nil
-		}
-		if err == io.EOF {
-			return nil, http.StatusNotFound, fmt.Errorf("no such file in this version: %s", name)
-		}
-		if err != nil {
-			return nil, http.StatusConflict, err
-		}
-		if n == name {
-			data, err := io.ReadAll(rd)
-			if err != nil {
-				return nil, http.StatusConflict, err
+			return data, "", http.StatusOK, nil
+		case err != nil && found: // the list of what couldn't be read comes last; an archive that is cut short after the file has none
+			return data, lostBlocks(br.Lost, name), http.StatusOK, nil
+		case err == io.EOF:
+			return nil, "", http.StatusNotFound, fmt.Errorf("no such file in this version: %s", name)
+		case err != nil:
+			return nil, "", http.StatusConflict, err
+		case n == name:
+			if data, err = io.ReadAll(rd); err != nil {
+				return nil, "", http.StatusConflict, err
 			}
-			return data, http.StatusOK, nil
+			found = true
 		}
 	}
 }

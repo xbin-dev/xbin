@@ -4,8 +4,10 @@ package broker
 //
 //   - A block of a file that can't be read is zeros in the archive (internal/
 //     backup, view.go), and a kv value that doesn't decrypt isn't in it. The log
-//     says so, the backup's answer, and an alert for the admins until an archive
-//     under the same key has everything.
+//     says so, the backup's answer, the lists of versions and the restore. The
+//     admins' alert about a file is the one of its volume, whoever tried to read
+//     it (kind unreadable-file); of a kv value nobody else tells them, so that is
+//     an alert here, until an archive under the same key has everything.
 //   - Retention keeps the newest archive that has everything beyond its count,
 //     while all those within it lack something: it may be the last place where
 //     that is (pruneKey). Which ones lack something is in the tile's
@@ -16,6 +18,7 @@ package broker
 // named, never a file or a key.
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -40,8 +43,8 @@ type backupAlerts struct {
 }
 
 type backupAlert struct {
-	Alert
-	key, lacks string // alertBackupLacks: the archive's key; of whom it lacks what, in words
+	Alert             // of no kind: none
+	key, lacks string // of an archive that lacks something: its key; of whom it lacks what, in words
 }
 
 // set notes a, or with nil that nothing is wrong any more.
@@ -110,8 +113,13 @@ func (b *Broker) noteArchived(provider string, s archiveSeal, key, v string, los
 	}
 	words := lostWords(lost, s.kind == backup.KindPartition)
 	slog.Warn("backup: a part of the data can't be read; it is zeros in the archive, or isn't in it", "of", s.of, "what", words, "version", v)
-	b.backupAlerts.set(about, &backupAlert{key: key, lacks: s.of + ": " + words, Alert: Alert{Level: "warn", Kind: alertBackupLacks, Tile: s.tile,
-		Message: "The last backup of " + s.of + " isn't whole. This can't be read: " + words + ". The newest whole one is kept."}})
+	a := &backupAlert{key: key, lacks: s.of + ": " + words, Alert: Alert{Level: "warn", Tile: s.tile}}
+	kv := slices.DeleteFunc(slices.Clone(lost.Parts), func(p backup.LostPart) bool { return !strings.HasPrefix(p.Name, backup.KVPrefix) })
+	if len(kv) > 0 {
+		a.Kind = alertBackupLacks
+		a.Message = "The last backup of " + s.of + " isn't whole. This can't be read: " + lostWords(backup.Unreadable{Parts: kv}, s.kind == backup.KindPartition) + ". The newest whole one is kept."
+	}
+	b.backupAlerts.set(about, a)
 	if archiveVersion.MatchString(v) {
 		r := b.loadBackupRefs(provider, s.tile)
 		if r.Lacking == nil {
@@ -120,6 +128,38 @@ func (b *Broker) noteArchived(provider string, s archiveSeal, key, v string, los
 		r.Lacking[key] = append(r.Lacking[key], v)
 		b.saveBackupRefs(s.tile, r)
 	}
+}
+
+// lacksOf is what the archive raw lacks, one that was opened before.
+func (b *Broker) lacksOf(raw []byte) backup.Unreadable {
+	br, err := b.openArchive(raw)
+	for err == nil {
+		_, _, err = br.Next()
+	}
+	if br == nil {
+		return backup.Unreadable{}
+	}
+	return br.Lost
+}
+
+// markIncomplete adds incomplete to those of vs, versions under key of tile as
+// its archiver lists them, that lack something, for whoever chooses one to
+// restore, and reports whether there are any.
+func (b *Broker) markIncomplete(tile, key string, vs []json.RawMessage) (any bool) {
+	refs := b.loadBackupRefs(b.archiveProvider(tile), tile)
+	if len(refs.Lacking) == 0 {
+		return false
+	}
+	for i, raw := range vs {
+		v := map[string]json.RawMessage{}
+		var name string
+		if json.Unmarshal(raw, &v) == nil && json.Unmarshal(v["version"], &name) == nil && !refs.whole(tile, key, name) {
+			v["incomplete"] = json.RawMessage("true")
+			vs[i], _ = json.Marshal(v)
+			any = true
+		}
+	}
+	return any
 }
 
 // scheduledBackupDone sets or ends the alert about the scheduled backup of
@@ -179,13 +219,28 @@ func lostWords(u backup.Unreadable, person bool) string {
 
 // partWords is part p of the file called name.
 func partWords(p backup.LostPart, name string) string {
-	switch name = showName(name); {
-	case p.Blocks == 1:
-		return fmt.Sprintf("%s, block %d", name, p.Block)
-	case p.Blocks > 1:
-		return fmt.Sprintf("%s, blocks %d to %d", name, p.Block, p.Block+p.Blocks-1)
+	if name = showName(name); p.Blocks == 0 {
+		return name
 	}
-	return name
+	return name + ", " + blockWords(p)
+}
+
+func blockWords(p backup.LostPart) string {
+	if p.Blocks == 1 {
+		return fmt.Sprintf("block %d", p.Block)
+	}
+	return fmt.Sprintf("blocks %d to %d", p.Block, p.Block+p.Blocks-1)
+}
+
+// lostBlocks says which blocks of the member called name u has.
+func lostBlocks(u backup.Unreadable, name string) string {
+	var out []string
+	for _, p := range u.Parts {
+		if p.Name == name && p.Blocks > 0 {
+			out = append(out, blockWords(p))
+		}
+	}
+	return few(out, 0)
 }
 
 // showName is a file's name for a line of text: a tile's program made it up.

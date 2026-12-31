@@ -182,6 +182,7 @@ func (b *Broker) apiPartitionBackups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if list.Versions != nil {
+		b.markIncomplete(t.c.Path, partitionArchiveKey(t.c.Path, t.dep, t.pkeyFrom), list.Versions)
 		out["versions"] = list.Versions
 	}
 	server.WriteJSON(w, http.StatusOK, out)
@@ -280,6 +281,9 @@ func (b *Broker) apiPartitionRestore(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"tile": t.c.Path, "partition": part, "partitionId": t.pkeyNow, "from": t.pkeyFrom, "version": version,
 		"resources": slices.Sorted(maps.Keys(m.Resources)), "earlierHolder": earlier}
 	if body.DryRun {
+		if lacks := lostWords(b.lacksOf(raw), t.by != t.user); lacks != "" {
+			out["unreadable"] = lacks // before she says yes to it
+		}
 		out["dryRun"] = true
 		server.WriteJSON(w, http.StatusOK, out)
 		return

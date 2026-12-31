@@ -44,9 +44,10 @@ func cmdBackups(args []string) error {
 	}
 	var out struct {
 		Versions []struct {
-			Version string `json:"version"`
-			Time    string `json:"time"`
-			Size    int64  `json:"size"`
+			Version    string `json:"version"`
+			Time       string `json:"time"`
+			Size       int64  `json:"size"`
+			Incomplete bool   `json:"incomplete"`
 		} `json:"versions"`
 	}
 	if err := apiJSON("GET", "/api/xbin/backups?component="+queryPath(args[0]), nil, &out); err != nil {
@@ -57,7 +58,7 @@ func cmdBackups(args []string) error {
 		return nil
 	}
 	for _, v := range out.Versions {
-		fmt.Printf("%-32s %s\t%d bytes\n", v.Version, v.Time, v.Size)
+		fmt.Printf("%-32s %s\t%d bytes%s\n", v.Version, v.Time, v.Size, incompleteWord(v.Incomplete))
 	}
 	return nil
 }
@@ -118,6 +119,9 @@ func cmdRestore(args []string) error {
 		if resp.StatusCode >= 400 {
 			return fmt.Errorf("%s", resp.Status)
 		}
+		if lacks := resp.Header.Get("X-XBin-Unreadable"); lacks != "" {
+			fmt.Fprintf(os.Stderr, "bx: warning: %s: %s couldn't be read when it was backed up, so there are zeros in the file\n", file, lacks)
+		}
 		_, err = io.Copy(os.Stdout, resp.Body)
 		return err
 	}
@@ -128,6 +132,14 @@ func cmdRestore(args []string) error {
 	fmt.Printf("restored %s\n", comp)
 	out.warn()
 	return nil
+}
+
+// incompleteWord is what the line of a backup that lacks something ends with.
+func incompleteWord(is bool) string {
+	if is {
+		return "\tincomplete"
+	}
+	return ""
 }
 
 // notRestored is what a restore's answer says it couldn't bring back.

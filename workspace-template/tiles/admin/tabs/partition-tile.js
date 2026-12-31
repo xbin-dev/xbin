@@ -28,7 +28,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
-import { WithRouter } from '../shared.js';
+import { notRestored, WithRouter } from '../shared.js';
 import {
   modeName, stateWords, requestText, switchLines, modeBody, deletesNothing, resetConfirm, partitionOp,
   bytesText, regsParts, mailParts, runningParts, shortId, when, historyParts, limitsBody, orphanWhy, roomOf,
@@ -251,10 +251,11 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
       ${a.versions.length ? html`Replace ${row.user}'s partition of ${this.tile} — its data, vault and registrations — with a backup of it.
         The restore is audited and ${row.user} is told. Type <span class="mono">${want}</span> to confirm.
         <div class="row"><select data-pt-version @change=${(e) => { this._ask = { ...a, version: e.target.value }; }}>
-            ${a.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === a.version}>${when(v.time)} (${bytesText(v.size)})</option>`)}
+            ${a.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === a.version}>${when(v.time)} (${bytesText(v.size)})${v.incomplete ? ', incomplete' : ''}</option>`)}
           </select>${typed}
           <button class="act rm" data-pt-restore-go ?disabled=${this._busy || a.typed.trim() !== want}
-            @click=${() => this._act('/partitions/restore', { tile: this.tile, user: row.user, version: a.version, confirm: want }, `restored ${row.user}'s partition of ${this.tile}`)}>Restore</button>
+            @click=${() => this._act('/partitions/restore', { tile: this.tile, user: row.user, version: a.version, confirm: want },
+              (d) => [`restored ${row.user}'s partition of ${this.tile}`, notRestored(d)].filter(Boolean).join(': '))}>Restore</button>
           <button class="act" @click=${() => { this._ask = null; }}>Cancel</button></div>`
         : html`No backup of ${row.user}'s partition of ${this.tile} yet. <button class="act" @click=${() => { this._ask = null; }}>Close</button>`}
     </div></td></tr>`;

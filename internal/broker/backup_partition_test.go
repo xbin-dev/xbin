@@ -366,7 +366,7 @@ func TestPartitionArchiveRules(t *testing.T) {
 	if _, _, err := b.restoreTile(pbTile, "latest"); err == nil || !strings.Contains(err.Error(), "a person's partition") {
 		t.Errorf("a partition archive restored as the tile: %v", err)
 	}
-	if _, code, err := b.extractMember(pbTile, "latest", backup.KVName); code != 409 || err == nil {
+	if _, _, code, err := b.extractMember(pbTile, "latest", backup.KVName); code != 409 || err == nil {
 		t.Errorf("a file of a partition archive served as the tile's: %d %v", code, err)
 	}
 	// an unsealed archive under alice's key: refused

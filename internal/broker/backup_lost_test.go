@@ -94,33 +94,76 @@ func TestRetentionKeepsTheLastWholeBackup(t *testing.T) {
 	}
 }
 
-// An archive that lacks something is an alert for the admins, in the answer
-// too, until one under the same key is whole. A person's names no file.
-func TestWhatABackupLacksIsAnAlert(t *testing.T) {
+// What an archive lacks is in the backup's answer until one under the same key
+// is whole. A file of a volume is no alert here, for it has its own, whoever
+// tried to read it; a kv value is one. A person's names no file and no key.
+func TestWhatABackupLacksIsTold(t *testing.T) {
 	f := sealFx(t)
 	b := f.b
 	if _, err := b.doBackup(bkTile); err != nil {
 		t.Fatal(err)
 	}
 	key := dataArchiveKey(bkTile)
-	b.noteArchived("apps/archiver", dataSeal(bkTile), key, "v002", lostBlock("data/fs/files/mail/inbox.db"))
-	want := []string{"apps/cal: The last backup of apps/cal isn't whole. This can't be read: files/mail/inbox.db, block 17. The newest whole one is kept."}
-	if got := alertsOf(t, b, "backup-incomplete"); !slices.Equal(got, want) {
-		t.Errorf("alerts %q, want %q", got, want)
-	}
+	lost := lostBlock("data/fs/files/mail/inbox.db")
+	b.noteArchived("apps/archiver", dataSeal(bkTile), key, "v002", lost)
 	if got := b.lacking(bkTile); !slices.Equal(got, []string{"apps/cal: files/mail/inbox.db, block 17"}) {
 		t.Errorf("the answer says %q", got)
 	}
+	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 0 {
+		t.Errorf("alerts about a file: %q", got)
+	}
+	lost.Lacks(backup.KVPrefix + "events/letters")
+	b.noteArchived("apps/archiver", dataSeal(bkTile), key, "v003", lost)
+	want := []string{"apps/cal: The last backup of apps/cal isn't whole. This can't be read: events/letters. The newest whole one is kept."}
+	if got := alertsOf(t, b, "backup-incomplete"); !slices.Equal(got, want) {
+		t.Errorf("alerts %q, want %q", got, want)
+	}
 	alice := archivedPartition{pkey: "p123", user: "alice"}
-	b.noteArchived("apps/archiver", partitionSeal(bkTile, alice), partitionArchiveKey(bkTile, "", "p123"), "v003", lostBlock("data/sqlite/db/letters to bob.sqlite"))
-	if got := strings.Join(alertsOf(t, b, "backup-incomplete"), "\n"); !strings.Contains(got, "The last backup of apps/cal's user:alice partition isn't whole. This can't be read: a file in db.") || strings.Contains(got, "bob") {
+	b.noteArchived("apps/archiver", partitionSeal(bkTile, alice), partitionArchiveKey(bkTile, "", "p123"), "v004", lost)
+	if got := strings.Join(alertsOf(t, b, "backup-incomplete"), "\n"); !strings.Contains(got, "The last backup of apps/cal's user:alice partition isn't whole. This can't be read: a value in events.") {
 		t.Errorf("of a person's: %s", got)
+	}
+	if got := b.lacking(bkTile, partitionArchiveKey(bkTile, "", "p123")); !slices.Equal(got, []string{"apps/cal's user:alice partition: a file in files; a value in events"}) {
+		t.Errorf("of a person's the answer says %q", got)
 	}
 	if _, err := b.doBackup(bkTile); err != nil { // everything of the tile's can be read again
 		t.Fatal(err)
 	}
 	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 1 || !strings.Contains(got[0], "alice") {
 		t.Errorf("after a whole backup of the tile: %q", got)
+	}
+}
+
+// Whoever chooses a backup sees which ones lack something: a sealed workspace's
+// main archive, by the data archive it names.
+func TestTheListSaysWhichBackupsAreIncomplete(t *testing.T) {
+	f := sealFx(t)
+	b := f.b
+	var versions []string
+	for range 2 {
+		v, err := b.doBackup(bkTile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		versions = append(versions, v)
+	}
+	list := func() string {
+		w := call(t, b.apiBackupList, auth.Principal{Owner: true}, "GET", "/backups?component="+bkTile, "", nil)
+		var out struct {
+			Versions []struct {
+				Version    string
+				Incomplete bool
+			}
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return fmt.Sprint(out.Versions)
+	}
+	if got, want := list(), fmt.Sprintf("[{%s false} {%s false}]", versions[1], versions[0]); got != want {
+		t.Errorf("the list: %s, want %s", got, want)
+	}
+	b.noteArchived("apps/archiver", dataSeal(bkTile), dataArchiveKey(bkTile), b.loadBackupRefs("apps/archiver", bkTile).Mains[versions[0]], lostBlock("data/fs/files/a"))
+	if got, want := list(), fmt.Sprintf("[{%s false} {%s true}]", versions[1], versions[0]); got != want {
+		t.Errorf("the list: %s, want %s", got, want)
 	}
 }
 

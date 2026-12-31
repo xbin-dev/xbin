@@ -563,6 +563,12 @@ func (b *Broker) apiBackupList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body = hideHeldVersions(body, b.heldBackupKeys()) // a deleted tile's archives are no one's to list (D351)
+	var doc map[string]json.RawMessage
+	var vs []json.RawMessage
+	if json.Unmarshal(body, &doc) == nil && json.Unmarshal(doc["versions"], &vs) == nil && b.markIncomplete(comp, backupKey(comp), vs) {
+		doc["versions"], _ = json.Marshal(vs)
+		body, _ = json.Marshal(doc)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(body) // pass the archiver's version list through
 }
@@ -638,7 +644,7 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 		if ver == "" {
 			ver = "latest"
 		}
-		data, code, err := b.extractMember(body.Component, ver, body.File)
+		data, lacks, code, err := b.extractMember(body.Component, ver, body.File)
 		if err != nil {
 			if !sealedRefused(w, err) {
 				server.WriteError(w, code, err.Error())
@@ -646,6 +652,9 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
+		if lacks != "" {
+			w.Header().Set("X-XBin-Unreadable", lacks)
+		}
 		_, _ = w.Write(data)
 		return
 	}

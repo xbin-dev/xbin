@@ -165,14 +165,22 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 	if ms[len(ms)-1].name != backup.UnreadableName || members[backup.KVName] == "" {
 		t.Errorf("its last member is %s", ms[len(ms)-1].name)
 	}
-	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 1 || !strings.Contains(got[0], lacks) {
+	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 0 { // the file's own alert is of kind unreadable-file
 		t.Errorf("alerts: %q", got)
 	}
 	if !strings.Contains(log.String(), lacks) {
 		t.Errorf("the log: %s", log)
 	}
-	if data, code, err := b.extractMember(bkTile, "latest", backup.UnreadableName); err != nil || code != 200 || !strings.Contains(string(data), `"data/fs/files/mail/box"`) {
+	if data, _, code, err := b.extractMember(bkTile, "latest", backup.UnreadableName); err != nil || code != 200 || !strings.Contains(string(data), `"data/fs/files/mail/box"`) {
 		t.Errorf("the list by itself: %d %v %s", code, err, data)
+	}
+
+	// one file of it by itself: with which of its blocks are zeros
+	for file, want := range map[string]string{"data/fs/files/mail/box": "block 4", "data/fs/files/mail/next": ""} {
+		w := zeroDataCall(t, b.apiRestore, "POST", "", `{"component":"`+bkTile+`","file":"`+file+`"}`, admin)
+		if got := w.Header().Get("X-XBin-Unreadable"); w.Code != http.StatusOK || got != want {
+			t.Errorf("%s by itself: %d, %q, want %q", file, w.Code, got, want)
+		}
 	}
 
 	if out, err := b.BackupDeploymentData(bkTile, util.MainDeployment, false); err != nil || !slices.Equal(out.Unreadable, []string{"apps/cal: " + lacks}) {

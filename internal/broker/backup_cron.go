@@ -497,6 +497,7 @@ func (b *Broker) DeploymentBackups(tile, dep string) (DeploymentBackupList, erro
 	}
 	if list.Versions != nil {
 		out.Versions = list.Versions
+		b.markIncomplete(tile, archiveKey(tile, dep), out.Versions)
 	}
 	return out, nil
 }
