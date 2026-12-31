@@ -434,11 +434,11 @@ func (b *Broker) RestoreDeploymentData(tile, by string, req deployments.RestoreR
 	from := cmp.Or(req.Deployment, b.primaryOf(tile))
 	r := dataRestore{from: from, version: req.Version, into: cmp.Or(req.Into, from), replace: req.Replace != nil && *req.Replace,
 		confirmed: req.Confirm == deployments.ConfirmEraseData, dryRun: req.DryRun, by: by, authorize: authorize, stop: stop}
-	v, skipped, claimants, err := b.restoreData(tile, r)
+	did, err := b.restoreData(tile, r)
 	if err != nil {
 		return deployments.RestoreAnswer{}, nil, err
 	}
-	return deployments.RestoreAnswer{OK: "true", Deployment: from, Into: r.into, Restored: v, Skipped: skipped}, claimants, nil
+	return deployments.RestoreAnswer{OK: "true", Deployment: from, Into: r.into, Restored: did.version, Skipped: did.skipped}, did.claimants, nil
 }
 
 // ---- a deployment's own backup schedule ----

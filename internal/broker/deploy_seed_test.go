@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -898,37 +897,6 @@ func TestSeedRefusals(t *testing.T) {
 	check(seedReq(fxCalendar, "dev"), 409, "the workspace disk is low")
 	if exists(f.nsRoot(fxCalendar, "dev")) || len(f.stops) > 0 || len(f.runs) > 0 {
 		t.Error("a refused seed made the namespace, stopped a deployment or ran a copy")
-	}
-}
-
-// covers 08-data §8.3 — the blob walk visits regular files and directories
-// only, parents first, each opened beneath its root: a symlink (to a file,
-// to a directory, out of the tree) and a FIFO are skipped, never opened.
-func TestSeedBlobWalkBeneath(t *testing.T) {
-	root, outside := t.TempDir(), t.TempDir()
-	nsWrite(t, root, map[string]string{"a": "1", "d/b": "22", "d/e/c": "333"})
-	nsWrite(t, outside, map[string]string{"secret": "no"})
-	for _, err := range []error{os.Symlink(filepath.Join(outside, "secret"), filepath.Join(root, "out")),
-		os.Symlink("d", filepath.Join(root, "dlink")), os.Symlink("a", filepath.Join(root, "alink")),
-		syscall.Mkfifo(filepath.Join(root, "d", "pipe"), 0o600)} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	var got []string
-	if err := walkBeneath(root, func(rel string, f *os.File, fi fs.FileInfo) error {
-		if f == nil {
-			got = append(got, rel+"/")
-			return nil
-		}
-		got = append(got, fmt.Sprintf("%s=%d", rel, fi.Size()))
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(got)
-	if want := []string{"a=1", "d/", "d/b=2", "d/e/", "d/e/c=3"}; !slices.Equal(got, want) {
-		t.Errorf("walked %v, want %v", got, want)
 	}
 }
 

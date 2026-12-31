@@ -917,6 +917,7 @@ func TestRollbackUndoesTwice(t *testing.T) {
 			t.Fatalf("first undo of %s %s: %v", open.Journal[i].Op, open.Journal[i].From, err)
 		}
 	}
+	c.release()              // what it held in memory went with the crash
 	f.b.RecoverTileDeletes() // the boot: every step undone again
 	if recs, _ := f.b.tdel().area.List(); len(recs) != 0 {
 		t.Fatalf("records left: %+v", recs[0].Error)

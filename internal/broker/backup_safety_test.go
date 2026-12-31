@@ -54,9 +54,6 @@ func fakeVolumes(t *testing.T, b *Broker, derive func(label string) ([]byte, err
 	t.Helper()
 	m, k := resenctest.New(t, b.Reg.Root, derive)
 	b.resenc = m
-	prev := nsMountPoints
-	nsMountPoints = func(dir string) ([]string, error) { return k.MountedUnder(dir), nil } // (looks at devices: these have none)
-	t.Cleanup(func() { nsMountPoints = prev })
 	return k
 }
 

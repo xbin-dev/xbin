@@ -81,8 +81,8 @@ type nsSweeps struct {
 // SweepNamespaces reconciles the namespaces on disk with their claimants
 // (08-data §9.3; NP-08-14), at boot after the plane's answers are installed,
 // and then as said above. A crashed act becomes partial (§8.5); an unclaimed
-// namespace is unmounted and marked orphaned, and deleted after nsOrphanGrace
-// unless a claimant reappears. main's is never collected; without the plane's
+// namespace is marked orphaned, and deleted after nsOrphanGrace unless a
+// claimant reappears. main's is never collected; without the plane's
 // answers nothing is orphaned. People's partitions go by their own rules
 // (partitionns.go).
 func (b *Broker) SweepNamespaces() {

@@ -556,10 +556,11 @@ func (b *Broker) restorePartitionData(t partitionBackupTarget, id nsID, raw []by
 		return err
 	}
 	defer b.markBusy(id, nsRestoring, true)()
-	n := &nsRestorer{b: b, scope: t.c.Scope, dep: t.dep, pkey: t.pkeyNow, replace: true, declared: declared,
-		dirs: map[string]string{}, trees: map[string]*destTree{}, skipped: map[string]bool{}}
-	step, err := n.run(br)
-	n.close()
+	n := &nsRestorer{b: b, scope: t.c.Scope, dep: t.dep, pkey: t.pkeyNow, replace: true, declared: declared}
+	step, err := n.restore(id, br)
+	if err != nil && step == "" {
+		return statusErr{http.StatusConflict, err.Error()}
+	}
 	now := nowStamp(time.Now())
 	if err != nil {
 		_ = b.updateNS(id, true, func(m *nsMeta) {

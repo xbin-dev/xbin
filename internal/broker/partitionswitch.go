@@ -55,6 +55,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 const (
@@ -377,6 +378,10 @@ func (b *Broker) actSwitch(w http.ResponseWriter, person auth.Principal, c *regi
 	}
 	defer end()
 	sum, gc, err := b.runSwitch(t)
+	if no := (notSwitched{}); errors.As(err, &no) {
+		server.WriteError(w, http.StatusConflict, tile+" wasn't switched: "+no.Error(), modeDocs)
+		return
+	}
 	if err != nil {
 		server.WriteJSON(w, http.StatusInternalServerError, map[string]any{"docs": modeDocs, "wiped": sum.counts(),
 			"error": "the switch of " + tile + " stopped part-way: " + err.Error() + " — nothing is recorded and the request stays open; what was deleted stays deleted: try again"})
@@ -416,8 +421,8 @@ func (b *Broker) actSwitch(w http.ResponseWriter, person auth.Principal, c *regi
 // write lands), then every instance stops — the tile's primary and the
 // scope's other tiles can't start again meanwhile (switchStartHold) — so
 // nothing started in between keeps writing into what is wiped. A failure
-// before anything is removed removes nothing; one during the wipe leaves
-// what was removed removed. An erase that wrote no tombstone fails the
+// before anything is removed removes nothing (notSwitched, where somebody
+// still has a volume); one during the wipe leaves what was removed removed. An erase that wrote no tombstone fails the
 // switch as well: the data went, but its sealed backups would still read,
 // so nothing is recorded and a retry erases (the wipe finds nothing left).
 func (b *Broker) runSwitch(t wipeTarget) (sum wipeSummary, gc string, err error) {
@@ -442,14 +447,13 @@ func (b *Broker) runSwitch(t wipeTarget) (sum wipeSummary, gc string, err error)
 		}
 	}
 	defer b.holdBackups(t.Tile)() // no backup seals the doomed data under a fresh key meanwhile (F17a)
-	if t.OwnsMain && t.Kind != wipeNone && !t.DryRun {
-		// main's volumes the wipe removes mount again, empty, as at
-		// provision (a restore's precedent), on every way out — a wipe that
-		// stops part-way too — while the holds still stand: only
-		// MountEncrypted mounts main's, so without it the tile's instance at
-		// today's keys (the unpartitioned one, global, or a person's shared
-		// volumes) stays held until xbind restarts or the workspace changes
-		defer b.MountEncrypted()
+	if folders := b.switchVolumes(t); len(folders) > 0 {
+		b.stopScopeSandboxes(t.Scope, "its tile's partition mode is switching")
+		// before the first store goes: a download that won't end stops the
+		// switch while everything is still there
+		if err := b.waitForVolumes("a mode switch", folders...); err != nil {
+			return sum, "", notSwitched{err}
+		}
 	}
 	for _, h := range wipeHooks {
 		if err := h.wipe(b, t, &sum); err != nil {
@@ -470,6 +474,24 @@ func (b *Broker) runSwitch(t wipeTarget) (sum wipeSummary, gc string, err error)
 		slog.Warn("partitions: a switch's backup keys are erased, but not every key file is removed yet", "tile", t.Tile, "err", err)
 	}
 	return sum, gc, nil
+}
+
+// notSwitched is why a switch ended before it deleted anything: somebody has
+// a volume and didn't let it go.
+type notSwitched struct{ error }
+
+// switchVolumes are the folders of the volumes that a switch removes.
+func (b *Broker) switchVolumes(t wipeTarget) (folders []string) {
+	if !t.RootsScope || t.Kind == wipeNone {
+		return nil
+	}
+	if main, _ := scopeKeys(t.Scope, util.MainDeployment); t.OwnsMain { // main's keys: never an error
+		folders = append(folders, main.DirKey)
+	}
+	if t.Kind == wipeEverything && len(escS(t.Scope)) <= maxEscS {
+		folders = append(folders, deploymentsLevel+"/"+escS(t.Scope), scopePartitionsKey(t.Scope))
+	}
+	return folders
 }
 
 // countErrs counts the errors err joins (1 for a single one).

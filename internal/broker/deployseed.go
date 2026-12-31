@@ -276,11 +276,17 @@ func (b *Broker) planResources(pl *seedPlan) {
 // disk, and whether the primary must stop, which only stop:true asks for.
 func (b *Broker) preflight(pl *seedPlan, stop bool) error {
 	f, needFS := &pl.facts, false
+	limit, state := int64(defaultQuotaBytes), deployments.KindState
 	for _, r := range pl.res {
 		f.Bytes += b.seedSize(r)
-		needFS = needFS || fileBackedType(r.typ) && b.resenc != nil && b.resenc.Encrypted(r.from.DirKey, r.from.Name)
+		if fileBackedType(r.typ) && b.resenc != nil {
+			made, err := b.resenc.Made(r.from.DirKey, r.from.Name)
+			if err != nil {
+				return nsErr(http.StatusConflict, state, fmt.Sprintf("%s can't be copied: %v", b.volumeWords(r.from.volume()), b.hostErr(err)))
+			}
+			needFS = needFS || made
+		}
 	}
-	limit, state := int64(defaultQuotaBytes), deployments.KindState
 	if b.disk != nil {
 		limit = b.disk.scopeQuota(pl.id.scope) // raised by the scope's decisions (D203)
 	}
@@ -367,8 +373,10 @@ func (b *Broker) seedCheckpoint(scope, dep string) string {
 
 // runSeed stops what addresses the namespace, wipes it and copies each
 // resource, verifying as it goes (§8.2 steps 2–6); stopped, the primary's
-// deployments stop too and its write gate is held throughout. It answers
-// the bytes copied per resource.
+// deployments stop too, its write gate is held throughout, and nobody has
+// one of its volumes as the copy begins: whoever asks for one from then on
+// is refused by the primary's hold (nsCopied). It answers the bytes copied
+// per resource.
 func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]int64, error) {
 	online := pl.facts.Consistency == seedOnline
 	for _, ref := range pl.facts.Stops {
@@ -376,12 +384,24 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]
 			stop(ref[:i], ref[i+1:])
 		}
 	}
+	if pl.id.main() || pl.src.main() && !online {
+		b.stopScopeSandboxes(pl.id.scope, "its tile's data is being copied")
+	}
 	if !online {
 		g := b.nsTab().gate(pl.src)
 		g.Lock()
 		defer g.Unlock()
+		var vols []string
+		for _, r := range pl.res {
+			if fileBackedType(r.typ) {
+				vols = append(vols, r.from.volume())
+			}
+		}
+		if err := b.waitForVolumes("a seed", vols...); err != nil {
+			return nil, failAt("stopping "+pl.src.dep, err)
+		}
 	}
-	if err := b.wipe(pl.id); err != nil {
+	if err := b.wipe(pl.id, "a seed"); err != nil {
 		return nil, failAt("wipe", err)
 	}
 	sizes, kvs := map[string]int64{}, []seedRes{}

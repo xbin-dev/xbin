@@ -53,7 +53,7 @@ func (b *Broker) restoreListed(comp string, archives map[string]string) *listedR
 		case !b.hasDeployment(comp, dep):
 			err = util.NoDeployment(comp, dep)
 		default:
-			_, _, _, err = b.restoreData(comp, dataRestore{from: dep, version: archives[dep], into: dep, confirmed: true, tileRestore: true,
+			_, err = b.restoreData(comp, dataRestore{from: dep, version: archives[dep], into: dep, confirmed: true, tileRestore: true,
 				authorize: func(string) error { return nil }, stop: func(t, _ string) { b.StopBackendSafe(t) }})
 		}
 		if err != nil {
@@ -78,18 +78,23 @@ type dataRestore struct {
 	stop                func(tile, dep string)
 }
 
+// dataRestored is what a dataRestore did: the version restored, the archived
+// resources the target doesn't declare, the claimants of the namespace.
+type dataRestored struct {
+	version            string
+	skipped, claimants []string
+}
+
 // restoreData restores r.version of r.from's archive of tile into the
 // namespace (S, r.into), S the scope tile roots (08-data §11.4). Everything
 // is checked before anything is written — the target, every claimant's
 // authority, the hold, confirm, the archive's manifest — and then, under
 // the namespace's hold with every claimant stopped, each archived resource
-// the target declares is replaced (merged into main without r.replace). It
-// answers the version restored, the archived resources the target doesn't
-// declare, and the claimants.
-func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []string, error) {
+// the target declares is replaced (merged into main without r.replace).
+func (b *Broker) restoreData(tile string, r dataRestore) (out dataRestored, err error) {
 	c, err := b.dataTile(tile, r.into, false)
 	if err != nil {
-		return "", nil, nil, err
+		return out, err
 	}
 	_, names := b.deploymentsOf(tile)
 	id := nsOf(c.Path, r.into)
@@ -97,16 +102,16 @@ func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []st
 	_, isRoot := b.Reg.Scope(tile)
 	switch {
 	case !isRoot:
-		return "", nil, nil, notRoot(tile)
+		return out, notRoot(tile)
 	case !util.DeploymentNameOK(r.from):
-		return "", nil, nil, nsErr(http.StatusBadRequest, "", badDeploymentName)
+		return out, nsErr(http.StatusBadRequest, "", badDeploymentName)
 	case r.version != "" && !archiveVersion.MatchString(r.version):
-		return "", nil, nil, nsErr(http.StatusBadRequest, "", fmt.Sprintf("%q is not an archive version", r.version))
+		return out, nsErr(http.StatusBadRequest, "", fmt.Sprintf("%q is not an archive version", r.version))
 	case !slices.Contains(names, r.into):
-		return "", nil, nil, nsErr(http.StatusConflict, deployments.KindState,
+		return out, nsErr(http.StatusConflict, deployments.KindState,
 			fmt.Sprintf("%s has no deployment %q to restore into: its deployments are %s", tile, r.into, strings.Join(names, ", ")))
 	case id.main() && !b.Reg.HoldsScopeKey(c.Path): // D118: main's keys only
-		return "", nil, nil, nsErr(http.StatusConflict, deployments.KindPolicy,
+		return out, nsErr(http.StatusConflict, deployments.KindPolicy,
 			fmt.Sprintf("scope %s doesn't hold its resource data key %q — its data isn't restored", c.Path, scopeDataKey(c.Path)))
 	}
 	claimants := b.claimants(c.Path, r.into)
@@ -114,7 +119,7 @@ func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []st
 	for _, t := range claimants {
 		if t != tile {
 			if err := judgeClaimant("restore", level, id, t, r.authorize); err != nil {
-				return "", nil, nil, err
+				return out, err
 			}
 		}
 	}
@@ -125,41 +130,41 @@ func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []st
 	provider := b.archiveProvider(tile)
 	switch act := b.busyAct(id); {
 	case act != "":
-		return "", nil, nil, nsBusy(r.into, act)
+		return out, nsBusy(r.into, act)
 	case b.vaultSealed():
-		return "", nil, nil, nsErr(http.StatusConflict, deployments.KindState, "vault sealed — unseal before restoring encrypted resources")
+		return out, nsErr(http.StatusConflict, deployments.KindState, "vault sealed — unseal before restoring encrypted resources")
 	case !r.confirmed && b.nsHasData(id, declared):
-		return "", nil, nil, nsErr(http.StatusBadRequest, "", fmt.Sprintf("restoring into %s overwrites the data it holds: send confirm:%q to proceed",
+		return out, nsErr(http.StatusBadRequest, "", fmt.Sprintf("restoring into %s overwrites the data it holds: send confirm:%q to proceed",
 			r.into, deployments.ConfirmEraseData))
 	case provider == "":
-		return "", nil, nil, noArchiver(tile)
+		return out, noArchiver(tile)
 	}
 	key := archiveKey(tile, r.from)
 	if r.version == "" {
 		list, err := b.DeploymentBackups(tile, r.from)
 		switch {
 		case err != nil:
-			return "", nil, nil, err
+			return out, err
 		case len(list.Versions) == 0:
-			return "", nil, nil, nsErr(http.StatusNotFound, "", fmt.Sprintf("%s has no archive of %s's data", tile, r.from))
+			return out, nsErr(http.StatusNotFound, "", fmt.Sprintf("%s has no archive of %s's data", tile, r.from))
 		}
 		var v struct{ Version string }
 		if json.Unmarshal(list.Versions[0], &v) != nil || !archiveVersion.MatchString(v.Version) {
-			return "", nil, nil, nsErr(http.StatusBadGateway, "", "archiver: a version this xbind can't name")
+			return out, nsErr(http.StatusBadGateway, "", "archiver: a version this xbind can't name")
 		}
 		r.version = v.Version
 	}
 	if r.dryRun {
-		return r.version, []string{}, claimants, nil
+		return dataRestored{version: r.version, skipped: []string{}, claimants: claimants}, nil
 	}
 	code, body, err := b.archiveDo("GET", provider, "/archive/"+key+"/versions/"+r.version, nil)
 	switch {
 	case err != nil:
-		return "", nil, nil, nsErr(http.StatusBadGateway, "", err.Error())
+		return out, nsErr(http.StatusBadGateway, "", err.Error())
 	case code == http.StatusNotFound:
-		return "", nil, nil, nsErr(http.StatusNotFound, "", fmt.Sprintf("%s has no archive %s of %s's data", tile, r.version, r.from))
+		return out, nsErr(http.StatusNotFound, "", fmt.Sprintf("%s has no archive %s of %s's data", tile, r.version, r.from))
 	case code >= 400:
-		return "", nil, nil, nsErr(http.StatusBadGateway, "", fmt.Sprintf("archiver %s: %s", provider, firstLine(string(body))))
+		return out, nsErr(http.StatusBadGateway, "", fmt.Sprintf("archiver %s: %s", provider, firstLine(string(body))))
 	}
 	br, err := b.openArchive(body) // a sealed archive is authenticated whole first
 	if err == nil && r.from == util.MainDeployment && br.M.Data != nil && !br.M.DataArchive() {
@@ -182,11 +187,11 @@ func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []st
 		}
 	}
 	if err != nil {
-		return "", nil, nil, nsErr(http.StatusConflict, deployments.KindState, "the archive can't be restored: "+err.Error()+"; nothing was restored")
+		return out, nsErr(http.StatusConflict, deployments.KindState, "the archive can't be restored: "+err.Error()+"; nothing was restored")
 	}
 	release, err := b.holdNS(id, nsRestoring)
 	if err != nil {
-		return "", nil, nil, err
+		return out, err
 	}
 	defer release()
 	defer b.markBusy(id, nsRestoring, true)()
@@ -195,30 +200,31 @@ func (b *Broker) restoreData(tile string, r dataRestore) (string, []string, []st
 			r.stop(t, r.into) // every claimant's deployment of that name addresses the namespace
 		}
 	}
-	n := &nsRestorer{b: b, scope: c.Path, dep: r.into, replace: r.replace, declared: declared,
-		dirs: map[string]string{}, trees: map[string]*destTree{}, skipped: map[string]bool{}}
-	step, err := n.run(br)
-	n.close()
+	if id.main() {
+		b.stopScopeSandboxes(id.scope, "its tile's data was restored from a backup")
+	}
+	n := &nsRestorer{b: b, scope: c.Path, dep: r.into, replace: r.replace, declared: declared}
+	step, err := n.restore(id, br)
+	if err != nil && step == "" {
+		return out, err
+	}
 	now := nowStamp(time.Now())
 	if err != nil {
 		_ = b.updateNS(id, true, func(m *nsMeta) {
 			m.State, m.Failed, m.Step, m.Error, m.At, m.By = nsPartial, "restore", step, err.Error(), now, r.by
 			m.History = append(m.History, nsEvent{Op: "partial", At: now, By: r.by, Error: err.Error()})
 		})
-		return "", nil, nil, fmt.Errorf("restoring %s's archive into %s failed at %s (its data is partial: restore or reset it again): %w", r.from, r.into, step, err)
+		return out, fmt.Errorf("restoring %s's archive into %s failed at %s (its data is partial: restore or reset it again): %w", r.from, r.into, step, err)
 	}
 	skipped := slices.Sorted(maps.Keys(n.skipped))
 	if err := b.updateNS(id, true, func(m *nsMeta) {
 		*m = nsMeta{State: nsRestored, From: r.from, At: now, By: r.by, Skipped: skipped,
 			History: append(m.History, nsEvent{Op: "restore", At: now, By: r.by})}
 	}); err != nil {
-		return "", nil, nil, err
-	}
-	if id.main() {
-		b.MountEncrypted() // main's volumes a replace dropped mount again, as at provision
+		return out, err
 	}
 	slog.Info("deployment data restored", "tile", tile, "from", r.from, "version", r.version, "into", r.into, "by", r.by, "skipped", skipped)
-	return r.version, skipped, claimants, nil
+	return dataRestored{r.version, skipped, claimants}, nil
 }
 
 // archivedDataOK checks an archive's manifest before anything is written
@@ -260,7 +266,8 @@ func (b *Broker) nsHasData(id nsID, declared map[string]registry.Resource) bool 
 		switch {
 		case err != nil:
 		case fileBackedType(res.Type):
-			has = has || b.resenc.Encrypted(k.DirKey, k.Name)
+			made, err := b.resenc.Made(k.DirKey, k.Name)
+			has = has || made || err != nil // one that can't be told is asked about
 		case res.Type == "kv":
 			_ = kvView(db, func(tx *bolt.Tx) error {
 				bk := tx.Bucket([]byte(k.Bucket))
@@ -281,16 +288,48 @@ type nsRestorer struct {
 	pkey       string // a person's partition's namespace (backup_partition_restore.go); "" for today's
 	replace    bool
 	declared   map[string]registry.Resource
-	dirs       map[string]string    // a volume's mount, once readied
-	trees      map[string]*destTree // … and the os.Root its files are written through
+	emptied    map[string]bool            // volumes, to replace
+	vols       map[string]*restoredVolume // … and those with a file in them so far, held until the end
 	skipped    map[string]bool
 }
 
-// close releases the volumes' roots.
-func (n *nsRestorer) close() {
-	for _, t := range n.trees {
-		t.r.Close()
+// restore writes the archive br into namespace id, which the caller holds with
+// its users stopped, under its write gate. It answers the step it was at: ""
+// with an error before anything was touched, because somebody has a volume it
+// replaces.
+func (n *nsRestorer) restore(id nsID, br *backup.Reader) (string, error) {
+	n.emptied, n.vols, n.skipped = map[string]bool{}, map[string]*restoredVolume{}, map[string]bool{}
+	defer func() {
+		for _, v := range n.vols {
+			v.close()
+		}
+	}()
+	g := n.b.nsTab().gate(id)
+	g.Lock()
+	defer g.Unlock()
+	if err := n.empty(br.M.Resources); errors.As(err, new(*deployments.Error)) {
+		return "", err
+	} else if err != nil {
+		return "emptying what it replaces", err
 	}
+	return n.run(br)
+}
+
+// empty empties, to replace, every volume the archive lists that the target
+// takes: all of them or, while somebody has one, none.
+func (n *nsRestorer) empty(archived map[string]string) error {
+	var vols []resKeys
+	for _, name := range slices.Sorted(maps.Keys(archived)) {
+		typ := archived[name]
+		if !fileBackedType(typ) && typ != "kv" || n.emptied[name] {
+			continue
+		}
+		if k, ok := n.key(name, typ); ok && n.replace && typ != "kv" {
+			vols = append(vols, k)
+			n.emptied[name] = true
+		}
+	}
+	return n.b.removeVolumes("a restore", vols)
 }
 
 // run reads the archive's data members; others are never a namespace's.
@@ -300,7 +339,7 @@ func (n *nsRestorer) run(br *backup.Reader) (string, error) {
 		name, rd, err := br.Next()
 		switch {
 		case err == io.EOF:
-			return "the end", n.emptyUnwritten(br.M.Resources)
+			return "the end", nil
 		case err != nil:
 			return "reading the archive", err
 		case name == backup.KVName:
@@ -383,70 +422,26 @@ func (n *nsRestorer) kv(rd io.Reader) error {
 // as POST /restore does.
 func (n *nsRestorer) file(typ, rest string, perm fs.FileMode, rd io.Reader) error {
 	name, sub, _ := strings.Cut(rest, "/")
-	t, ok := n.trees[name]
+	v, ok := n.vols[name]
 	if !ok {
 		k, ok := n.key(name, typ)
 		if !ok {
 			return nil
 		}
-		dir, err := n.b.readyVolume(k, n.scope, typ, n.replace)
+		err := n.empty(map[string]string{name: typ}) // one its manifest doesn't list
+		if err == nil {
+			v, err = n.b.restoreVolume(k, n.scope, typ, typ, false)
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		r, err := os.OpenRoot(dir)
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		t = newDestTree(r)
-		n.dirs[name], n.trees[name] = dir, t
+		n.vols[name] = v
 	}
 	rel := cleanRel(sub)
 	if rel == "" {
 		return nil // a volume's root is never a file
 	}
-	return t.write(rel, perm, rd)
-}
-
-// emptyUnwritten empties, to replace, each volume the archive lists with no
-// file in it.
-func (n *nsRestorer) emptyUnwritten(archived map[string]string) error {
-	for _, name := range slices.Sorted(maps.Keys(archived)) {
-		typ := archived[name]
-		if _, done := n.dirs[name]; done || !fileBackedType(typ) && typ != "kv" {
-			continue
-		}
-		k, ok := n.key(name, typ)
-		if ok && n.replace && typ != "kv" {
-			if err := n.b.dropVolume(k); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
-		}
-	}
-	return nil
-}
-
-// readyVolume mounts k's volume for a restore, initializing it when new;
-// with replace it is unmounted (checked) and removed first, so it holds
-// exactly what the archive does.
-func (b *Broker) readyVolume(k resKeys, scope, typ string, replace bool) (string, error) {
-	if replace {
-		if err := b.dropVolume(k); err != nil {
-			return "", err
-		}
-	}
-	return b.mountVolume(k, scope, typ)
-}
-
-// dropVolume removes k's volume, ciphertext and mount point, once it is
-// unmounted: nothing while it is still mounted.
-func (b *Broker) dropVolume(k resKeys) error {
-	if err := b.unmountUnder(b.resenc.MountDir(k.DirKey, k.Name), k.DirKey); err != nil {
-		return err
-	}
-	if err := errors.Join(os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name))); err != nil {
-		return err
-	}
-	return b.forgetVolumeType(k) // the volume is gone: its record too (volumetype.go)
+	return v.write(rel, perm, rd)
 }
 
 // ---- a main archive's registration files ----

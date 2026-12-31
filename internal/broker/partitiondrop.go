@@ -182,7 +182,7 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 				n, _ := treeUsage(dir)
 				sum.Bytes += n
 			}
-			if err := b.dropPartitionNS(id); err != nil {
+			if err := b.dropPartitionNS(id, "a removal"); err != nil {
 				errs = append(errs, err)
 				continue
 			}

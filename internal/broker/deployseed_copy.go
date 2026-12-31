@@ -17,18 +17,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
-	"path"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/confine"
-	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
@@ -118,10 +114,12 @@ for root, dirs, files in os.walk(src):
 // out: the sandbox refuses mknod, and a backend's can make none but a
 // socket, which is its own runtime state.
 func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
-	from, to, err := b.seedVolumes(scope, r)
-	if err != nil || from == "" {
+	vols, err := b.seedVolumes(scope, r)
+	if err != nil || vols == nil {
 		return 0, err
 	}
+	defer vols.release()
+	from, to := vols.from.Dir, vols.to.Dir
 	strict, args := "", []string{"rsync", "-aHX", "--no-D", "--numeric-ids"} // no FIFO, socket or device: confine refuses mknod
 	if r.typ == "sqlite" {
 		strict = r.name + ".sqlite"
@@ -157,44 +155,79 @@ func (b *Broker) seedFiles(scope string, r seedRes) (int64, error) {
 				"resource", r.name, "file", db.Rel, "err", db.Error)
 		}
 	}
+	if err := vols.check(); err != nil {
+		return 0, err
+	}
 	n, _ := dirUsage(b.resenc.CipherDir(r.to.DirKey, r.to.Name)) // cipher dirs are xbind's own
 	return n, nil
 }
 
-// seedVolumes mounts r's volume in the primary's namespace and a fresh one
-// in the target's, answering both mount points; "" when the primary's was
-// never written, and then the target starts empty and nothing is made.
-func (b *Broker) seedVolumes(scope string, r seedRes) (from, to string, err error) {
-	switch {
-	case b.resenc == nil || !b.resenc.Encrypted(r.from.DirKey, r.from.Name):
-		return "", "", nil
-	case !b.ensureVolume(r.from, scope, r.typ):
-		return "", "", fmt.Errorf("the primary's %s isn't mounted", r.name)
-	case !b.ensureVolume(r.to, scope, r.typ):
-		return "", "", fmt.Errorf("the new volume of %s didn't mount", r.name)
+// seedPair is the two volumes a resource is copied between through their
+// views, held and mounted from before the first step of the copy to its end.
+type seedPair struct{ from, to *resenc.Held }
+
+func (p *seedPair) release() { p.from.Release(); p.to.Release() }
+
+// check is why the copy doesn't count: a view went away in the middle, which
+// ends a walk of it early and without an error (a seal, a gocryptfs that
+// died).
+func (p *seedPair) check() error { return cmp.Or(p.from.Err(), p.to.Err()) }
+
+// seedVolumes has r's volume in the primary's namespace and a fresh one in
+// the target's; nil when the primary's was never written, and then the target
+// starts empty and nothing is made.
+func (b *Broker) seedVolumes(scope string, r seedRes) (*seedPair, error) {
+	if b.resenc == nil {
+		return nil, nil
 	}
-	return b.resMount(r.from, false), b.resMount(r.to, false), nil
+	if made, err := b.resenc.Made(r.from.DirKey, r.from.Name); err != nil || !made {
+		return nil, err
+	}
+	from, err := b.seedVolume(r.from, scope, r.typ)
+	if err != nil {
+		return nil, fmt.Errorf("the primary's %s isn't mounted: %w", r.name, err)
+	}
+	to, err := b.seedVolume(r.to, scope, r.typ)
+	if err != nil {
+		from.Release()
+		return nil, fmt.Errorf("the new volume of %s didn't mount: %w", r.name, err)
+	}
+	return &seedPair{from, to}, nil
+}
+
+func (b *Broker) seedVolume(k resKeys, scope, typ string) (*resenc.Held, error) {
+	h, err := b.actVolume("a seed", k, scope, typ, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.noteVolumeType(k, scope, typ); err != nil {
+		h.Release()
+		return nil, err
+	}
+	return h, nil
 }
 
 // seedCipher copies a single-tenant volume, whose virtual owners, modes and
-// whiteouts no copy through the mount keeps (§8.3; stopped only): the
-// primary's is unmounted so every cached write reaches its ciphertext, the
-// cipher directory is copied with cp -a in confine, and its config
-// re-wrapped under the target's label. The copy shares the primary volume's
-// master key, as documented for this mode.
+// whiteouts no copy through the mount keeps (§8.3; stopped only): nobody has
+// either volume meanwhile, and every cached write of the primary's has
+// reached its ciphertext, because its gocryptfs has ended. The cipher
+// directory is copied with cp -a in confine, and its config re-wrapped under
+// the target's label. The copy shares the primary volume's master key, as
+// documented for this mode.
 func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
-	if b.resenc == nil || !b.resenc.Encrypted(r.from.DirKey, r.from.Name) {
+	if b.resenc == nil {
 		return 0, nil
 	}
-	src, dst := b.resenc.CipherDir(r.from.DirKey, r.from.Name), b.resenc.CipherDir(r.to.DirKey, r.to.Name)
-	if err := b.unmountUnder(b.resenc.MountDir(r.from.DirKey, r.from.Name), r.from.DirKey); err != nil {
+	if made, err := b.resenc.Made(r.from.DirKey, r.from.Name); err != nil || !made {
 		return 0, err
 	}
-	defer b.ensureVolume(r.from, scope, r.typ) // the primary's, for its restart
-	err := b.unmountUnder(b.resenc.MountDir(r.to.DirKey, r.to.Name), r.to.DirKey)
-	if err == nil {
-		err = os.RemoveAll(dst) // xbind's own, and empty after the wipe
+	done, err := b.excludeVolumes("a seed", r.from.volume(), r.to.volume())
+	if err != nil {
+		return 0, err
 	}
+	defer done()
+	src, dst := b.resenc.CipherDir(r.from.DirKey, r.from.Name), b.resenc.CipherDir(r.to.DirKey, r.to.Name)
+	err = os.RemoveAll(dst) // xbind's own, and empty after the wipe
 	if err == nil {
 		err = b.forgetVolumeType(r.to) // the copy carries the source's diriv: no record of the target's from before
 	}
@@ -209,15 +242,21 @@ func (b *Broker) seedCipher(scope string, r seedRes) (int64, error) {
 		Dir: dst, Binds: []sandbox.Bind{confine.RO(src)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true}); err != nil {
 		return 0, fmt.Errorf("cp: %w", err)
 	}
-	if err := b.rewrap(dst, r.from.FSLabel, r.to.FSLabel); err != nil {
+	if err := seedRewrap(b, dst, r.from.FSLabel, r.to.FSLabel); err != nil {
 		return 0, err
 	}
-	if !b.ensureVolume(r.to, scope, r.typ) {
-		return 0, fmt.Errorf("%s doesn't open under its new key after the re-wrap", r.name)
+	done()
+	to, err := b.seedVolume(r.to, scope, r.typ)
+	if err != nil {
+		return 0, fmt.Errorf("%s doesn't open under its new key after the re-wrap: %w", r.name, err)
 	}
+	to.Release()
 	n, _ := dirUsage(dst)
 	return n, nil
 }
+
+// seedRewrap is rewrap; a test whose volumes are no real ones stands in.
+var seedRewrap = (*Broker).rewrap
 
 // rewrap re-encrypts cipher's gocryptfs.conf (the master key) from label
 // from's password to label to's: gocryptfs -passwd reads both on stdin, fed
@@ -246,6 +285,9 @@ func (b *Broker) rewrap(cipher, from, to string) error {
 
 // ---- blob: in process, beneath the volume ----
 
+// seedWalk is backup.Walk; tests do something in the middle of a copy.
+var seedWalk = backup.Walk
+
 // seedBlob copies a blob volume's regular files and directories (§8.3),
 // which only the API writes and no sandbox is bound to, each opened beneath
 // the primary's mount, links and special files skipped; then counts what
@@ -256,82 +298,69 @@ func (b *Broker) seedBlob(scope string, r seedRes) (int64, error) {
 	if msg := b.blobKindRefusal(r.from, resTarget{Scope: scope, Name: r.name}); msg != "" {
 		return 0, errors.New(msg) // a backend's volume is no blob to copy, as the blob plane says (volumetype.go)
 	}
-	from, to, err := b.seedVolumes(scope, r)
-	if err != nil || from == "" {
+	vols, err := b.seedVolumes(scope, r)
+	if err != nil || vols == nil {
 		return 0, err
 	}
+	defer vols.release()
+	from, err := openTop(vols.from)
+	if err != nil {
+		return 0, err
+	}
+	defer from.Close()
+	root, err := vols.to.Root() // everything is written beneath it: once its view is gone, by a path it would land on the disk in plain
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	to := newDestTree(root)
 	var files, got [2]int64 // count, bytes
-	if err := walkBeneath(from, func(rel string, f *os.File, fi fs.FileInfo) error {
-		dst := filepath.Join(to, filepath.FromSlash(rel))
-		if f == nil {
-			return os.MkdirAll(dst, 0o755)
+	err = seedWalk(from, nil, func(rel string, f *os.File, isDir bool) error {
+		if isDir {
+			return to.mkdirAll(rel)
 		}
-		out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, fi.Mode().Perm()) // walk-ok: the target's fresh volume, held
+		fi, err := f.Stat()
 		if err != nil {
 			return err
 		}
-		n, err := io.Copy(out, f)
-		files[0], files[1] = files[0]+1, files[1]+n
-		return cmp.Or(err, out.Close())
-	}); err != nil {
+		r := &countReader{r: f}
+		err = to.write(rel, fi.Mode().Perm(), r)
+		files[0], files[1] = files[0]+1, files[1]+r.n
+		return err
+	})
+	if err != nil {
 		return 0, err
 	}
-	err = walkBeneath(to, func(_ string, f *os.File, fi fs.FileInfo) error {
-		if f != nil {
+	copied, err := openTop(vols.to)
+	if err != nil {
+		return 0, err
+	}
+	defer copied.Close()
+	err = backup.Walk(copied, nil, func(_ string, f *os.File, isDir bool) error {
+		if isDir {
+			return nil
+		}
+		fi, err := f.Stat()
+		if err == nil {
 			got[0], got[1] = got[0]+1, got[1]+fi.Size()
 		}
-		return nil
+		return err
 	})
-	if err != nil || got != files {
+	if err = cmp.Or(err, vols.check()); err != nil || got != files {
 		return 0, cmp.Or(err, fmt.Errorf("verifying: copied %d files (%d bytes), the copy holds %d (%d bytes)", files[0], files[1], got[0], got[1]))
 	}
 	n, _ := dirUsage(b.resenc.CipherDir(r.to.DirKey, r.to.Name)) // cipher dirs are xbind's own
 	return n, nil
 }
 
-// walkBeneath visits root's directories (f nil) and regular files, parents
-// first, each opened beneath root (fsutil.OpenBeneath): a symlink, FIFO,
-// socket or device is skipped, never followed or opened. rel is
-// slash-separated; fi is the open file's own.
-func walkBeneath(root string, fn func(rel string, f *os.File, fi fs.FileInfo) error) error {
-	for stack := []string{"."}; len(stack) > 0; {
-		rel := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		d, err := fsutil.OpenBeneath(root, rel)
-		if err != nil {
-			return err
-		}
-		ents, err := d.ReadDir(-1)
-		d.Close()
-		if err != nil {
-			return err
-		}
-		for _, e := range ents {
-			sub := path.Join(rel, e.Name())
-			if e.IsDir() {
-				stack = append(stack, sub)
-				if err := fn(sub, nil, nil); err != nil {
-					return err
-				}
-				continue
-			} else if !e.Type().IsRegular() {
-				continue
-			}
-			f, err := fsutil.OpenBeneath(root, sub)
-			if errors.Is(err, fsutil.ErrNotRegular) || errors.Is(err, fsutil.ErrEscapes) || errors.Is(err, fs.ErrNotExist) {
-				continue // swapped since the listing
-			} else if err != nil {
-				return err
-			}
-			fi, err := f.Stat()
-			if err == nil && fi.Mode().IsRegular() {
-				err = fn(sub, f, fi)
-			}
-			f.Close()
-			if err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+// countReader counts what is read through it.
+type countReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
