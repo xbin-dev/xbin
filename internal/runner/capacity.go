@@ -1,42 +1,32 @@
 package runner
 
 // capacity.go: what the server's figures (GET /capacity, internal/boot
-// capacity.go) ask of the runner: how many backends run, and what they hold.
-// The slow tick has the two counts from its own look at the states
-// (histSnapshot); these are for a question in between, and for the memory,
-// which reads a few files for each tile that runs.
+// capacity.go) ask of the runner: how many people's instances run, and what
+// all backends hold.
 
 import (
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// Running is how many backends run now, every deployment's current
-// generation and every person's instance, and how many of them are a
-// person's.
-func (r *Runner) Running() (backends, people int) {
-	for _, s := range append(r.allStates(""), r.partStates("")...) {
-		s.mu.Lock()
-		up := s.cur != nil
-		s.mu.Unlock()
-		if !up {
-			continue
-		}
-		backends++
-		if s.pt != nil {
-			people++
+// PeopleRunning is how many people's instances run now.
+func (r *Runner) PeopleRunning() (n int) {
+	for _, s := range r.partStates("") {
+		if !s.idle() {
+			n++
 		}
 	}
-	return backends, people
+	return n
 }
 
 // BackendsHeld is the memory all running backends hold together, bytes, but
 // for what the kernel takes back when it needs room: their programs' pages
-// and the files they read. With cgroups it is each running tile's own, whose
-// per-tile node counts every deployment's and every person's instance
-// beneath it. Without them it is their processes', found in one look at the
-// process table; not heldBy, whose exact reading of a process costs some
-// twenty times as much and is for the moment tiles go live together.
+// and the files they read. It reads a few files for each tile that runs. With
+// cgroups it is each running tile's own, whose per-tile node counts every
+// deployment's and every person's instance beneath it. Without them it is their
+// processes', found in one look at the process table; not heldBy, whose exact
+// reading of a process costs some twenty times as much and is for the moment
+// tiles go live together.
 func (r *Runner) BackendsHeld() (n int64) {
 	var insts []*instance
 	tiles := map[string]bool{}

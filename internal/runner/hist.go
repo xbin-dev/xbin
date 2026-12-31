@@ -229,10 +229,6 @@ func (r *Runner) histSnapshot() tilehist.Snapshot {
 			continue
 		}
 		running[s.comp] = true
-		snap.Backends++
-		if s.pt != nil {
-			snap.People++
-		}
 		src := inst.sock + "#" + strconv.Itoa(inst.gen)
 		if inst.relay != nil {
 			st := inst.relay.Stats()
