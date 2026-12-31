@@ -98,7 +98,7 @@ index 4097c3e..1050b05 100644
 +	Events *Events
  }
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 2b74059..3452203 100644
+index a2a284b..602b6ee 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -170,6 +170,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
@@ -472,10 +472,10 @@ index 643e6be..0e31aba 100644
  }
  
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
-index b7813e4..bdbf8b5 100644
+index 961e86b..b63e547 100644
 --- a/internal/fusefrontend/xbin_sqlite.go
 +++ b/internal/fusefrontend/xbin_sqlite.go
-@@ -83,7 +83,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
+@@ -88,7 +88,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
  		empty = f.unused(block)
  	}
  	if empty {

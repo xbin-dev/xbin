@@ -28,6 +28,17 @@ commit there. No other file costs anything.
     -xbin-fuse-fd, which is never unmounted, ends on SIGUSR2.
   - A file that is more than two minutes newer than the log was written to by a
     gocryptfs without this patch, and is left as it is.
+    What a mount puts right is new, too. So it makes the log as new before it
+    changes the first file, or the next one, should this one be cut short
+    itself, would leave the files half done and take the log away.
+  - The log is gone only when all in it is done. One that can't be opened or
+    read, or for which the disk has no room now, stays, and the volume isn't
+    mounted: the error says why, and the next mount tries again.
+  - Only one gocryptfs at a time: it has a lock (flock) on the ciphertext
+    folder. While another has it, it is asked for again for three seconds. On a
+    network file system that may be a server that lost its power. Then the
+    mount goes on without an undo log, leaves one that is there as it is, and
+    whoever started it is told.
   - A disk that is full is no reason why a database couldn't be written:
     there is no undo log then for a minute, and whoever started the mount is
     told (-xbin-event-fd).
@@ -83,7 +94,7 @@ index 1050b05..d05ee68 100644
  	// (xbin_events.go). NewRootNode sets one that tells nobody.
  	Events *Events
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 3452203..ceb2bb1 100644
+index 602b6ee..7545c69 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -53,6 +53,8 @@ type File struct {
@@ -275,10 +286,10 @@ index 0c00d0e..cd5df1d 100644
  // event is one line. The path of a folder ends with a slash. Block -1 is the
 diff --git a/internal/fusefrontend/xbin_undo.go b/internal/fusefrontend/xbin_undo.go
 new file mode 100644
-index 0000000..edc9c89
+index 0000000..da408b9
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo.go
-@@ -0,0 +1,760 @@
+@@ -0,0 +1,763 @@
 +package fusefrontend
 +
 +// xbin: an undo log for what SQLite adds to its files.
@@ -689,13 +700,16 @@ index 0000000..edc9c89
 +	// for: one that is newer was written by a gocryptfs that has no undo log. It
 +	// has to be set: the time of a write may stay in memory for hours (lazytime)
 +	now := time.Now().Round(0) // the time of day, also after a sleep
-+	if d := now.Sub(u.dated); u.log != nil && (d > undoDated || d < 0) {
-+		times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Nsec: unix.UTIME_NOW}}
-+		if unix.UtimesNanoAt(int(u.root.Fd()), undoName, times, unix.AT_SYMLINK_NOFOLLOW) == nil {
-+			u.dated = now
-+		}
++	if d := now.Sub(u.dated); u.log != nil && (d > undoDated || d < 0) && u.date() == nil {
++		u.dated = now
 +	}
 +	return e
++}
++
++// date makes the log's time this moment.
++func (u *undoLog) date() error {
++	times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Nsec: unix.UTIME_NOW}}
++	return unix.UtimesNanoAt(int(u.root.Fd()), undoName, times, unix.AT_SYMLINK_NOFOLLOW)
 +}
 +
 +// meet looks at a file that isn't known yet: whether SQLite writes it. The
@@ -1313,12 +1327,274 @@ index 0000000..bf4c306
 +	must(t, err)
 +	return rs
 +}
+diff --git a/internal/fusefrontend/xbin_undo_later_test.go b/internal/fusefrontend/xbin_undo_later_test.go
+new file mode 100644
+index 0000000..28d2b86
+--- /dev/null
++++ b/internal/fusefrontend/xbin_undo_later_test.go
+@@ -0,0 +1,256 @@
++package fusefrontend
++
++// An undo log that can't be used now, and a mount that is cut short while it uses
++// one. The log stays until all in it is done, and the next mount does it.
++
++import (
++	"bytes"
++	"errors"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"syscall"
++	"testing"
++	"time"
++
++	"golang.org/x/sys/unix"
++)
++
++// hurt is a volume whose last mount was cut short so long ago, while SQLite wrote
++// to its logs, which are answered. Of each the block can't be read in which its
++// last synced commit ends, and the undo log has it.
++func hurt(t *testing.T, ago time.Duration, xs ...string) (dir string, logs []*logWriter) {
++	t.Helper()
++	dir = t.TempDir()
++	rn := undoVolume(t, dir, Args{})
++	var files []*File
++	for _, x := range xs {
++		w := newLog(t, rn, x, 4096)
++		w.begin()
++		w.commit(3)
++		logs, files = append(logs, w), append(files, w.f)
++	}
++	for _, w := range logs {
++		w.synced()
++		w.commit(3)
++	}
++	kill(rn, files...)
++	for _, w := range logs {
++		tear(t, cipherPath(t, w.n), int64(w.safe/4096))
++	}
++	entries, err := os.ReadDir(dir)
++	must(t, err)
++	for _, e := range entries {
++		date(t, filepath.Join(dir, e.Name()), ago)
++	}
++	return dir, logs
++}
++
++// date makes a file so old.
++func date(t *testing.T, path string, age time.Duration) {
++	t.Helper()
++	must(t, os.Chtimes(path, time.Time{}, time.Now().Add(-age)))
++}
++
++// areBack mounts the volume. All that was synced in the logs has to be there, and
++// no undo log.
++func areBack(t *testing.T, what, dir string, logs ...*logWriter) {
++	t.Helper()
++	args := Args{}
++	told, _ := listen(t, &args)
++	told()
++	rn := undoVolume(t, dir, args)
++	defer kill(rn)
++	said := told()
++	for _, w := range logs {
++		name, _ := w.n.Parent()
++		_, f := lookupOpen(t, rn, name)
++		if got, errno := read(f, w.safe, 0); errno != 0 || !bytes.Equal(got, w.is[:w.safe]) {
++			t.Errorf("%s: what was synced in %s reads as %d bytes, %v", what, name, len(got), errno)
++		}
++		f.Release(ctx)
++		if !strings.Contains(said, `{"kind":"mended","path":"`+name+`"`) {
++			t.Errorf("%s: of %s nothing is told: %q", what, name, said)
++		}
++	}
++	if _, err := os.Lstat(filepath.Join(dir, undoName)); !os.IsNotExist(err) {
++		t.Errorf("%s: the undo log is still there (%v)", what, err)
++	}
++}
++
++// noRoom has the disk full after half of a block was put back. It must be
++// certain by then that the next mount doesn't take that for the work of a gocryptfs
++// without an undo log: the undo log is as new, and that is on the disk (first is
++// what was synced before it).
++func noRoom(t *testing.T, log string, synced func() string, first string) (undo func()) {
++	full := &os.PathError{Op: "write", Err: syscall.ENOSPC}
++	var once sync.Mutex
++	putBack = func(f *os.File, b []byte, off int64) (int, error) {
++		if !once.TryLock() {
++			return 0, full
++		}
++		if fi, err := os.Stat(log); err != nil || time.Since(fi.ModTime()) > undoNewer {
++			t.Errorf("a file is changed while the undo log is old: %v, %v", fi, err)
++		}
++		if got := synced(); got != first {
++			t.Errorf("before the first file is changed %q was synced, want %q", got, first)
++		}
++		n, _ := f.WriteAt(b[:len(b)/2], off)
++		return n, full
++	}
++	return func() { putBack = (*os.File).WriteAt }
++}
++
++// An undo log that is there and can't be used is no reason to do without it: what
++// it has is nowhere else. The volume isn't mounted, whoever wants it is told why
++// and which file it is about, and the next mount does it.
++func TestXbinUndoLogIsKeptUntilUsed(t *testing.T) {
++	for what, c := range map[string]struct {
++		ago   time.Duration // the last mount
++		spoil func(rn *RootNode, log string) (undo func())
++		why   error
++	}{
++		"it can't be opened": {time.Hour, func(_ *RootNode, log string) func() {
++			must(t, os.Rename(log, log+"-"))
++			must(t, os.Symlink(log+"-", log))
++			return func() { must(t, os.Rename(log+"-", log)) }
++		}, syscall.ELOOP},
++		"there is no room on the disk": {time.Hour, func(rn *RootNode, log string) func() {
++			return noRoom(t, log, tally(t, rn, nil), "undo")
++		}, syscall.ENOSPC},
++		// Then the undo log isn't made older: the files that nothing was put back in
++		// would be newer
++		"there is no room, and the clock is behind": {-time.Hour, func(rn *RootNode, log string) func() {
++			return noRoom(t, log, tally(t, rn, nil), "")
++		}, syscall.ENOSPC},
++	} {
++		dir, logs := hurt(t, c.ago, "x", "y")
++		log := filepath.Join(dir, undoName)
++		args := Args{}
++		told, _ := listen(t, &args)
++		told()
++		rn := newVolume(t, dir, args)
++		undo := c.spoil(rn, log)
++		err := rn.BeforeMount()
++		kill(rn)
++		if !errors.Is(err, c.why) || !strings.Contains(err.Error(), log) || !strings.Contains(err.Error(), "isn't mounted") {
++			t.Errorf("%s: the mount goes on, or doesn't say why not: %v", what, err)
++		}
++		if got := told(); got != "" {
++			t.Errorf("%s: told %q", what, got)
++		}
++		undo()
++		areBack(t, what, dir, logs...)
++	}
++	// and one that can't be read (nothing is mapped at the beginning of this)
++	rn := undoVolume(t, t.TempDir(), Args{})
++	bad, err := os.Open("/proc/self/mem")
++	must(t, err)
++	defer bad.Close()
++	if err := rn.mendByUndo(bad); !errors.Is(err, syscall.EIO) {
++		t.Errorf("an undo log that can't be read: %v", err)
++	}
++	// nor is a journal emptied whose beginning the disk can't read
++	j := &tornFile{File: bad, rn: rn, name: "x-journal", size: 5000, until: time.Now().Add(time.Hour)}
++	if err := j.mend([]undoRecord{{P: 4096}}); !errors.Is(err, syscall.EIO) {
++		t.Errorf("a journal whose beginning can't be read: %v", err)
++	}
++}
++
++// A file that a gocryptfs without an undo log has written to since is left alone,
++// also by the mount after one that was cut short: the undo log stays old for it.
++func TestXbinUndoSeesOthersTwice(t *testing.T) {
++	dir, logs := hurt(t, time.Hour, "x", "y")
++	others := cipherPath(t, logs[1].n)
++	date(t, others, 30*time.Minute)
++	was, err := os.ReadFile(others)
++	must(t, err)
++	putBack = func(f *os.File, b []byte, off int64) (int, error) { return 0, syscall.ENOSPC }
++	defer func() { putBack = (*os.File).WriteAt }()
++	for _, mounted := range []bool{false, true} {
++		args := Args{}
++		told, _ := listen(t, &args)
++		told()
++		rn := newVolume(t, dir, args)
++		if err := rn.BeforeMount(); (err == nil) != mounted {
++			t.Errorf("mounted %v: %v", mounted, err)
++		}
++		kill(rn)
++		if got := told(); !strings.Contains(got, `{"kind":"left","path":"y-wal","block":0}`) {
++			t.Errorf("mounted %v: told %q", mounted, got)
++		}
++		if now, err := os.ReadFile(others); err != nil || !bytes.Equal(now, was) {
++			t.Errorf("mounted %v: the file was changed (%v)", mounted, err)
++		}
++		putBack = (*os.File).WriteAt
++	}
++}
++
++// Another may have the lock on the ciphertext folder for a while: it is asked for
++// again before the mount goes on without an undo log. Then what is there stays, for
++// a mount that can use it. A file system without locks is asked once.
++func TestXbinUndoWaitsForTheLock(t *testing.T) {
++	defer func(n int) { undoTries, flock = n, unix.Flock }(undoTries)
++	for _, c := range []struct {
++		what  string
++		tries int
++		free  int // with this one the other is gone
++		none  bool
++		asked int
++	}{
++		{"it is gone after a moment", 60, 3, false, 3},
++		{"it stays", 4, 0, false, 4},
++		{"there are no locks", 60, 0, true, 1},
++	} {
++		dir, logs := hurt(t, time.Hour, "x")
++		other, err := os.Open(dir)
++		must(t, err)
++		must(t, unix.Flock(int(other.Fd()), unix.LOCK_EX))
++		tries := 0
++		undoTries, flock = c.tries, func(fd, how int) error {
++			if how != unix.LOCK_EX|unix.LOCK_NB {
++				t.Errorf("%s: it waits in the kernel, where nothing ends it", c.what)
++			}
++			if tries++; tries == c.free {
++				other.Close()
++			}
++			if c.none {
++				return syscall.ENOLCK
++			}
++			return unix.Flock(fd, how)
++		}
++		if c.free > 0 {
++			areBack(t, c.what, dir, logs...)
++			if tries != c.asked {
++				t.Errorf("%s: asked %d times", c.what, tries)
++			}
++			continue
++		}
++		args := Args{}
++		told, _ := listen(t, &args)
++		told()
++		was, err := os.ReadFile(filepath.Join(dir, undoName))
++		must(t, err)
++		rn := undoVolume(t, dir, args)
++		if tries != c.asked {
++			t.Errorf("%s: asked %d times", c.what, tries)
++		}
++		if got := told(); got != `{"kind":"unprotected","block":0}`+"\n"+`{"kind":"left","block":0}`+"\n" {
++			t.Errorf("%s: told %q", c.what, got)
++		}
++		w := newLog(t, rn, "z", 4096) // (it is used)
++		w.begin()
++		w.commit(3)
++		w.synced()
++		rn.AfterUnmount()
++		w.f.Release(ctx)
++		kill(rn)
++		if now, err := os.ReadFile(filepath.Join(dir, undoName)); err != nil || !bytes.Equal(now, was) {
++			t.Errorf("%s: the undo log was changed (%v)", c.what, err)
++		}
++		other.Close()
++		flock = unix.Flock
++		areBack(t, c.what, dir, logs...)
++	}
++}
 diff --git a/internal/fusefrontend/xbin_undo_mend.go b/internal/fusefrontend/xbin_undo_mend.go
 new file mode 100644
-index 0000000..d0fcbb6
+index 0000000..4a4bc86
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend.go
-@@ -0,0 +1,317 @@
+@@ -0,0 +1,412 @@
 +package fusefrontend
 +
 +// xbin: what a mount does with an undo log (xbin_undo.go) that is still there.
@@ -1364,6 +1640,20 @@ index 0000000..d0fcbb6
 +	undoHands = 8 // so many files at once
 +)
 +
++// undoTries is how often the lock on the ciphertext folder is asked for while
++// another has it, undoPause apart: three seconds. xbind has ended every gocryptfs
++// of its own on the folder, so it is one that is just gone, or a server that lost
++// its power: a network file system keeps that one's locks until it has given the
++// server up. A home's mount has ten seconds for this and undoHurry (xbind,
++// internal/sandbox). A variable for the tests, as the others here.
++var (
++	undoTries = 60
++	flock     = unix.Flock
++	putBack   = (*os.File).WriteAt
++)
++
++const undoPause = 50 * time.Millisecond
++
 +// undoRecord is a record of the log (undoBytes).
 +type undoRecord struct {
 +	Gen    uint64 // the same in all records that belong together
@@ -1385,72 +1675,132 @@ index 0000000..d0fcbb6
 +}
 +
 +// BeforeMount is called before the volume can be seen. If it answers an error it
-+// must not be mounted: there is an undo log that can't be got rid of, and that
-+// would put old bytes into newer files one day.
++// must not be mounted: there is an undo log that can't be used now, and what it
++// has of SQLite's files is nowhere else; or it can't be got rid of, and would put
++// old bytes into newer files one day. The error is for people. The next mount
++// tries again.
 +func (rn *RootNode) BeforeMount() error {
 +	if !rn.mends() || rn.args.PlaintextNames {
 +		return nil
 +	}
 +	u := &rn.undo
++	path := filepath.Join(rn.args.Cipherdir, undoName)
 +	var err error
-+	if u.root, err = os.Open(rn.args.Cipherdir); err == nil {
-+		err = unix.Flock(int(u.root.Fd()), unix.LOCK_EX|unix.LOCK_NB) // until we end
++	if u.root, err = os.Open(rn.args.Cipherdir); err != nil {
++		return err
 +	}
-+	if err == nil {
++	if err = lockFolder(u.root); err == nil { // until we end
 +		var fd int
 +		fd, err = syscallcompat.Openat(int(u.root.Fd()), undoName, syscall.O_RDWR|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
 +		if err == nil {
 +			u.log = os.NewFile(uintptr(fd), undoName)
-+			rn.mendByUndo(u.log)
++			err = rn.mendByUndo(u.log)
 +		}
 +		switch err {
++		case nil:
++			if err = u.void(); err != nil {
++				return fmt.Errorf("%s can't be removed: %w", path, err)
++			}
 +		case syscall.ENOENT:
 +			err = nil
 +		case syscall.EROFS:
 +		default:
-+			if err = u.void(); err != nil {
-+				return fmt.Errorf("%s in %s can't be removed: %w", undoName, rn.args.Cipherdir, err)
-+			}
++			return fmt.Errorf("the volume isn't mounted, because its undo log %s can't be used: %w. "+
++				"Databases that were being written when the last mount was cut short are put right from it. "+
++				"The next try may work. If none does, move that file away, and see whether the databases are whole", path, err)
 +		}
 +	}
 +	if err != nil { // another gocryptfs serves this folder, or nothing can be written in it
 +		tlog.Warn.Printf("no undo log for SQLite's files in this mount: %v", err)
 +		rn.args.Events.report(eventUnprotected, "", 0)
++		if _, err := os.Lstat(path); err == nil {
++			tlog.Warn.Printf("what the last mount left half written of them stays so, until there is a mount that can use %s", undoName)
++			rn.args.Events.report(eventLeft, "", 0)
++		}
 +	} else if !rn.args.NoUndo {
 +		u.rn = rn
 +	}
 +	return nil
 +}
 +
-+// mendByUndo puts right every file that the log has something of.
-+func (rn *RootNode) mendByUndo(log *os.File) {
-+	until := time.Now().Add(undoHurry)
-+	var rs []undoRecord
-+	fi, err := log.Stat()
-+	if err == nil {
-+		rs, err = rn.undoRecords(log)
++// lockFolder locks the ciphertext folder against another gocryptfs that has an
++// undo log.
++func lockFolder(folder *os.File) (err error) {
++	for try := 1; ; try++ {
++		err = flock(int(folder.Fd()), unix.LOCK_EX|unix.LOCK_NB)
++		if err != unix.EWOULDBLOCK && err != unix.EINTR || try >= undoTries {
++			return err
++		}
++		time.Sleep(undoPause)
 +	}
++}
++
++// mendByUndo puts right every file that the log has something of. An error: not
++// all of it could be done, and why may pass, so the log is still needed.
++func (rn *RootNode) mendByUndo(log *os.File) error {
++	until := time.Now().Add(undoHurry)
++	fi, err := log.Stat()
 +	if err != nil {
-+		tlog.Warn.Printf("the undo log for SQLite's files can't be read: %v", err)
++		return err
++	}
++	rs, err := rn.undoRecords(log)
++	if err != nil {
++		return err
 +	}
 +	files := map[string][]undoRecord{}
 +	for _, r := range rs {
 +		files[r.Path] = append(files[r.Path], r)
 +	}
++	// What is put right is new then, and the log is old: the power was off for
++	// longer than undoNewer, as a rule. Should this mount be cut short too, the next
++	// one would leave the files alone for that. So the log is made as new first. Not
++	// if there is a file in it that is newer already: that has to be seen again.
++	older := false
++	for path := range files {
++		older = older || rn.newer(path, fi.ModTime())
++	}
++	if len(files) > 0 && !older && time.Now().After(fi.ModTime()) {
++		if err = rn.undo.date(); err == nil {
++			err = nametransform.Fsync(int(log.Fd()))
++		}
++		if err != nil {
++			return err
++		}
++	}
 +	var wg sync.WaitGroup
-+	hands := make(chan bool, undoHands)
++	hands, later := make(chan bool, undoHands), make(chan error, len(files))
 +	for _, rs := range files {
 +		wg.Add(1)
 +		hands <- true
 +		go func(rs []undoRecord) {
 +			defer func() { <-hands; wg.Done() }()
-+			if err := rn.mendFile(rs, fi.ModTime(), until); err != nil {
++			err := rn.mendFile(rs, fi.ModTime(), until)
++			if why := short(err); why != nil {
++				later <- why
++			} else if err != nil {
 +				tlog.Warn.Printf("one of SQLite's files is left as the last mount left it, which was cut short: %v", err)
 +				rn.args.Events.report(eventLeft, rs[0].Name, 0)
 +			}
 +		}(rs)
 +	}
 +	wg.Wait()
++	select {
++	case err = <-later:
++	default:
++	}
++	return err
++}
++
++// short is why err came, if the system has no room, memory or descriptors now.
++func short(err error) error {
++	var why syscall.Errno
++	if errors.As(err, &why) {
++		switch why {
++		case syscall.ENOSPC, syscall.EDQUOT, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE:
++			return why
++		}
++	}
++	return nil
 +}
 +
 +// undoRecords reads the log until something is no record of it: what was just
@@ -1491,15 +1841,10 @@ index 0000000..d0fcbb6
 +			err = fmt.Errorf("panic: %v", p)
 +		}
 +	}()
-+	path := rs[0].Path
-+	folder := filepath.Dir(path)
-+	if folder == "." {
-+		folder = ""
-+	}
 +	fd := -1
-+	dirfd, err := syscallcompat.OpenDirNofollow(rn.args.Cipherdir, folder)
++	dirfd, name, err := rn.folderOf(rs[0].Path)
 +	if err == nil {
-+		fd, err = syscallcompat.Openat(dirfd, filepath.Base(path), syscall.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
++		fd, err = syscallcompat.Openat(dirfd, name, syscall.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 +		syscall.Close(dirfd)
 +	}
 +	if err == syscall.ENOENT { // it was removed
@@ -1527,6 +1872,29 @@ index 0000000..d0fcbb6
 +	return err
 +}
 +
++// newer reports whether the file at path was written to so long after the log
++// that it was by a gocryptfs that has none. (If that can't be found out it may be.)
++func (rn *RootNode) newer(path string, logged time.Time) bool {
++	dirfd, name, err := rn.folderOf(path)
++	if err == nil {
++		var st *syscall.Stat_t
++		st, err = syscallcompat.Fstatat2(dirfd, name, unix.AT_SYMLINK_NOFOLLOW)
++		syscall.Close(dirfd)
++		if err == nil {
++			return time.Unix(st.Mtim.Unix()).After(logged.Add(undoNewer))
++		}
++	}
++	return err != syscall.ENOENT
++}
++
++// folderOf opens the folder that path is in, beneath the ciphertext folder and
++// through no link, and answers the name in it.
++func (rn *RootNode) folderOf(path string) (dirfd int, name string, err error) {
++	folder, name := filepath.Split(path)
++	dirfd, err = syscallcompat.OpenDirNofollow(rn.args.Cipherdir, strings.TrimSuffix(folder, "/"))
++	return dirfd, name, err
++}
++
 +// tornFile is a file that is being put right.
 +type tornFile struct {
 +	*os.File
@@ -1552,7 +1920,10 @@ index 0000000..d0fcbb6
 +		}
 +	}
 +	head := make([]byte, contentenc.HeaderLen)
-+	n, _ := t.ReadAt(head, 0)
++	n, err := t.ReadAt(head, 0)
++	if err != nil && err != io.EOF {
++		return err // (it may be a whole one)
++	}
 +	h, err := contentenc.ParseHeader(head[:n])
 +	switch {
 +	case t.size == 0:
@@ -1579,7 +1950,7 @@ index 0000000..d0fcbb6
 +		if i > 0 && kept[i-1].No == b.No || t.size < at || t.size > at && t.whole(b.No) {
 +			continue
 +		}
-+		if _, err := t.WriteAt(b.old, at); err != nil {
++		if _, err := putBack(t.File, b.old, at); err != nil {
 +			return err
 +		}
 +		if end := at + int64(b.Len); t.size < end || uint64(b.Len) < t.rn.contentEnc.CipherBS() {
@@ -1638,10 +2009,10 @@ index 0000000..d0fcbb6
 +}
 diff --git a/internal/fusefrontend/xbin_undo_mend_test.go b/internal/fusefrontend/xbin_undo_mend_test.go
 new file mode 100644
-index 0000000..5f7ba9b
+index 0000000..26fa40d
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend_test.go
-@@ -0,0 +1,773 @@
+@@ -0,0 +1,775 @@
 +package fusefrontend
 +
 +import (
@@ -2321,9 +2692,11 @@ index 0000000..5f7ba9b
 +			d, err := os.Open(dir)
 +			must(t, err)
 +			must(t, unix.Flock(int(d.Fd()), unix.LOCK_EX|unix.LOCK_NB))
-+			return func() { d.Close() }
++			was := undoTries
++			undoTries = 1
++			return func() { d.Close(); undoTries = was }
 +		}, false, true, true, false},
-+		{"it can't be removed", Args{}, func(dir string) func() {
++		{"it can't be opened", Args{}, func(dir string) func() {
 +			must(t, os.Remove(filepath.Join(dir, undoName)))
 +			must(t, os.Mkdir(filepath.Join(dir, undoName), 0700))
 +			return func() {}
