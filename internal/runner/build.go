@@ -286,7 +286,12 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	tc, _ := g.toolchain()
 	shared := tc.goroot == host.goroot // what is compiled for all is of use: the same Go did it
 	if anew && shared {
-		if err := r.awaitShared(needs, spare); err != nil {
+		err := r.awaitShared(needs, spare)
+		if errors.As(err, new(tooLittleMemory)) {
+			r.forWantOfMemory(c, err)
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -321,7 +326,8 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	if modules {
 		mem = modulesMem
 	}
-	if heavy && r.forWantOfMemory(c, mem, spare) {
+	if short := r.builds.shared.shortOf(mem); heavy && short != nil && spare() {
+		r.forWantOfMemory(c, short)
 		return nil
 	}
 	for {

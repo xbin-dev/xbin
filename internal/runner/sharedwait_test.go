@@ -135,6 +135,20 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	}
 }
 
+// Where memory is short nothing is made for a tile that has a program to go on
+// with, and it is told so: it isn't to compile the same for itself a moment later,
+// when there is a little more. (Memory is short for all of these.)
+func TestNothingIsMadeForWantOfMemory(t *testing.T) {
+	made := 0
+	r := afterAnUpdate(t, func(string) error { made++; return nil })
+	if err := r.awaitShared(nil, func() bool { return true }); !errors.As(err, new(tooLittleMemory)) || made != 0 {
+		t.Errorf("a tile with a program: %v, %d parts were made", err, made)
+	}
+	if err := r.awaitShared(nil, noProgram); err != nil || made != 1 {
+		t.Errorf("a tile without one: %v, %d parts were made", err, made)
+	}
+}
+
 // A sandbox that is just being started has xbind's open files for a moment, the
 // one that the lock is on too. Who comes next doesn't take that for another xbind
 // and compile for itself.

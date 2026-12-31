@@ -113,19 +113,13 @@ const (
 	modulesMem = 700 << 20
 )
 
-// forWantOfMemory reports whether c goes on with the program of its last build
-// because building it, which takes mem, would take the memory from everything
-// else on the server: a small one stands still for as long as that lasts, and its
-// other tiles with it. spare says that the tile has such a program.
-func (r *Runner) forWantOfMemory(c *registry.Component, mem int64, spare func() bool) bool {
-	free := r.builds.shared.memFree()
-	if free == 0 || free >= mem || !spare() {
-		return false
-	}
-	why := fmt.Sprintf("%d MB of memory are free, and building it anew takes %d", free>>20, mem>>20)
-	slog.Warn("go build: too little memory to build a tile with this Go; it goes on with the program that it has, and is built at a start that finds enough", "component", c.Path, "why", why)
-	r.sayAsItWas(c, "this tile goes on with the program that an older Go made, until a start finds the memory to build it", why)
-	return true
+// forWantOfMemory says that c goes on with the program of its last build (spares)
+// because of short, a tooLittleMemory: building it would take the memory from
+// everything else on the server, and a small one stands still for as long as that
+// lasts, its other tiles with it.
+func (r *Runner) forWantOfMemory(c *registry.Component, short error) {
+	slog.Warn("go build: too little memory to build a tile with this Go; it goes on with the program that it has, and is built at a start that finds enough", "component", c.Path, "why", short)
+	r.sayAsItWas(c, "this tile goes on with the program that an older Go made, until a start finds the memory to build it", short.Error())
 }
 
 // spares reports, for forWantOfMemory, whether the last build of c's work tree

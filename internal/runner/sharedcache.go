@@ -105,12 +105,21 @@ type shared struct {
 	failed map[string]time.Time // what couldn't be made at the last try, and when that was
 }
 
-// memFree is the memory that can still be had. 0: nobody knows.
-func (s *shared) memFree() int64 {
-	if s.MemFree == nil {
-		return 0
+// tooLittleMemory is why something isn't compiled now.
+type tooLittleMemory struct{ free, takes int64 }
+
+func (m tooLittleMemory) Error() string {
+	return fmt.Sprintf("%d MB of memory are free, it waits for %d", m.free>>20, m.takes>>20)
+}
+
+// shortOf is a tooLittleMemory where less than takes can still be had, else nil.
+func (s *shared) shortOf(takes int64) error {
+	if s.MemFree != nil {
+		if free := s.MemFree(); free > 0 && free < takes { // (0: nobody knows)
+			return tooLittleMemory{free, takes}
+		}
 	}
-	return s.MemFree()
+	return nil
 }
 
 // askShared has made what is missing of the shared caches for a build whose
@@ -258,8 +267,11 @@ func (r *Runner) StopBuilds() {
 }
 
 // sharedWait is how long a build waits for the shared caches at most, and how
-// long one that is waited for may take. (A variable for the tests.)
-var sharedWait = 5 * time.Minute
+// long one that is waited for may take: as long as a build. The library is there
+// after half a minute, on a slow processor that others share after more than
+// five, and who gives up compiles the same for itself. What has to be downloaded
+// can never come: that much is waited for. (Variables for the tests.)
+var sharedWait, sourcesWait = 20 * time.Minute, 5 * time.Minute
 
 // awaitShared has made, and waits for, what of the shared caches a build would
 // otherwise compile for itself, one that begins with an empty cache of its own
@@ -268,9 +280,9 @@ var sharedWait = 5 * time.Minute
 // are tiles need more memory than a small server has: builds were killed for
 // it, and those tiles stayed down. So the first makes it for all, with all
 // processors, and the others wait. What can't be made, or takes too long, each
-// compiles for itself, as they did before there were any, or goes on with the
-// program that it has where spare says so and memory is what is missing
-// (forWantOfMemory). errStopping: xbind stops meanwhile.
+// compiles for itself, as they did before there were any. errStopping: xbind
+// stops meanwhile. tooLittleMemory: that is what is missing, and spare says that
+// the tile has a program to go on with.
 func (r *Runner) awaitShared(needs []string, spare func() bool) error {
 	s := &r.builds.shared
 	if s.ctx == nil {
@@ -289,8 +301,11 @@ func (r *Runner) awaitShared(needs []string, spare func() bool) error {
 			leave()
 		}
 		s.making.Unlock()
+		if errors.As(err, new(tooLittleMemory)) {
+			return err
+		}
 		if err != nil && s.ctx.Err() == nil {
-			slog.Info("go build: a tile does without what all could have", "why", err)
+			slog.Info("go build: a tile compiles for itself what all could have", "why", err)
 			break
 		}
 	}
@@ -405,8 +420,8 @@ func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(
 	if !s.hurry {
 		mem += mem / 2
 	}
-	if free := s.memFree(); free > 0 && free < mem && (!s.hurry || s.spare()) {
-		return fmt.Errorf("%d MB of memory are free, it waits for %d", free>>20, mem>>20)
+	if short := s.shortOf(mem); short != nil && (!s.hurry || s.spare()) {
+		return short
 	}
 	dir := r.sharedDir()
 	var fs unix.Statfs_t
@@ -580,6 +595,9 @@ func (r *Runner) runShared(ctx context.Context, tmp string, procs int, cmd confi
 	how, weight, limit := behind, int64(1), time.Hour
 	if r.builds.shared.hurry { // …and not behind them where a build has it made
 		how, weight, limit = `exec "$0" "$@"`, 0, sharedWait
+		if cmd.Net != confine.NetNone {
+			limit = sourcesWait
+		}
 	}
 	at := strconv.Itoa(procs)
 	cmd.Argv = append([]string{"sh", "-c", how, tc.gobin, cmd.Argv[0], "-p", at}, cmd.Argv[1:]...)
