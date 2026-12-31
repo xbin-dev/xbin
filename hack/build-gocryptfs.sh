@@ -296,3 +296,11 @@ DOCKER_BUILDKIT=1 "$DOCKER" build ${PLATFORM:+--platform "$PLATFORM"} -f "$ctx/D
     -o "type=local,dest=$DEST" "$ctx"
 chmod +x "$DEST/gocryptfs"
 check_built
+# The engine goes by the digest and not by the name beside it: one that was
+# left as it was, or looked up for another image, brings that image's Go.
+want=${BUILDER_IMAGE##*:}
+want=go${want%%-*}
+if [ "$BUILDER" = "$BUILDER_IMAGE@$BUILDER_DIGEST" ] && ! "$DEST/gocryptfs" --version | grep -q " $want "; then
+    echo "error: this was not compiled by $want: BUILDER_DIGEST is another image's than BUILDER_IMAGE (change both from one lookup)" >&2
+    exit 1
+fi

@@ -2766,9 +2766,9 @@ set `"agent": "read"` or `"off"` until its routes tell the two apart.
   the listed modules' (the go command refuses a `go.work` older than a
   module it uses): one tile at `go 1.26.0` makes it `go 1.26.0`, and a
   terminal whose Go is older fetches that toolchain (`GOTOOLCHAIN=auto`,
-  the default; network needed). The base rootfs ships Go 1.27.5; older
-  bases have 1.26.3 or 1.24.0, and **⬆ base update** moves a terminal to the
-  current one
+  the default; network needed). An older base image has an older Go than
+  this version's (§Runtimes & backend lifecycle, Another Go), and **⬆ base
+  update** moves a terminal to the current one
   ([changes/2026-09-30-builtins-go-1-26.md](/docs/changes/2026-09-30-builtins-go-1-26.md)).
   If you hand-edit `go.work`, remove the generated-marker line and xbind
   will leave it alone.
@@ -2822,7 +2822,7 @@ set `"agent": "read"` or `"off"` until its routes tell the two apart.
   - with a hand-managed root `go.work`, its `go`, `toolchain`, `godebug`
     and `replace` lines. The build's `go` line is the highest of `1.24`,
     that one and your modules' (`go mod init` in a terminal writes its
-    Go's version: `go 1.27.5`).
+    Go's version).
 
   So **require what you import**, and to build against another tile's
   module, name the tile in `deps` — or `require` it with a `replace` to its

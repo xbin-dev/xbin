@@ -2785,13 +2785,13 @@ Offline (`make pins-offline`, part of `make check`):
   thrown away after; the same input gives the same bytes): the emoji version is one the
   systems in use can draw, not the newest.
 - Go versions agree: `go.mod`, `go.work`, the relay's and the test modules'
-  `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`) are equal; CI installs
-  go.mod's (`go-version-file`: gofmt output and vet differ across versions);
-  the rootfs-baked toolchain (`docker/rootfs.Dockerfile` `GO_VERSION`)
-  satisfies every shipped `go` directive (sdk, builtin tiles' `go.mod.tile`,
-  examples), because terminals build tiles with it, and is no newer than the
-  installer's `GO_MIN`, because hosts build what terminals made; gocryptfs's
-  builder image has none older than go.mod's.
+  `go.mod`, `deploy/install.sh` (`XBIN_GO_VERSION` and `GO_MIN`), the base image
+  (`docker/rootfs.Dockerfile` `GO_VERSION`, which most servers build tiles with)
+  and `docs/elements.md` say the same; CI installs go.mod's (`go-version-file`:
+  gofmt output and vet differ across versions); the base image's satisfies every
+  shipped `go` directive (sdk, builtin tiles' `go.mod.tile`, examples), because
+  terminals build tiles with it; gocryptfs's builder image has none older than
+  go.mod's. (`hack/check-pins.test.mjs` forgets each of them once.)
 - The alpine pins in `hack/build-*.sh` and `deploy/install.sh` agree.
 - gocryptfs's build inputs (it holds the keys of people's homes, D254):
   `hack/build-gocryptfs.sh` pins gocryptfs and go-fuse each by Go module
@@ -2840,11 +2840,12 @@ go.dev has a newer one than the pins. The change, in this order:
    image, and what most servers build tiles with); `BUILDER_IMAGE` and
    `BUILDER_DIGEST` in `hack/build-gocryptfs.sh`, both from one lookup (the
    helper set has another key then: publish it); the version in
-   `docs/elements.md`. `make pins-offline` names what was forgotten. CI takes
-   go.mod's. The `go` lines of the sdk, the examples, the builtin tiles and the
-   templates stay: they are a promise ([compat.md](/docs/compat.md)). Where a
-   package of the library is gone, `libraryParts` (`sharedcache.go`) can't name it
-   any more: `TestLibraryParts` says so.
+   `docs/elements.md`. `make pins-offline` names what was forgotten, and
+   gocryptfs's build a digest that isn't the image's. CI takes go.mod's. The
+   `go` lines of the sdk, the examples, the builtin tiles and the templates stay:
+   they are a promise ([compat.md](/docs/compat.md)). Where a package of the
+   library is gone, `libraryParts` (`sharedcache.go`) can't name it any more:
+   `TestLibraryParts` says so.
 3. **`make fmt`**, and what `make vet` finds. Run `hack/dev-setup.sh` again on each
    machine: its `.dev.mk` may name the gofmt of the version before.
 4. **Check**: `make check`, `make tile-check`, the same on the oldest Go that the

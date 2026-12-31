@@ -14,12 +14,12 @@
 # Offline:
 #   1. web/vendor ↔ hack/vendor.sha256 (every file listed, fonts/ included,
 #      every hash matches)
-#   2. Go versions agree: go.mod == install.sh XBIN_GO_VERSION, go.work and
-#      our other modules; CI installs go.mod's; the rootfs-baked toolchain
-#      (docker/rootfs.Dockerfile) satisfies every go.mod.tile / sdk / example
-#      `go` directive, since terminals build tiles with it, and is no newer
-#      than install.sh's GO_MIN, since hosts build what terminals made;
-#      gocryptfs's builder has no older one than go.mod
+#   2. Go versions agree: go.mod, go.work and our other modules, what
+#      install.sh brings and replaces, the base image's
+#      (docker/rootfs.Dockerfile), the one docs/elements.md names; CI installs
+#      go.mod's; the base image's satisfies every go.mod.tile / sdk / example
+#      `go` directive, since terminals build tiles with it; gocryptfs's builder
+#      has no older one than go.mod
 #   3. alpine pins agree across hack/build-*.sh and deploy/install.sh
 #   3b. the rootfs's pinned builds: Playwright (the preview browser) and
 #      OpenSSH (version + a SHA-256 the build checks, D296)
@@ -115,25 +115,27 @@ fi
 
 # --- 2. Go versions ---------------------------------------------------------
 echo "== Go versions"
-mod_go=$(sed -n 's/^go \([0-9.]*\).*/\1/p' "$repo/go.mod" | head -1)
-inst_go=$(sed -n 's/.*XBIN_GO_VERSION:-\([0-9.]*\).*/\1/p' "$repo/deploy/install.sh" | head -1)
-rootfs_go=$(sed -n 's/^ARG GO_VERSION=\([0-9.]*\).*/\1/p' "$repo/docker/rootfs.Dockerfile" | head -1)
-if [ "$mod_go" = "$inst_go" ]; then
-  ok "go.mod and deploy/install.sh agree on Go $mod_go"
-else
-  fail "go.mod says Go $mod_go but deploy/install.sh installs ${inst_go:-?} (XBIN_GO_VERSION) — keep them equal"
-fi
-# our own modules besides (never the sdk's, an example's or a tile's go line:
-# those say how old a builder's Go may be)
+first() { sed -n "$1" "$repo/$2" | head -1; }
+mod_go=$(first 's/^go \([0-9.]*\).*/\1/p' go.mod)
+inst_go=$(first 's/.*XBIN_GO_VERSION:-\([0-9.]*\).*/\1/p' deploy/install.sh)
+rootfs_go=$(first 's/^ARG GO_VERSION=\([0-9.]*\).*/\1/p' docker/rootfs.Dockerfile)
+# Everything that names the newest Go: our own modules (never the sdk's, an
+# example's or a tile's go line: those say how old a builder's Go may be), what
+# the installer brings and replaces, the base image. Most servers build their
+# tiles with the image's, and the others need no less than what `go mod init` in
+# a terminal writes into a new tile's go.mod, or each such build fetches a
+# toolchain (or fails with GOTOOLCHAIN=local).
 apart=""
-for f in go.work relay/go.mod test/torn/go.mod test/reusefs/go.mod; do
-  v=$(sed -n 's/^go \([0-9.]*\).*/\1/p' "$repo/$f" | head -1)
-  [ "$v" = "$mod_go" ] || apart="$apart $f (${v:-?})"
-done
+says() { [ "$2" = "$mod_go" ] || apart="$apart${apart:+,} $1 (${2:-?})"; }
+for f in go.work relay/go.mod test/torn/go.mod test/reusefs/go.mod; do says "$f" "$(first 's/^go \([0-9.]*\).*/\1/p' "$f")"; done
+says "deploy/install.sh's XBIN_GO_VERSION" "$inst_go"
+says "deploy/install.sh's GO_MIN" "$(first 's/^GO_MIN="\([0-9.]*\)".*/\1/p' deploy/install.sh)"
+says "docker/rootfs.Dockerfile's GO_VERSION" "$rootfs_go"
+says "docs/elements.md" "$(first "s/.*base image, Go \([0-9.]*\) in this version.*/\1/p" docs/elements.md)"
 if [ -z "$apart" ]; then
-  ok "go.work, relay and the test modules say Go $mod_go too"
+  ok "our modules, the installer, the base image and the docs name Go $mod_go"
 else
-  fail "go.mod says Go $mod_go, and not so:$apart"
+  fail "go.mod says Go $mod_go, and not so:$apart (docs/maintenance.md, Moving to another Go)"
 fi
 ci="$repo/.github/workflows/ci.yml"
 if [ "$(grep -c 'uses: actions/setup-go@' "$ci")" = "$(grep -c '^ *go-version-file: go\.mod$' "$ci")" ] && ! grep -q '^ *go-version:' "$ci"; then
@@ -150,22 +152,10 @@ for f in "$repo"/sdk/go.mod "$repo"/builtin-tiles/*/go.mod.tile "$repo"/builtin-
   [ -n "$v" ] || continue
   if [ -z "$need" ] || ! vge "$need" "$v"; then need=$v; fi
 done
-if [ -z "$rootfs_go" ]; then
-  warn "no ARG GO_VERSION in docker/rootfs.Dockerfile"
-elif vge "$rootfs_go" "$need"; then
+if vge "$rootfs_go" "$need"; then
   ok "rootfs toolchain Go $rootfs_go satisfies every shipped go directive (max go $need)"
 else
   fail "rootfs toolchain Go $rootfs_go is older than a shipped go directive (go $need) — tiles won't build in terminals; bump ARG GO_VERSION in docker/rootfs.Dockerfile"
-fi
-# ...and no newer than the host Go the installer guarantees: `go mod init` in
-# a terminal writes the rootfs's version as a new tile's go line, and xbind
-# builds tiles with the host's Go — a newer line makes each such build fetch
-# a toolchain (or fail with GOTOOLCHAIN=local).
-inst_min=$(sed -n 's/^GO_MIN="\([0-9.]*\)".*/\1/p' "$repo/deploy/install.sh" | head -1)
-if [ -n "$rootfs_go" ] && [ -n "$inst_min" ] && [ "$rootfs_go" != "$inst_min" ] && vge "$rootfs_go" "$inst_min"; then
-  fail "rootfs toolchain Go $rootfs_go is newer than deploy/install.sh's GO_MIN $inst_min — a tile made in a terminal would need a newer Go than hosts have; raise GO_MIN (and go.mod, XBIN_GO_VERSION) with it"
-elif [ -n "$rootfs_go" ] && [ -n "$inst_min" ]; then
-  ok "rootfs toolchain Go $rootfs_go is within the hosts' Go floor (GO_MIN $inst_min)"
 fi
 
 # --- 3. Alpine pin agreement -----------------------------------------------
