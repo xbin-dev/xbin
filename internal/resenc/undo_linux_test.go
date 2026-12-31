@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // The undo log that a volume's gocryptfs keeps for SQLite's files
@@ -22,7 +23,7 @@ type killable struct {
 	m            *Manager
 	heard        chan Event
 	cipher, undo string // the ciphertext folder, and the undo log in it
-	log          []byte // of SQLite's, with two commits, as far as anybody looks
+	log          []byte // of SQLite's (databaseLog)
 	last         int64  // the block it goes on in
 }
 
@@ -32,15 +33,8 @@ func newKillable(t *testing.T) *killable {
 	if !m.undoFlag {
 		t.Skipf("%s keeps no undo log (hack/gocryptfs-patches/0010) — skipping", m.bin)
 	}
-	v := &killable{T: t, m: m, heard: heard, cipher: absPath(m.CipherDir("apps~x", "db"))}
+	v := &killable{T: t, m: m, heard: heard, cipher: absPath(m.CipherDir("apps~x", "db")), log: databaseLog()}
 	v.undo = filepath.Join(v.cipher, undoFile)
-	v.log = append(binary.BigEndian.AppendUint32(nil, 0x377f0682), make([]byte, 28)...)
-	binary.BigEndian.PutUint32(v.log[8:], 4096)
-	for range 2 {
-		head := make([]byte, 24)
-		head[7] = 2 // it ends a commit
-		v.log = append(append(v.log, head...), bytes.Repeat([]byte("p"), 4096)...)
-	}
 	v.last = int64(len(v.log)) / 4096
 	return v
 }
@@ -65,24 +59,40 @@ func (v *killable) unmount() {
 	}
 }
 
-func (v *killable) use(mnt string) {
-	v.Helper()
+func (v *killable) use(mnt string) { useDatabase(v.T, mnt, v.log) }
+
+// useDatabase leaves what SQLite does in the view at mnt: a database, and beside
+// it log, which is on the disk.
+func useDatabase(t *testing.T, mnt string, log []byte) {
+	t.Helper()
 	if err := os.WriteFile(filepath.Join(mnt, "x.db"), []byte("a database"), 0o600); err != nil {
-		v.Fatal(err)
+		t.Fatal(err)
 	}
 	f, err := os.Create(filepath.Join(mnt, "x.db-wal"))
 	if err != nil {
-		v.Fatal(err)
+		t.Fatal(err)
 	}
 	defer f.Close()
-	for _, p := range [][2]int{{0, 32}, {32, 56}, {56, 32 + 4120}, {32 + 4120, 56 + 4120}, {56 + 4120, len(v.log)}} {
-		if _, err := f.WriteAt(v.log[p[0]:p[1]], int64(p[0])); err != nil {
-			v.Fatal(err)
+	for _, p := range [][2]int{{0, 32}, {32, 56}, {56, 32 + 4120}, {32 + 4120, 56 + 4120}, {56 + 4120, len(log)}} {
+		if _, err := f.WriteAt(log[p[0]:p[1]], int64(p[0])); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if err := f.Sync(); err != nil {
-		v.Fatal(err)
+		t.Fatal(err)
 	}
+}
+
+// databaseLog is a log of SQLite's with two commits, as far as anybody looks.
+func databaseLog() []byte {
+	log := append(binary.BigEndian.AppendUint32(nil, 0x377f0682), make([]byte, 28)...)
+	binary.BigEndian.PutUint32(log[8:], 4096)
+	for range 2 {
+		head := make([]byte, 24)
+		head[7] = 2 // it ends a commit
+		log = append(append(log, head...), bytes.Repeat([]byte("p"), 4096)...)
+	}
+	return log
 }
 
 // killAndTear is a kill in the middle of a write to the last block.
@@ -162,6 +172,38 @@ func TestKilledVolumeIsMended(t *testing.T) {
 	v.unmount()
 	if v.there() {
 		t.Error("an undo log is there after a proper unmount")
+	}
+}
+
+// xbind is gone while a program in its own namespace has a file of the view open: a
+// backup was reading it. The kernel isn't done with the view then, and whoever has
+// the file may keep it. The gocryptfs ends all the same, and takes its undo log
+// away before: an older release that comes next can't use that.
+func TestHeldViewEndsCleanly(t *testing.T) {
+	t.Parallel()
+	m, root := stopFDManager(t)
+	if !m.undoFlag {
+		t.Skipf("%s keeps no undo log (hack/gocryptfs-patches/0010) — skipping", m.bin)
+	}
+	cipher, mnt, starter, _, ended := ownView(t, m, root)
+	useDatabase(t, mnt, databaseLog())
+	undo := filepath.Join(cipher, undoFile)
+	if _, err := os.Lstat(undo); err != nil {
+		t.Fatal("no undo log while a database is used")
+	}
+	held, err := os.Open(filepath.Join(mnt, "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	starter.Close()
+	select {
+	case <-ended:
+	case <-time.After(20 * time.Second):
+		t.Fatal("it still runs 20 s after its starter is gone, with the key in its memory")
+	}
+	if _, err := os.Lstat(undo); !os.IsNotExist(err) {
+		t.Errorf("it ended before all was done: the undo log is still there (%v)", err)
 	}
 }
 

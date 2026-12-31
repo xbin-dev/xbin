@@ -12,11 +12,12 @@ undo log (0010) is finished there.
 So it waits until that is done, for ten seconds at most. The exit status is 0
 then, as after any unmount; it was 15, or 0, whichever came first.
 
-Where somebody still holds a view of the volume (a file open in the starter's
-own namespace, a copy of the mount in another one) the kernel never says that
-it is done. Then it waits for a second, does what follows by itself and ends,
-with 15. Whoever held the view loses it, as with a stock gocryptfs. It
-doesn't stay for longer: the key is in its memory, and the view can be read.
+Where the unmount is refused, because somebody in the starter's own namespace
+has a file open, the kernel may never say that it is done. Then it waits for a
+second, does what follows by itself and ends, with 15. Whoever had the file
+open loses it, as with a stock gocryptfs. It doesn't stay for longer: the key
+is in its memory, and the view can be read. A copy of the mount in another
+namespace is served as long as it is there, as before.
 
 The keys are wiped first: what follows needs none, and may wait for the disk.
 
@@ -24,7 +25,7 @@ No on-disk format change.
 
 ---
 diff --git a/mount.go b/mount.go
-index 12b5ee5..cb27960 100644
+index 12b5ee5..1ae566d 100644
 --- a/mount.go
 +++ b/mount.go
 @@ -43,6 +43,8 @@ type AfterUnmounter interface {
@@ -83,7 +84,7 @@ index 12b5ee5..cb27960 100644
  	ch := make(chan os.Signal, 1)
  	signal.Notify(ch, os.Interrupt)
  	signal.Notify(ch, syscall.SIGTERM)
-@@ -641,13 +646,38 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+@@ -641,13 +646,39 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
  		// xbin: an inherited fd (-xbin-fuse-fd) is not ours to unmount, and
  		// "fusermount -u -z /dev/fd/N" must not be tried on it. Exiting
  		// closes the fd, which aborts the connection.
@@ -106,17 +107,18 @@ index 12b5ee5..cb27960 100644
 +}
 +
 +// exit ends the process, which has just asked for the unmount. doMount does
-+// what follows and returns: the exit status is 0 then. If somebody still holds a
-+// view of the volume (an open file, a mount namespace of his own) that never
-+// comes, and he loses it, as with a stock gocryptfs; what follows is done all the
-+// same. Ten seconds at most.
++// what follows and returns: the exit status is 0 then. (A copy of the mount in
++// another namespace is served as long as it is there: unmount returns after that.)
++// If the unmount was refused, because somebody in this namespace has a file open,
++// the kernel may never be done with it. He loses the view, as with a stock
++// gocryptfs; what follows is done all the same. Ten seconds at most.
 +func (e ending) exit() {
 +	time.AfterFunc(10*time.Second, func() { os.Exit(exitcodes.SigInt) })
 +	select {
 +	case <-e.unmounted:
 +		select {} // main is about to return
 +	case <-time.After(time.Second):
-+		tlog.Warn.Printf("somebody still holds a view of the volume, and loses it")
++		tlog.Warn.Printf("somebody still has a file of the volume open, and loses it")
 +		e.after()
 +		os.Exit(exitcodes.SigInt)
 +	}
@@ -125,7 +127,7 @@ index 12b5ee5..cb27960 100644
  // watchStopFd (xbin, -xbin-stop-fd): fd is the read end of a pipe whose
  // write end the process that started this mount holds for as long as it
  // lives. Its end of file is that process gone — however it ended, by a
-@@ -655,7 +685,7 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
+@@ -655,7 +686,7 @@ func handleSigint(srv *fuse.Server, mountpoint string) {
  // it is unmounted (lazily where that is refused), and this process exits
  // once the kernel is done with it. The fd is made close-on-exec first: what
  // this process starts (fusermount, logger) never holds it.
@@ -134,7 +136,7 @@ index 12b5ee5..cb27960 100644
  	syscall.CloseOnExec(fd)
  	f := os.NewFile(uintptr(fd), "xbin-stop-fd")
  	go func() {
-@@ -667,7 +697,7 @@ func watchStopFd(srv *fuse.Server, mountpoint string, fd int) {
+@@ -667,7 +698,7 @@ func watchStopFd(srv *fuse.Server, mountpoint string, fd int) {
  		}
  		tlog.Info.Printf("-xbin-stop-fd: the starter is gone, unmounting")
  		unmount(srv, mountpoint)

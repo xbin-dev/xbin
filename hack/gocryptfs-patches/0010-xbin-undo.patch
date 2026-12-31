@@ -3661,7 +3661,7 @@ index 420d070..7d85d14 100644
  
  // countingMutex incrementes t.writeLockCount on each Lock() call.
 diff --git a/mount.go b/mount.go
-index cb27960..9f3ea82 100644
+index 1ae566d..eb11f62 100644
 --- a/mount.go
 +++ b/mount.go
 @@ -126,6 +126,14 @@ func doMount(args *argContainer) {
