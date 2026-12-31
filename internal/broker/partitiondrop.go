@@ -149,18 +149,17 @@ func (b *Broker) partitionDeps(tile, dep, pkey string, roots bool) []string {
 // dropOnePartition deletes user partition pkey of tile whole, in every
 // deployment it has data in (dep is the current primary): its person's new
 // sessions are refused throughout (F7a's hold, held until the keys are
-// erased), their sessions end and their layers and history go, then — under
-// the tile's backup lock — its namespaces (only when tile roots its scope,
-// which owns them), registrations, record, vault, log and the other planes'
-// stores (partitionDropHooks), and last its backup keys are erased
-// (part:<tile>/<dep>/<pkey> for each such dep), so no backup seals the
-// deleted data under a fresh key in between (11 §3). The caller stopped its
-// instance first. by is who asked, "" for the sweep. While somebody has one of
-// its volumes nothing goes: that is a *deployments.Error by itself, never one of
-// several.
+// erased), their sessions end and their layers and history go, then its
+// namespaces (only when tile roots its scope, which owns them), registrations,
+// record, vault, log and the other planes' stores (partitionDropHooks), and
+// last its backup keys are erased (part:<tile>/<dep>/<pkey> for each such dep).
+// All of it is under the tile's backup lock, so no backup seals the deleted
+// data under a fresh key in between (11 §3). The caller stopped its instance
+// first. by is who asked, "" for the sweep. While somebody is at the data
+// nothing goes: that is a *deployments.Error by itself, never one of several.
 func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSummary, error) {
 	var sum dropSummary
-	act := "a removal"
+	act := "a partition's removal"
 	if by == "" {
 		act = aSweep
 	}
@@ -174,6 +173,16 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 			}
 		})
 	}
+	release, err := b.takeBackups(act, tile) // the tile whose data goes; never its scope root's
+	if err != nil {
+		return sum, err
+	}
+	defer release()
+	gates, err := b.gates(act, ids...)
+	if err != nil {
+		return sum, err
+	}
+	gates()
 	if err := b.waitForVolumes(act, folders...); err != nil {
 		return sum, err
 	}
@@ -185,7 +194,6 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 	if err != nil {
 		return sum, fmt.Errorf("ending the partition's terminals: %w", err)
 	}
-	defer b.holdBackups(tile)() // the tile whose data goes; never its scope root's
 	deps := b.partitionDeps(tile, dep, pkey, roots)
 	var errs []error
 	for _, id := range ids {

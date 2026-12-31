@@ -1,13 +1,13 @@
 package broker
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -185,14 +185,7 @@ func (b *Broker) cronJobsFor(comp string) []json.RawMessage {
 // body streams (backups aren't buffered); the response is small for PUT/list and
 // buffered for a version fetch (fine — restores are occasional).
 func (b *Broker) archiveDo(method, provider, apiPath string, body io.Reader) (int, []byte, error) {
-	if b.ProxyHandler == nil {
-		return 0, nil, fmt.Errorf("no proxy wired")
-	}
-	req := httptest.NewRequest(method, "/api/"+provider+apiPath, body)
-	req = req.WithContext(auth.WithPrincipal(req.Context(), auth.Principal{Owner: true}))
-	rec := httptest.NewRecorder()
-	b.ProxyHandler.ServeHTTP(rec, req)
-	return rec.Code, rec.Body.Bytes(), nil
+	return b.archiveCall(context.Background(), method, provider, apiPath, body, "")
 }
 
 // doBackup builds a component's tar and PUTs it to its archiver, returning the
@@ -308,7 +301,7 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 	if version == "" {
 		version = "latest"
 	}
-	body, err := b.fetchArchive(provider, backupKey(comp), version)
+	body, err := b.fetchArchive(context.Background(), provider, backupKey(comp), version)
 	if err != nil {
 		return restored{}, nil, err
 	}
@@ -406,7 +399,11 @@ func (b *Broker) offload(comp string, full bool) error {
 		return err // nothing archived, nothing stopped (tilesbx_hooks.go)
 	}
 	b.StopBackendSafe(comp)
-	defer b.gateNamespaces(comp)()
+	written, err := b.gateNamespaces(comp)
+	if err != nil {
+		return err
+	}
+	defer written()
 	_, archived, err := b.backupTile(comp, true)
 	if err != nil {
 		return fmt.Errorf("archive before offload failed (nothing removed): %w", err)

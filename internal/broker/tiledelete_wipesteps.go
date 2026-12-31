@@ -25,6 +25,7 @@ package broker
 // then the record goes, and with it the last of the tile.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -281,7 +282,9 @@ func (b *Broker) archiverEraseHeld(rec *tiledelete.Record) string {
 		return "the archiver it had, " + prov + ", is gone: " + where + ", unreadable"
 	}
 	body, _ := json.Marshal(map[string]any{"subkeys": rec.BackupKeys})
-	code, resp, err := b.archiveDo("POST", prov, "/archive/erase", strings.NewReader(string(body)))
+	ctx, end := context.WithTimeout(context.Background(), archiverPatience)
+	defer end()
+	code, resp, err := b.archiveCall(ctx, "POST", prov, "/archive/erase", bytes.NewReader(body), "")
 	switch {
 	case err != nil:
 		return "the archiver couldn't be asked (" + err.Error() + "): " + where + ", unreadable, until its retention prunes them"

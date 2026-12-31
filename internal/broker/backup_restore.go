@@ -310,7 +310,7 @@ func (n *nsRestorer) restore(id nsID, br *backup.Reader) (string, error) {
 			v.close()
 		}
 	}()
-	release, err := n.b.gateFor(id)
+	release, err := n.b.gates("a restore", id)
 	if err != nil {
 		return "", err
 	}

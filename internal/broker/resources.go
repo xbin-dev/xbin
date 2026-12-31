@@ -279,6 +279,9 @@ func (b *Broker) apiKVPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	val, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if writeCutOff(w, err) {
+		return
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -468,7 +471,9 @@ func (b *Broker) apiBlobPut(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, "missing blob path")
 		return
 	}
-	if err := putBlob(vol, rel, io.LimitReader(r.Body, 256<<20)); err != nil {
+	if err := putBlob(vol, rel, io.LimitReader(r.Body, 256<<20)); writeCutOff(w, err) {
+		return
+	} else if err != nil {
 		server.WriteError(w, blobErrStatus(err), err.Error())
 		return
 	}

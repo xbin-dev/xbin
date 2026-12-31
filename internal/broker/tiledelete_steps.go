@@ -424,20 +424,13 @@ func (b *Broker) stopForDelete(t *delTarget) error {
 }
 
 // holdData has the tile's data for the act until it ends (the releases go
-// with it): main's write gate, every deployment's and every person's
-// partition's namespace, every volume, every kv file closed. Only a tile that
+// with it): every deployment's and every person's partition's namespace, their
+// and main's write gates, every volume, every kv file closed. Only a tile that
 // roots its scope has data of its own.
 func (c *delCtx) holdData() error {
 	b, t := c.b, c.t
 	if !t.RootsScope {
 		return nil
-	}
-	if t.OwnsMain {
-		release, err := b.gateFor(nsOf(t.Scope, util.MainDeployment))
-		if err != nil {
-			return refuse(409, "%s", err)
-		}
-		c.releases = append(c.releases, release)
 	}
 	ids := []nsID{}
 	for _, dep := range b.namespaceDeps(t.Scope) {
@@ -451,10 +444,15 @@ func (c *delCtx) holdData() error {
 		}
 		c.releases = append(c.releases, release)
 	}
-	folders := []string{deploymentsLevel + "/" + t.EscS, scopePartitionsKey(t.Scope)}
+	folders, written := []string{deploymentsLevel + "/" + t.EscS, scopePartitionsKey(t.Scope)}, ids
 	if t.OwnsMain {
-		folders = append(folders, t.SK)
+		folders, written = append(folders, t.SK), append(slices.Clone(ids), nsOf(t.Scope, util.MainDeployment))
 	}
+	release, err := b.gates("its tile's deletion", written...)
+	if err != nil {
+		return refuse(409, "%s", err)
+	}
+	c.releases = append(c.releases, release)
 	if err := c.haveVolumes(folders...); err != nil {
 		return err
 	}

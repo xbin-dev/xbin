@@ -405,9 +405,9 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool, plan *t
 		return nil, refuse(http.StatusConflict, "%s: a partition mode switch runs on it — delete it when that is done", tile)
 	}
 	defer endHold()
-	releaseBackups, ok := b.tryHoldBackups(tile)
-	if !ok {
-		return nil, refuse(http.StatusConflict, "%s: a backup, restore or key erase of it runs — delete it when that is done", tile)
+	releaseBackups, err := b.takeBackups("its tile's deletion", tile)
+	if err != nil {
+		return nil, refuse(http.StatusConflict, "%s", err)
 	}
 	defer releaseBackups()
 	t, err := b.deleteTarget(tile)
@@ -572,17 +572,6 @@ func (b *Broker) archiverOf(tile string) string {
 		}
 	}
 	return ""
-}
-
-// tryHoldBackups is holdBackups that doesn't wait: false when a backup,
-// prune or erase of tile runs.
-func (b *Broker) tryHoldBackups(tile string) (release func(), ok bool) {
-	v, _ := backupLocks.LoadOrStore(backupLockKey{b, tile}, &sync.Mutex{})
-	mu := v.(*sync.Mutex)
-	if !mu.TryLock() {
-		return nil, false
-	}
-	return mu.Unlock, true
 }
 
 // isReservedTile: the workspace chrome and the essential tiles, which are

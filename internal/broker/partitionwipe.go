@@ -288,7 +288,7 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 	if t.DryRun {
 		return nil
 	}
-	release, err := b.gateFor(nsOf(t.Scope, util.MainDeployment))
+	release, err := b.gates("a mode switch", nsOf(t.Scope, util.MainDeployment))
 	if err != nil {
 		return err
 	}

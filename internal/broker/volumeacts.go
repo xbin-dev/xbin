@@ -10,19 +10,20 @@ package broker
 //
 //	flag    holdNS, holdScopeForDelete: who comes from here on is refused
 //	stop    the backends and the sandboxes that are its to stop
-//	gate    the namespace's write gate: no write by the API is under way,
-//	        or the act ends here
+//	gate    the namespace's write gate: no write by the API is under way
 //	exclude nobody has the volumes, or the act ends here, with nothing touched
 //	work    on the ciphertext, then on the records of the volumes' types
 //
 // The gate comes before the volumes, for a write by the API takes them in that
-// order too.
+// order too. Who has either and only waits for somebody else, a client or an
+// archiver, is cut off after a while (cutoff.go).
 
 import (
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,14 +32,30 @@ import (
 	"github.com/xbin-dev/xbin/internal/resenc"
 )
 
-// actWait is how long an act waits for who has a volume. Those that are the
-// act's to stop have ended by then: this is for a download that is nearly
+// actWait is how long an act waits for who has a volume, or writes. Those that
+// are the act's to stop have ended by then: this is for a download that is nearly
 // through.
 var actWait = 10 * time.Second
 
-// aSweep is the act of a sweep, which waits for nobody: it comes again, and the
-// loop that reads saves stands still while it runs.
-const aSweep = "the removal of data that nobody claims"
+// Two acts that cut nobody off. A sweep doesn't even wait: it comes again, and
+// the loop that reads saves stands still while it runs. An online seed takes
+// nothing from the primary's people, not for a copy that can be asked for again.
+const (
+	aSweep       = "the removal of data that nobody claims"
+	anOnlineSeed = "an online seed"
+)
+
+// patience is how long act waits for who is in its way, and whether he is cut
+// off then.
+func patience(act string) (wait time.Duration, cuts bool) {
+	switch act {
+	case aSweep:
+		return 0, false
+	case anOnlineSeed:
+		return 6 * actWait, false
+	}
+	return actWait, true
+}
 
 // volume is k's volume as resenc names it: its place in both trees.
 func (k resKeys) volume() string { return k.DirKey + "/" + k.Name }
@@ -51,11 +68,11 @@ func (b *Broker) excludeVolumes(act string, folders ...string) (done func(), err
 	if b.resenc == nil || len(folders) == 0 {
 		return func() {}, nil
 	}
-	wait := actWait
-	if act == aSweep {
-		wait = 0
-	}
+	wait, cuts := patience(act)
 	end, err := b.resenc.Exclude(folders, act, wait)
+	if used := (*resenc.InUseError)(nil); cuts && errors.As(err, &used) && b.cutUsers(act, used, folders) {
+		end, err = b.resenc.Exclude(folders, act, cutWait)
+	}
 	if err == nil {
 		return sync.OnceFunc(func() { end(); remountMain(b) }), nil
 	}
@@ -74,24 +91,38 @@ func (b *Broker) excludeVolumes(act string, folders ...string) (done func(), err
 	return nil, nsErr(http.StatusConflict, deployments.KindState, why)
 }
 
-// gateFor has id's write gate for an act: no write by the API is under way, and
-// who wants to write from now on is refused by the act's flag. One that doesn't
-// end, an upload whose client has stopped sending, ends the act as somebody does
-// who keeps a volume.
-func (b *Broker) gateFor(id nsID) (release func(), err error) {
-	g := b.nsTab().gate(id)
-	for end := time.Now().Add(actWait); !g.TryLock(); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			whose := id.scope
-			if id.pkey != "" {
-				whose = b.partitionNSLabel(id)
-			} else if !id.main() {
-				whose = deploymentOf(id.scope, id.dep)
-			}
-			return nil, nsErr(http.StatusConflict, deployments.KindState, "somebody is still writing to the data of "+whose+" (an upload), so nothing was changed. Try again when it is done")
+// gates has the write gates of ids for act: no write by the API is under way in
+// one of them, and who wants to write from now on is refused by the act's flag.
+// All of them, or none.
+func (b *Broker) gates(act string, ids ...nsID) (release func(), err error) {
+	var held []*sync.RWMutex
+	release = func() {
+		for _, g := range held {
+			g.Unlock()
 		}
 	}
-	return g.Unlock, nil
+	left := slices.Clone(ids)
+	wait, cuts := patience(act)
+	for end := time.Now().Add(wait); ; time.Sleep(10 * time.Millisecond) {
+		left = slices.DeleteFunc(left, func(id nsID) bool {
+			g := b.nsTab().gate(id)
+			if !g.TryLock() {
+				return false
+			}
+			held = append(held, g)
+			return true
+		})
+		switch late := !time.Now().Before(end); {
+		case len(left) == 0:
+			return release, nil
+		case late && cuts:
+			b.cutOff(act, func(id nsID, who string) bool { return who == anUpload && slices.Contains(left, id) })
+			cuts, end = false, time.Now().Add(cutWait)
+		case late:
+			release()
+			return nil, nsErr(http.StatusConflict, deployments.KindState, "somebody is still writing to the data of "+b.whoseData(left[0])+", so nothing was changed. Try again when it is done")
+		}
+	}
 }
 
 // waitForVolumes waits until nobody has the volumes in folders: they are

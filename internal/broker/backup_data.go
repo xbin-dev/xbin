@@ -29,6 +29,7 @@ type archiveData struct {
 	id       nsID
 	declared map[string]registry.Resource
 	vols     []archiveVolume
+	done     func() // an act on the data can't cut this backup off any more (cutoff.go)
 }
 
 type archiveVolume struct {
@@ -48,7 +49,7 @@ func (b *Broker) holdData(id nsID, declared map[string]registry.Resource) (*arch
 		if busy != nil {
 			return nil, busy
 		}
-		d := &archiveData{id: id, declared: declared}
+		d := &archiveData{id: id, declared: declared, done: b.cuttable(id, aBackup, func(act string) { b.cutBackup(id.scope, act) })}
 		err := b.holdVolumes(d)
 		// An act that began meanwhile had the volumes for itself before we were
 		// counted, and we may have looked for one while it was at its work. One
@@ -83,7 +84,7 @@ func (b *Broker) holdVolumes(d *archiveData) error {
 		}
 		v := archiveVolume{prefix: archivePrefixes[typ] + name + "/", what: b.volumeWords(k.volume())}
 		if err == nil {
-			v.held, err = b.actVolume("a backup", k, d.id.scope, typ, false)
+			v.held, err = b.actVolume(aBackup, k, d.id.scope, typ, false)
 		}
 		if err != nil {
 			return fmt.Errorf("%s can't be mounted to be archived: %w", v.what, b.hostErr(err))
@@ -99,6 +100,7 @@ func (d *archiveData) drop() {
 	for _, v := range d.vols {
 		v.held.Drop()
 	}
+	d.done()
 }
 
 // resources is the manifest's list: name → type.

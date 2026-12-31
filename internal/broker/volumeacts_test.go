@@ -38,9 +38,9 @@ import (
 // quickActs has acts wait for who has a volume for a moment only.
 func quickActs(t *testing.T) {
 	t.Helper()
-	was := actWait
+	was, cut := actWait, cutWait
 	actWait = 20 * time.Millisecond
-	t.Cleanup(func() { actWait = was })
+	t.Cleanup(func() { actWait, cutWait = was, cut })
 }
 
 // noRemount leaves main's volumes as an act leaves them (remountMain).
@@ -599,15 +599,16 @@ func TestARestoreReplacesAllOrNothing(t *testing.T) {
 	}
 }
 
-// An upload whose client has stopped sending holds the write gate for as long
-// as its connection lives. An act doesn't wait for that: it ends as with a
-// download, and nothing was touched.
+// An upload that doesn't end even when it is cut off (cutoff.go), because the
+// disk that it writes to hangs, keeps the write gate. An act doesn't wait for
+// that: it ends as with a sandbox that stays, and nothing was touched.
 func TestAnActUnderAnUploadThatStalls(t *testing.T) {
 	f := newActFx(t)
+	cutWait = 20 * time.Millisecond
 	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
 		t.Fatal(err)
 	}
-	const still = "somebody is still writing to the data of apps/calendar's deployment dev (an upload), so nothing was changed. Try again when it is done"
+	const still = "somebody is still writing to the data of apps/calendar's deployment dev, so nothing was changed. Try again when it is done"
 	for name, act := range map[string]func() error{
 		"a reset": func() error {
 			_, err := f.b.ResetDeploymentData(fxCalendar, "dev", "user:ana", false, false, allow, f.stop)

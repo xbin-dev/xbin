@@ -32,6 +32,7 @@ package broker
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -162,6 +163,10 @@ func (b *Broker) backupPartitions(c *registry.Component, provider string, sealed
 	}
 	var written []string
 	for _, a := range parts {
+		if err := context.Cause(b.backupCtx(c.Path)); err != nil { // an act cut this backup off
+			out.Failed = append(out.Failed, "the rest of them: "+err.Error())
+			break
+		}
 		if a.user == "" {
 			out.Failed = append(out.Failed, a.whose()+": whose partition it is can't be told (no record names it)")
 			continue
@@ -290,13 +295,17 @@ func (b *Broker) writePartitionRecords(bw *backup.Writer, tile string, a archive
 // ErasePartitionBackups crypto-erases person pkey's partition of deployment
 // dep of tile in every backup: its part: key (11 §3), once the partition's
 // data is gone. It takes tile's backup lock; a caller deleting the data
-// holds it across the delete and the erase — holdBackups(tile), delete,
+// holds it across the delete and the erase — takeBackups, delete,
 // erasePartitionBackupsHeld, release — so no backup archives the partition
 // in between, as the partitions API's reset and purge and the records'
 // sweep do (dropOnePartition, partitiondrop.go). It answers how many keys
 // it erased and what the archiver did.
 func (b *Broker) ErasePartitionBackups(tile, dep, pkey, reason, by string) (int, string, error) {
-	defer b.holdBackups(tile)()
+	release, err := b.takeBackups("an erase of its keys", tile)
+	if err != nil {
+		return 0, "", err
+	}
+	defer release()
 	return b.erasePartitionBackupsHeld([]string{tile}, dep, pkey, reason, by)
 }
 

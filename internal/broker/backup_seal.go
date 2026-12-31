@@ -12,6 +12,7 @@ package broker
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -106,12 +107,15 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 		pw.CloseWithError(err)
 		written <- err
 	}()
-	code, resp, err := b.archiveCall("PUT", provider, "/archive/"+key, pr, id)
+	ctx := b.backupCtx(s.tile)
+	code, resp, err := b.archiveCall(ctx, "PUT", provider, "/archive/"+key, pr, id)
 	pr.Close() // an archiver that answers without reading the body releases the writer
 	werr := <-written
 	var out struct{ Version string }
 	_ = json.Unmarshal(resp, &out)
 	switch cut := errors.Is(werr, io.ErrClosedPipe); {
+	case ctx.Err() != nil: // an act needed what it had, whoever noticed
+		err = context.Cause(ctx)
 	case werr != nil && !cut:
 		err = werr
 	case err != nil:
@@ -122,7 +126,9 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 	}
 	if err != nil {
 		if code < 400 && archiveVersion.MatchString(out.Version) {
-			_, _, _ = b.archiveDo("DELETE", provider, "/archive/"+key+"/versions/"+out.Version, nil)
+			short, end := context.WithTimeout(context.Background(), archiverPatience) // (ctx may be over)
+			_, _, _ = b.archiveCall(short, "DELETE", provider, "/archive/"+key+"/versions/"+out.Version, nil, "")
+			end()
 		}
 		return "", "", err
 	}
@@ -134,24 +140,23 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 // the broker, so the broker doesn't import the proxy).
 const headerBackupSubkey = "X-XBin-Backup-Subkey"
 
-// archiveCall is archiveDo carrying the subkey a sealed archive is under
+// archiveCall is archiveDo until ctx ends, whose cause is the error then, and
+// carrying the subkey a sealed archive is under, if it is one
 // (X-XBin-Backup-Subkey, which the proxy sets from the context after
 // stripping any a request carried; set here too for an archiver wired in
 // without the proxy).
-func (b *Broker) archiveCall(method, provider, apiPath string, body io.Reader, subkey string) (int, []byte, error) {
-	if subkey == "" {
-		return b.archiveDo(method, provider, apiPath, body)
-	}
+func (b *Broker) archiveCall(ctx context.Context, method, provider, apiPath string, body io.Reader, subkey string) (int, []byte, error) {
 	if b.ProxyHandler == nil {
 		return 0, nil, fmt.Errorf("no proxy wired")
 	}
-	req := httptest.NewRequest(method, "/api/"+provider+apiPath, body)
-	ctx := auth.WithBackupSubkey(auth.WithPrincipal(req.Context(), auth.Principal{Owner: true}), subkey)
-	req = req.WithContext(ctx)
-	req.Header.Set(headerBackupSubkey, subkey)
+	req, as := httptest.NewRequest(method, "/api/"+provider+apiPath, body), auth.WithPrincipal(ctx, auth.Principal{Owner: true})
+	if subkey != "" {
+		as = auth.WithBackupSubkey(as, subkey)
+		req.Header.Set(headerBackupSubkey, subkey)
+	}
 	rec := httptest.NewRecorder()
-	b.ProxyHandler.ServeHTTP(rec, req)
-	return rec.Code, rec.Body.Bytes(), nil
+	b.ProxyHandler.ServeHTTP(rec, req.WithContext(as))
+	return rec.Code, rec.Body.Bytes(), context.Cause(ctx)
 }
 
 // splitBackup is what one sealed backup's main archive (schema 3) names:
@@ -211,8 +216,8 @@ func (b *Broker) writeDataArchive(bw *backup.Writer, c *registry.Component, back
 }
 
 // fetchArchive GETs one version of key from provider.
-func (b *Broker) fetchArchive(provider, key, version string) ([]byte, error) {
-	code, body, err := b.archiveDo("GET", provider, "/archive/"+key+"/versions/"+version, nil)
+func (b *Broker) fetchArchive(ctx context.Context, provider, key, version string) ([]byte, error) {
+	code, body, err := b.archiveCall(ctx, "GET", provider, "/archive/"+key+"/versions/"+version, nil, "")
 	switch {
 	case err != nil:
 		return nil, err
@@ -275,7 +280,7 @@ func (b *Broker) openDataArchive(provider, comp string, m backup.Manifest) (r *b
 		}
 		return false
 	}
-	body, err := b.fetchArchive(provider, ref.Key, ref.Version)
+	body, err := b.fetchArchive(context.Background(), provider, ref.Key, ref.Version)
 	if err != nil {
 		if !errors.Is(err, errArchiveGone) {
 			return nil, nil, fmt.Errorf("its data archive: %w", err)
@@ -321,7 +326,7 @@ func (b *Broker) extractMember(comp, version, name string) ([]byte, int, error) 
 	if provider == "" {
 		return nil, http.StatusBadGateway, fmt.Errorf("no archiver bound for %q", comp)
 	}
-	body, err := b.fetchArchive(provider, backupKey(comp), version)
+	body, err := b.fetchArchive(context.Background(), provider, backupKey(comp), version)
 	if err != nil {
 		code := http.StatusBadGateway
 		if errors.Is(err, errArchiveGone) {

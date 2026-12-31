@@ -37,6 +37,7 @@ package broker
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -242,7 +243,7 @@ func (b *Broker) apiPartitionRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		version = v
 	}
-	raw, err := b.fetchArchive(provider, key, version)
+	raw, err := b.fetchArchive(context.Background(), provider, key, version)
 	if err != nil {
 		status := http.StatusBadGateway
 		if errors.Is(err, errArchiveGone) {
@@ -475,7 +476,11 @@ func (b *Broker) restorePartition(t partitionBackupTarget, raw []byte, subkey st
 	// the tile's backup lock: no backup archives the partition half
 	// restored, and no erase of its key runs meanwhile (the sweep's order:
 	// the backup lock, then the namespace's hold)
-	defer b.holdBackups(t.c.Path)()
+	release, err := b.takeBackups("a restore", t.c.Path)
+	if err != nil {
+		return done, statusErr{http.StatusConflict, err.Error()}
+	}
+	defer release()
 	if err := b.partitionRestoreStill(t, subkey); err != nil {
 		return done, err
 	}

@@ -111,6 +111,7 @@ type nsTable struct {
 	held  map[nsID]string // the act holding it
 	begun map[nsID]int    // how many acts that change it have begun so far (actsOn)
 	gates map[nsID]*sync.RWMutex
+	uses  map[nsID]map[*nsUse]bool // the requests and backups at work on it (cutoff.go)
 }
 
 var nsTables sync.Map // workspace root → *nsTable
@@ -119,7 +120,7 @@ func (b *Broker) nsTab() *nsTable {
 	if t, ok := nsTables.Load(b.Reg.Root); ok {
 		return t.(*nsTable)
 	}
-	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}})
+	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, uses: map[nsID]map[*nsUse]bool{}})
 	return t.(*nsTable)
 }
 
@@ -500,22 +501,23 @@ func (b *Broker) dropVaultFile(tile, dep string) error {
 	return nil
 }
 
-// wipe empties id's data for act, keeping ns.json (reset; a seed's step 4),
-// under its write gate; the caller holds id, and has stopped who uses it.
+// wipe empties id's data for act, keeping ns.json (reset; a seed's step 4); the
+// caller holds id, and has stopped who uses it.
 func (b *Broker) wipe(id nsID, act string) error {
-	release, err := b.gateFor(id)
+	if !id.main() {
+		return b.wipeNS(id, act, false)
+	}
+	release, err := b.gates(act, id)
 	if err != nil {
 		return err
 	}
 	defer release()
-	if id.main() {
-		return b.wipeMain(id.scope, act)
-	}
-	return b.wipeNS(id, act, false)
+	return b.wipeMain(id.scope, act)
 }
 
 // wipeNS removes id's data beyond main (08-data §9.1 steps 2–3) for act, once
-// nobody has a volume of it: the kv file closed, then all but ns.json
+// nobody writes to it or has a volume of it: the kv file closed (a write under
+// way would make it again), then all but ns.json
 // removed, or, whole, the root and emptied parents too. RemoveAll never
 // follows a link; cipher directories and the kv file are xbind's own.
 func (b *Broker) wipeNS(id nsID, act string, whole bool) error {
@@ -523,6 +525,11 @@ func (b *Broker) wipeNS(id nsID, act string, whole bool) error {
 	if err != nil {
 		return err
 	}
+	release, err := b.gates(act, id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	done, err := b.excludeVolumes(act, k.NS)
 	if err != nil {
 		return err

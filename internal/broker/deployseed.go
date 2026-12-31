@@ -393,7 +393,7 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]
 		b.stopScopeSandboxes(pl.id.scope, "its tile's data is being copied")
 	}
 	if !online {
-		release, err := b.gateFor(pl.src)
+		release, err := b.gates("a seed", pl.src)
 		if err != nil {
 			return nil, failAt("stopping "+pl.src.dep, err)
 		}
@@ -525,9 +525,11 @@ func (b *Broker) seedKV(pl *seedPlan, kvs []seedRes, online bool, sizes map[stri
 	counts := make([]int, len(kvs))
 	if err := func() error {
 		if online {
-			g := b.nsTab().gate(pl.src)
-			g.Lock()
-			defer g.Unlock()
+			release, err := b.gates(anOnlineSeed, pl.src)
+			if err != nil {
+				return err
+			}
+			defer release()
 		}
 		for i, r := range kvs {
 			db, err := b.kvDB(r.from, false)

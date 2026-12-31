@@ -447,18 +447,20 @@ func (b *Broker) runSwitch(t wipeTarget) (sum wipeSummary, gc string, err error)
 			h.stop(b, t)
 		}
 	}
-	defer b.holdBackups(t.Tile)() // no backup seals the doomed data under a fresh key meanwhile (F17a)
+	releaseBackups, err := b.takeBackups("a mode switch", t.Tile) // no backup seals the doomed data under a fresh key meanwhile (F17a)
+	if err != nil {
+		return sum, "", notSwitched{err}
+	}
+	defer releaseBackups()
 	if folders := b.switchVolumes(t); len(folders) > 0 {
 		b.stopScopeSandboxes(t.Scope, "its tile's partition mode is switching")
 		// before the first store goes: an upload or a download that won't end
 		// stops the switch while everything is still there
-		for _, id := range b.wipeHeldNamespaces(t) {
-			release, err := b.gateFor(id)
-			if err != nil {
-				return sum, "", notSwitched{err}
-			}
-			release()
+		release, err := b.gates("a mode switch", b.wipeHeldNamespaces(t)...)
+		if err != nil {
+			return sum, "", notSwitched{err}
 		}
+		release()
 		if err := b.waitForVolumes("a mode switch", folders...); err != nil {
 			return sum, "", notSwitched{err}
 		}

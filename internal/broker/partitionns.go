@@ -473,7 +473,11 @@ func (b *Broker) sweepPartitionOne(id nsID, now time.Time) error {
 		}
 	}
 	tile := id.scope // the scope's root owns the namespace and its archives, whatever the record says
-	defer b.holdBackups(tile)()
+	release, err := b.takeBackups(aSweep, tile)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := b.dropPartitionNS(id, aSweep); err != nil {
 		return err
 	}

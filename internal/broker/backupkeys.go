@@ -29,6 +29,8 @@ package broker
 // bx doctor, the admin console's Backup tab; backupkeys_status.go).
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -476,15 +478,19 @@ func (b *Broker) EraseBackupKeys(tile string, all bool, reason, by string) ([]ba
 // 3); gc says how that went. It answers the tombstones written even with
 // an error (a key file not removed yet: erased all the same).
 func (b *Broker) EraseBackupSubjects(tile string, match func(subject string) bool, reason, by string) ([]backupTombstone, string, error) {
-	defer b.holdBackups(tile)()
+	release, err := b.takeBackups("an erase of its keys", tile)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
 	return b.eraseBackupSubjectsHeld(tile, match, reason, by)
 }
 
 // eraseBackupSubjectsHeld is EraseBackupSubjects for a caller that holds
-// tile's backup lock (holdBackups). The partition fabric's hooks that wipe
+// tile's backup lock (takeBackups). The partition fabric's hooks that wipe
 // data (a mode switch's wipe, a partition's purge, sweep or reset) keep
 // this order, so no backup seals the doomed data under a fresh key between
-// the wipe and the erase: stop what writes the data, holdBackups(tile),
+// the wipe and the erase: stop what writes the data, takeBackups,
 // remove the data, eraseBackupSubjectsHeld, release.
 func (b *Broker) eraseBackupSubjectsHeld(tile string, match func(subject string) bool, reason, by string) ([]backupTombstone, string, error) {
 	erased, err := b.backupKeys().erase(func(k backupSubkey) bool { return k.Tile == tile && match(k.Subject) }, reason, by)
@@ -494,10 +500,15 @@ func (b *Broker) eraseBackupSubjectsHeld(tile string, match func(subject string)
 	return erased, b.archiverErase(tile, erased), err
 }
 
+// archiverPatience is how long an act that is done otherwise waits for an
+// archiver to delete what is of no use any more.
+var archiverPatience = time.Minute
+
 // archiverErase asks tile's archiver to delete every version sealed under
 // the erased keys: POST /archive/erase {subkeys} → {deleted}. One without
 // the route (404/405) keeps them until retention prunes them; they are
-// unreadable either way.
+// unreadable either way. One that doesn't answer (archiverPatience) holds up
+// neither the act nor the tile's backups.
 func (b *Broker) archiverErase(tile string, erased []backupTombstone) string {
 	provider := b.archiveProvider(tile)
 	if provider == "" {
@@ -508,8 +519,12 @@ func (b *Broker) archiverErase(tile string, erased []backupTombstone) string {
 		ids = append(ids, t.ID)
 	}
 	body, _ := json.Marshal(map[string]any{"subkeys": ids})
-	code, resp, err := b.archiveDo("POST", provider, "/archive/erase", strings.NewReader(string(body)))
+	ctx, end := context.WithTimeout(context.Background(), archiverPatience)
+	defer end()
+	code, resp, err := b.archiveCall(ctx, "POST", provider, "/archive/erase", bytes.NewReader(body), "")
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "archiver " + provider + " hasn't answered yet whether it deleted the dead versions: they stay until retention prunes them, unreadable"
 	case err != nil:
 		return "archiver: " + err.Error()
 	case code == 404 || code == 405:

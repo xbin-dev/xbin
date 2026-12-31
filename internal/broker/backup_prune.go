@@ -16,15 +16,19 @@ package broker
 // only when a data version is up for deletion.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/backup"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -34,17 +38,84 @@ type backupLockKey struct {
 	tile string
 }
 
-var backupLocks sync.Map // backupLockKey → *sync.Mutex (the Broker struct stays as it is)
+var backupLocks sync.Map // backupLockKey → *backupLock (the Broker struct stays as it is)
 
-// holdBackups takes tile's backup lock until release: no backup, prune or
-// backup-key erase of the tile runs meanwhile. The hooks that wipe a
-// tile's data hold it across the wipe and the erase
-// (eraseBackupSubjectsHeld).
+// backupLock is a tile's backup lock. A backup that has it can be cut off by an
+// act that needs it, or what the backup reads (cutoff.go).
+type backupLock struct {
+	sync.Mutex
+	at  sync.Mutex      // guards the two below
+	ctx context.Context // the backup's that has it: ended, with why, if it is cut off
+	cut context.CancelCauseFunc
+}
+
+func (b *Broker) backupLock(tile string) *backupLock {
+	v, _ := backupLocks.LoadOrStore(backupLockKey{b, tile}, &backupLock{ctx: context.Background(), cut: func(error) {}})
+	return v.(*backupLock)
+}
+
+func (l *backupLock) set(ctx context.Context, cut context.CancelCauseFunc) {
+	l.at.Lock()
+	defer l.at.Unlock()
+	l.ctx, l.cut = ctx, cut
+}
+
+// holdBackups takes tile's backup lock for a backup until release: no other, no
+// prune, no backup-key erase and no act that wipes the tile's data runs
+// meanwhile. Whatever the backup asks its archiver it asks with backupCtx.
 func (b *Broker) holdBackups(tile string) (release func()) {
-	v, _ := backupLocks.LoadOrStore(backupLockKey{b, tile}, &sync.Mutex{})
-	mu := v.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
+	l := b.backupLock(tile)
+	l.Lock()
+	ctx, cut := context.WithCancelCause(context.Background())
+	l.set(ctx, cut)
+	return func() {
+		l.set(context.Background(), func(error) {})
+		cut(nil)
+		l.Unlock()
+	}
+}
+
+// backupCtx is the context of the backup of tile that is under way.
+func (b *Broker) backupCtx(tile string) context.Context {
+	l := b.backupLock(tile)
+	l.at.Lock()
+	defer l.at.Unlock()
+	return l.ctx
+}
+
+// cutBackup cuts off the backup of tile that is under way, for act.
+func (b *Broker) cutBackup(tile, act string) {
+	l := b.backupLock(tile)
+	l.at.Lock()
+	defer l.at.Unlock()
+	l.cut(backupCut{act})
+}
+
+// backupCut is why a backup that was cut off failed.
+type backupCut struct{ act string }
+
+func (e backupCut) Error() string { return "it was cut off, because " + e.act + " was waiting for it" }
+func (e backupCut) Unwrap() error {
+	return nsErr(http.StatusConflict, deployments.KindState, e.Error())
+}
+
+// takeBackups takes tile's backup lock for act. A backup that is under way gets
+// as long as whoever has a volume, then it is cut off. The hooks that wipe a
+// tile's data hold the lock across the wipe and the erase
+// (eraseBackupSubjectsHeld). A sweep waits for nobody.
+func (b *Broker) takeBackups(act, tile string) (release func(), err error) {
+	l, begun := b.backupLock(tile), time.Now()
+	wait, cuts := patience(act)
+	for ; !l.TryLock(); time.Sleep(10 * time.Millisecond) {
+		switch waited := time.Since(begun); {
+		case waited < wait:
+		case cuts && waited < wait+cutWait:
+			b.cutBackup(tile, act) // and the next one, if another was waiting
+		default:
+			return nil, nsErr(http.StatusConflict, deployments.KindState, "a backup, a restore or a key erase of "+tile+" is under way, so nothing was changed. Try again when it is done")
+		}
+	}
+	return l.Unlock, nil
 }
 
 // backupRefs is data/backup-refs/<CompKey>.json: of one archiver, which
@@ -115,8 +186,8 @@ func (b *Broker) noteDataRef(provider, comp, main, data string) {
 
 // archiveVersions lists key's versions at provider, newest first; a
 // version no archiver URL can name is left out.
-func (b *Broker) archiveVersions(provider, key string) ([]string, error) {
-	code, body, err := b.archiveDo("GET", provider, "/archive/"+key+"/versions", nil)
+func (b *Broker) archiveVersions(ctx context.Context, provider, key string) ([]string, error) {
+	code, body, err := b.archiveCall(ctx, "GET", provider, "/archive/"+key+"/versions", nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +215,7 @@ func (b *Broker) archiveVersions(provider, key string) ([]string, error) {
 // comp names: "" for none, or for a main archive whose key was erased (it
 // can never be restored, so neither can the data it names).
 func (b *Broker) mainDataRef(provider, comp, v string) (string, error) {
-	body, err := b.fetchArchive(provider, backupKey(comp), v)
+	body, err := b.fetchArchive(b.backupCtx(comp), provider, backupKey(comp), v)
 	if errors.Is(err, errArchiveGone) {
 		return "", nil
 	}
@@ -178,11 +249,12 @@ func (b *Broker) pruneData(comp string) {
 	if provider == "" {
 		return
 	}
-	datas, err := b.archiveVersions(provider, dataArchiveKey(comp))
+	ctx := b.backupCtx(comp)
+	datas, err := b.archiveVersions(ctx, provider, dataArchiveKey(comp))
 	if err != nil || len(datas) == 0 {
 		return
 	}
-	mains, err := b.archiveVersions(provider, backupKey(comp))
+	mains, err := b.archiveVersions(ctx, provider, backupKey(comp))
 	if err != nil {
 		return
 	}
@@ -219,7 +291,7 @@ func (b *Broker) pruneData(comp string) {
 	}
 	for _, d := range doomed {
 		if !named[d] {
-			if code, body, err := b.archiveDo("DELETE", provider, "/archive/"+dataArchiveKey(comp)+"/versions/"+d, nil); err != nil || code >= 400 && code != 404 {
+			if code, body, err := b.archiveCall(ctx, "DELETE", provider, "/archive/"+dataArchiveKey(comp)+"/versions/"+d, nil, ""); err != nil || code >= 400 && code != 404 {
 				slog.Warn("backup retention: deleting a data archive no kept backup names", "component", comp, "version", d, "code", code, "err", err, "body", firstLine(string(body)))
 			}
 		}
