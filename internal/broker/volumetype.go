@@ -204,12 +204,12 @@ func (b *Broker) recordHanded(k resKeys, scope, typ string) bool {
 // record: one made before v0.3.86, when there were none. It has been what its
 // resource is declared as now. That is said before the vault opens: from then
 // on a save can declare a backend's volume a blob, and the blob API would take
-// it for one. It reads one or two small files of xbind's own for each volume
-// the registry knows, and mounts none.
+// it for one. It reads two small files of xbind's own for each volume the
+// registry knows, and mounts none.
 func (b *Broker) noteOldVolumes() {
 	b.eachMainVolume(func(scope, typ string, k resKeys) {
-		if b.volumeID(k) == "" || b.volumeType(k) != "" {
-			return // never made; or it has its record
+		if b.volumeType(k) != "" || b.volumeID(k) == "" {
+			return // it has its record, as nearly all have; or it was never made
 		}
 		if err := b.noteVolumeType(k, scope, typ); err != nil {
 			slog.Error("resource volume: what it is can't be recorded", "res", k.FSLabel, "type", typ, "err", err)
