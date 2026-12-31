@@ -250,7 +250,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		}
 		g.place, placed = placeOf(g.gocache, id)
 		if own, _ := goCaches(r.Root, c.Path); !placed && g.place.At == "" && g.gocache == own {
-			if _, _, another := r.anotherGo(c.Path); another { // what an xbind before had compiled is of no use
+			if _, _, _, another := r.anotherGo(c.Path); another { // what an xbind before had compiled is of no use
 				g.place.At = modulesPath
 			}
 		}

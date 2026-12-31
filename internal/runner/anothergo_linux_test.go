@@ -102,7 +102,11 @@ func TestAnotherGoDoesNotBuildATile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, start := range []string{"the first start", "the next"} {
+	for _, start := range []string{"the first start", "the next", "one after its title was changed"} {
+		if strings.Contains(start, "title") {
+			clockOn(t)
+			putIn(t, s.root, "apps/x/xbin.json", `{"runtime":"go","title":"X"}`)
+		}
 		bin, err := s.r.build(x)
 		if err != nil || bin != made {
 			t.Fatalf("%s: %q %v", start, bin, err)
@@ -112,7 +116,7 @@ func TestAnotherGoDoesNotBuildATile(t *testing.T) {
 			t.Errorf("%s: its program isn't the one it had (%v)", start, err)
 		}
 	}
-	if b, err := os.ReadFile(log); err != nil || strings.Count(string(b), "goes on as "+version+" built it") != 2 || !strings.Contains(string(b), "undefined: gone") {
+	if b, err := os.ReadFile(log); err != nil || strings.Count(string(b), "goes on as "+version+" built it") != 3 || !strings.Contains(string(b), "undefined: gone") {
 		t.Errorf("its log: %q %v", b, err)
 	}
 
@@ -138,6 +142,11 @@ func TestAnotherGoDoesNotBuildATile(t *testing.T) {
 			t.Errorf("%s: %v", when, err)
 		}
 	}
+	putIn(t, s.root, "apps/x/server/main.go", "package main\n\nfunc main() { gone() }\n")
+	s.anotherGoMade(good, "apps/x")
+	x.Manifest.Entry = "./server" // what it was made of is another package
+	fails("with another entry", true)
+	x.Manifest.Entry = ""
 	putIn(t, s.root, "apps/x/backend/main.go", "package main\n\nfunc main() { println(\"changed\") }\n")
 	fails("after a change of its code", true)
 	s.anotherGoMade(good, "apps/x")

@@ -29,21 +29,24 @@ import (
 
 // anotherGo is the release of Go that the last build of tile's work tree was
 // made with ("go1.26.3"), and the one that builds now. ok: they are not the
-// same. The go command reads it in the program that the build left, in a
-// sandbox: a build wrote that (D78).
-func (r *Runner) anotherGo(tile string) (was, now string, ok bool) {
+// same. main is the package that it built. The go command reads both in the
+// program that the build left, in a sandbox: a build wrote that (D78).
+func (r *Runner) anotherGo(tile string) (was, now, main string, ok bool) {
 	tc, err := hostToolchain()
 	if err != nil {
-		return "", "", false
+		return "", "", "", false
 	}
 	bin := filepath.Join(r.Root, ".xbin", "build", util.CompKey(tile), "bin")
 	res, err := confine.Run(r.builds.ctx(), confine.Cmd{
-		Argv: []string{tc.gobin, "version", bin}, Env: goEnv(tc), MaxOutput: 4 << 10, Truncate: true,
+		Argv: []string{tc.gobin, "version", "-m", bin}, Env: goEnv(tc), MaxOutput: 4 << 10, Truncate: true,
 		Binds: []sandbox.Bind{confine.RO(tc.goroot), confine.RO(filepath.Dir(bin))}, // bind-ok: the host's Go toolchain, and a tile's build directory under .xbin/build, made by xbind
 	})
-	_, was, ok = strings.Cut(string(res.Stdout), bin+": ")
+	_, said, ok := strings.Cut(string(res.Stdout), bin+": ")
+	was, said, _ = strings.Cut(said, "\n")
+	_, main, _ = strings.Cut(said, "\tpath\t")
+	main, _, _ = strings.Cut(main, "\n")
 	was, now = goRelease(was), goRelease(tc.version)
-	return was, now, err == nil && ok && was != now
+	return was, now, main, err == nil && ok && was != now
 }
 
 // sayWhichGo says in the log, once, which Go builds tiles. A release of xbind is
@@ -76,11 +79,11 @@ func (r *Runner) orAsItWas(c *registry.Component, entry string, g goBuild, err e
 	if !errors.As(err, &be) || c.Sealed {
 		return err
 	}
-	was, now, ok := r.anotherGo(c.Path)
+	was, now, main, ok := r.anotherGo(c.Path)
 	if !ok {
 		return err
 	}
-	if g.dirFrom != "" || !r.olderThanProgram(c, entry, g) { // (a checkpoint's build is somebody's deploy)
+	if g.dirFrom != "" || !r.olderThanProgram(c, entry, main, g) { // (a checkpoint's build is somebody's deploy)
 		be.Output = strings.TrimRight(be.Output, "\n") + fmt.Sprintf("\n\nxbind: %s builds tiles now, the last build of this one was made with %s\n(/docs/elements.md, Another Go)", now, was)
 		return be
 	}
@@ -93,12 +96,13 @@ func (r *Runner) orAsItWas(c *registry.Component, entry string, g goBuild, err e
 	return nil
 }
 
-// olderThanProgram reports whether the program of c's last build is what its
-// code says: all that a build reads in the workspace is older. (The go command
-// gives a program that it finds up to date a new time as well, so xbinds that
-// built at each start left it as late as that.) The SDK, xbind's own, doesn't
-// count.
-func (r *Runner) olderThanProgram(c *registry.Component, entry string, g goBuild) bool {
+// olderThanProgram reports whether the program of c's last build, one of the
+// package main, is what its code says: that is what entry names, and all that a
+// build reads in the workspace is older. (The go command gives a program that it
+// finds up to date a new time as well, so xbinds that built at each start left it
+// as late as that.) xbin.json, which names the entry, changes for a title too,
+// and nothing is built then. The SDK, xbind's own, doesn't count.
+func (r *Runner) olderThanProgram(c *registry.Component, entry, main string, g goBuild) bool {
 	bin, head, err := lookBin(g.out)
 	tc, terr := hostToolchain()
 	if err != nil || terr != nil || g.work == nil || !bytes.HasPrefix(head, []byte("\x7fELF")) {
@@ -114,7 +118,7 @@ func (r *Runner) olderThanProgram(c *registry.Component, entry string, g goBuild
 	cmd.Argv = []string{cmd.Argv[0], "list", "-e", "-buildvcs=false", "-deps", "-json=" + readsFields, entry}
 	cmd.MaxOutput, cmd.Truncate = lastBuildMax, false
 	res, err := confine.Run(r.builds.ctx(), cmd)
-	if err != nil {
+	if err != nil || !bytes.Contains(res.Stdout, []byte(`"ImportPath": "`+main+`"`)) {
 		return false
 	}
 	mods, _ := g.work.Reads()
@@ -122,7 +126,6 @@ func (r *Runner) olderThanProgram(c *registry.Component, entry string, g goBuild
 	if err != nil {
 		return false
 	}
-	reads.add(true, filepath.Join(c.Dir, "xbin.json")) // which says what of it is built
 	var paths []string
 	for p := range reads {
 		if within(p, r.Root) {
