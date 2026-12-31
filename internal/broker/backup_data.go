@@ -120,9 +120,9 @@ func resourceTypes(declared map[string]registry.Resource) map[string]string {
 // writeData archives d: each volume's files, read through its decrypted view
 // and following nothing, then the kv values, decoded (the archive is sealed
 // under a backup key instead: backup_seal.go). What an act left half done is
-// archived, too, for it may be all there is and a tile with main's data alone
-// runs on with it. But that is no whole backup, or it would take the place of the
-// last one that is.
+// archived, too: it may be all there is, and a tile's backup is one for all its
+// deployments, those that work among them. But that is no whole backup, or it
+// would take the place of the last one that is.
 func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 	if d.partial {
 		bw.Lacks(backup.DataPrefix)
