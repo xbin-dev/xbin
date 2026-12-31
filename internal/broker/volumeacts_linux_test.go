@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/resenc"
@@ -243,6 +245,11 @@ func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	dev, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, "dev")
 	must(t, err)
 	must(t, os.RemoveAll(f.b.resenc.CipherDir(k.DirKey, k.Name))) // the fixture's, which nothing opens
+	h := has(t, f.b, "the test", k, delTile, "filesystem")
+	if err := unix.Mknod(filepath.Join(h.Dir, "a program's socket"), unix.S_IFSOCK|0o600, 0); err != nil {
+		t.Logf("no socket in the volume: %v", err) // (tar says that it passes it over)
+	}
+	h.Release()
 	want := fillAndDamage(t, f.b, k, delTile)
 	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
 	if code != 200 {

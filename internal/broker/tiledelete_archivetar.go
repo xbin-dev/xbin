@@ -460,13 +460,23 @@ func (b *Broker) tarVolume(ctx context.Context, tw *tar.Writer, s archiveSource,
 // readErrors reports whether all that kept tar from ending well is that
 // something can't be read. Where that is in the middle of what tar read at once
 // it takes it for the file's end, and says that the file shrank: nothing changes
-// a held one.
+// a held one. (It says other things, too, that are no failure: a socket is
+// passed over.)
 func readErrors(err error) bool {
 	ee := (*confine.ExitError)(nil)
-	return errors.As(err, &ee) && ee.Stderr != "" && !slices.ContainsFunc(strings.Split(ee.Stderr, "\n"), func(line string) bool {
-		return !strings.HasSuffix(line, ": Input/output error") && !strings.HasSuffix(line, "; padding with zeros") &&
-			line != "tar: Exiting with failure status due to previous errors"
-	})
+	if !errors.As(err, &ee) {
+		return false
+	}
+	found := false
+	for _, line := range strings.Split(ee.Stderr, "\n") {
+		switch {
+		case strings.HasSuffix(line, ": Input/output error"), strings.HasSuffix(line, "; padding with zeros"):
+			found = true
+		case strings.Contains(line, ": Cannot "): // anything else that it couldn't do
+			return false
+		}
+	}
+	return found
 }
 
 func (b *Broker) damagedAgain(ctx context.Context, tw *tar.Writer, s archiveSource, lost *backup.Unreadable) error {

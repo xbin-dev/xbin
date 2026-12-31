@@ -18,6 +18,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agefile"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -215,6 +216,31 @@ func TestArchiveRoundTrip(t *testing.T) {
 	}
 	if code, _ := f.archiveLink(adm, id, `{}`); code != 409 {
 		t.Errorf("a link once the wipe began: %d", code)
+	}
+}
+
+// What tar says when it couldn't do everything: that something can't be read
+// doesn't end an archive, anything else does.
+func TestReadErrors(t *testing.T) {
+	const end = "tar: Exiting with failure status due to previous errors"
+	for said, want := range map[string]bool{
+		"tar: ./a: Read error at byte 0, while reading 10240 bytes: Input/output error\n" + end:                 true,
+		"tar: ./a: File shrank by 20480 bytes; padding with zeros":                                              true,
+		"tar: ./d: Cannot open: Input/output error\n" + end:                                                     true,
+		"tar: ./s: socket ignored\ntar: ./a: File shrank by 1 byte; padding with zeros":                         true,
+		"tar: ./d: Cannot open: Permission denied\n" + end:                                                      false,
+		"tar: ./a: File shrank by 1 byte; padding with zeros\ntar: ./d: Cannot open: Permission denied\n" + end: false,
+		"tar: -: Cannot write: Broken pipe\ntar: Error is not recoverable: exiting now":                         false,
+		"tar: ./s: socket ignored": false,
+		"":                         false,
+		"Killed":                   false,
+	} {
+		if got := readErrors(fmt.Errorf("data/files/db/: %w", &confine.ExitError{Code: 2, Stderr: said})); got != want {
+			t.Errorf("%q: %v", said, got)
+		}
+	}
+	if readErrors(errors.New("tar: ./d: Cannot open: Input/output error")) || readErrors(nil) {
+		t.Error("an error that isn't tar's end")
 	}
 }
 
