@@ -3,6 +3,7 @@ package broker
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -582,5 +583,69 @@ func TestPartitionDiskCeiling(t *testing.T) {
 	}
 	if code, _ := nsKV(t, b, "PUT", docsGlobal, "res:apps/docs/docs/k3", "v"); code != 200 {
 		t.Errorf("global under a partition's lowered ceiling: %d", code)
+	}
+}
+
+// A namespace's kv file that is slow to open, or whose close waits for who reads in
+// it, keeps nobody from the keys of another one: it was opened and closed under the
+// lock that every request takes.
+func TestOneKVFileKeepsNobodyFromTheOthers(t *testing.T) {
+	s := &kvStore{root: t.TempDir()}
+	defer s.close()
+	other := func(when string) {
+		t.Helper()
+		got := make(chan error, 1)
+		go func() {
+			db, err := s.nsFile(nsKVFile("other"), true)
+			if err == nil {
+				err = s.closeNamespace("other")
+			}
+			if db == nil && err == nil {
+				err = errors.New("no file")
+			}
+			got <- err
+		}()
+		select {
+		case err := <-got:
+			if err != nil {
+				t.Errorf("%s: %v", when, err)
+			}
+		case <-time.After(time.Minute):
+			t.Fatalf("%s: it waits", when)
+		}
+	}
+	over := s.turn(nsKVFile("one")) // somebody opens it
+	waits := make(chan error, 1)
+	go func() { _, err := s.nsFile(nsKVFile("one"), true); waits <- err }()
+	other("while another one is opened")
+	over()
+	if err := <-waits; err != nil {
+		t.Fatal(err)
+	}
+	db, _ := s.nsFile(nsKVFile("one"), false)
+	tx, err := db.Begin(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- s.closeNamespace("one") }()
+	for s.opened(nsKVFile("one")) != nil {
+		time.Sleep(time.Millisecond)
+	}
+	other("while another one's reader keeps it from closing")
+	select {
+	case err := <-closed:
+		t.Errorf("it was closed under its reader: %v", err)
+	default:
+	}
+	_ = tx.Rollback()
+	if err := <-closed; err != nil {
+		t.Error(err)
+	}
+	if db, err := s.nsFile(nsKVFile("one"), false); db == nil || err != nil {
+		t.Errorf("opened again: %v", err)
+	}
+	if len(s.turns) != 0 {
+		t.Errorf("%d turns are left", len(s.turns))
 	}
 }

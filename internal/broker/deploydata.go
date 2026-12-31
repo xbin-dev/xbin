@@ -596,8 +596,47 @@ type kvStore struct {
 	db   *bolt.DB
 	root string // the workspace root
 
-	mu sync.Mutex
-	ns map[string]*bolt.DB // resKeys.KVFile → the open namespace file
+	mu    sync.Mutex
+	ns    map[string]*bolt.DB // resKeys.KVFile → the open namespace file
+	turns map[string]*kvTurn  // … → who opens or closes it (turn)
+}
+
+type kvTurn struct {
+	sync.Mutex
+	n int // who has it, and who waits for it; under kvStore.mu
+}
+
+// turn has the namespace file at rel for whoever opens or closes it, until over.
+// s.mu is free meanwhile: a slow drive takes its time to open one, and a close
+// waits for those who read in it. Nobody else's keys wait for that.
+func (s *kvStore) turn(rel string) (over func()) {
+	s.mu.Lock()
+	t := s.turns[rel]
+	if t == nil {
+		if s.turns == nil {
+			s.turns = map[string]*kvTurn{}
+		}
+		t = &kvTurn{}
+		s.turns[rel] = t
+	}
+	t.n++
+	s.mu.Unlock()
+	t.Lock()
+	return func() {
+		t.Unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if t.n--; t.n == 0 {
+			delete(s.turns, rel)
+		}
+	}
+}
+
+// opened is the namespace file at rel, if it is open.
+func (s *kvStore) opened(rel string) *bolt.DB {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ns[rel]
 }
 
 func openKV(root string) (*kvStore, error) {
@@ -662,10 +701,12 @@ func kvView(db *bolt.DB, fn func(*bolt.Tx) error) error {
 // nsFile opens (once) the namespace kv file at rel, relative to the
 // workspace root.
 func (s *kvStore) nsFile(rel string, create bool) (*bolt.DB, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if db := s.ns[rel]; db != nil {
+	if db := s.opened(rel); db != nil {
 		return db, nil
+	}
+	defer s.turn(rel)()
+	if db := s.opened(rel); db != nil {
+		return db, nil // opened meanwhile
 	}
 	p := filepath.Join(s.root, filepath.FromSlash(rel)) // data/ is xbind's own: no sandbox sees it
 	if !create {
@@ -681,6 +722,8 @@ func (s *kvStore) nsFile(rel string, create bool) (*bolt.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", rel, err)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.ns == nil {
 		s.ns = map[string]*bolt.DB{}
 	}
@@ -691,14 +734,15 @@ func (s *kvStore) nsFile(rel string, create bool) (*bolt.DB, error) {
 // closeNamespace closes namespace ns's kv file, if open, so it can be
 // removed (a reset or a removal, 08-data §9); the next use opens it again.
 func (s *kvStore) closeNamespace(ns string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	rel := nsKVFile(ns)
+	defer s.turn(rel)()
+	s.mu.Lock()
 	db := s.ns[rel]
+	delete(s.ns, rel)
+	s.mu.Unlock()
 	if db == nil {
 		return nil
 	}
-	delete(s.ns, rel)
 	return db.Close()
 }
 
