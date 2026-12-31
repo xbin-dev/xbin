@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deps"
@@ -101,7 +102,7 @@ func (r *Runner) sayAsItWas(c *registry.Component, what, why string) {
 		return
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "--- %s %s ---\n%s\n", what, r.now().UTC().Format("2006-01-02T15:04:05Z07:00"), why)
+	fmt.Fprintf(f, "--- %s: %s ---\n%s\n", r.now().UTC().Format(time.RFC3339), what, why)
 }
 
 // What a build takes of the memory that has these to compile: Go's library,
@@ -113,9 +114,9 @@ const (
 )
 
 // forWantOfMemory reports whether c goes on with the program of its last build
-// because g, which takes mem, would take the memory from everything else on the
-// server: a small one stands still for as long as that lasts, and its other tiles
-// with it. spare says that the tile has such a program.
+// because building it, which takes mem, would take the memory from everything
+// else on the server: a small one stands still for as long as that lasts, and its
+// other tiles with it. spare says that the tile has such a program.
 func (r *Runner) forWantOfMemory(c *registry.Component, mem int64, spare func() bool) bool {
 	free := r.builds.shared.memFree()
 	if free == 0 || free >= mem || !spare() {
