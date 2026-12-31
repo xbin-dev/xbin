@@ -889,9 +889,9 @@ programs use of Go's library, and SQLite's packages in the version
 - **A build that begins with an empty cache waits for them** (`awaitShared`): a new
   tile's, and after an update of Go every tile's, until one of the tile's builds
   has gone well (`full` in `modules.json`). The first of them has made what it
-  lacks, with all processors, and the others wait for that: as long as a build may
-  take, for a busy server with one processor needs more than five minutes for Go's
-  library and has nothing quicker, but five for a download.
+  lacks, with all processors, and the others wait for that, 20 minutes at most: a
+  busy server with one processor needs more than five for Go's library, and who
+  gives up has the same to compile. What has to be downloaded gets five.
   Without it each tile compiles Go's library for itself. A server with four
   processors and 4 GB ended 14 compilers for want of memory at such a start with
   25 tiles, and half of the tiles stayed down; one with two and 2 GB answered for
@@ -903,8 +903,8 @@ programs use of Go's library, and SQLite's packages in the version
   the Go before goes on with that, and is built at a start that finds enough; its
   log and xbind's say so. One that has none is built whatever is free. A server
   with 1 GB whose tiles use SQLite stood still for ten minutes and more at its
-  first start with another Go, too busy for an ssh session; now its small tiles
-  are built with that Go within a minute, and those with SQLite aren't.
+  first start with another Go, too busy for an ssh session; now all are there
+  after one to two, the small ones built with that Go and those with SQLite not.
 - **As many builds run at once as the memory holds** (`buildRoom`): one for each
   512 MB and two for each processor at most; one that has modules to compile that
   no cache has takes the room of three. A build that takes longer than three
