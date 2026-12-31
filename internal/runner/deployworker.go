@@ -149,7 +149,7 @@ func (r *Runner) planDeploy(c *registry.Component, dep string, code Code, restar
 	return p, nil
 }
 
-func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, code Code, commit func() error, progress DeployProgress, restart bool) (err error) {
+func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, code Code, commit func() error, progress DeployProgress, restart bool) error {
 	p, err := r.planDeploy(c, dep, code, restart)
 	if err != nil {
 		return err
@@ -180,11 +180,7 @@ func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, 
 	resetRetryLocked(s) // retry.go: a deploy or restart is the start now
 	epoch, waited := s.retry.epoch, s.notHad != nil
 	s.mu.Unlock()
-	defer func() { // (the turn is given back by then)
-		if err != nil {
-			r.waitsOn(s, epoch, waited || p.restart)
-		}
-	}()
+	defer func() { r.waitsOn(s, epoch, waited || p.restart) }() // (the turn is given back by then)
 	defer releaseTurn(s)
 	r.histDeploying(ctx, s) // hist.go: its start's cause (D386)
 	if !backend {

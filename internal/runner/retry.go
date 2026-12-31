@@ -148,11 +148,11 @@ func (r *Runner) startEnded(s *state, err error, epoch int) {
 	}
 }
 
-// waitsOn has the version of s that can't have its volumes tried again after a
-// deploy or a restart that failed: that ended the tries there were (epoch is
-// the series since). asked: it is what a restart asked for, or it waited before
-// the deploy. A deploy alone isn't tried again by itself: whoever asked for it
-// was told, and what serves is what the record names.
+// waitsOn has the version of s that can't have its volumes, if there is one
+// after a deploy or a restart, tried again: that ended the tries there were
+// (epoch is the series since). asked: it is what a restart asked for, or it
+// waited before the deploy. What a deploy alone asked for isn't tried again by
+// itself: it was told that it failed, and what serves is what the record names.
 func (r *Runner) waitsOn(s *state, epoch int, asked bool) {
 	s.mu.Lock()
 	why, idle := s.notHad, s.cur == nil

@@ -314,6 +314,7 @@ func TestWaitingGoesOnAfterAChange(t *testing.T) {
 		"one that stays up, a restart":                            {stays, false, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
 		"an older version serves, a restart":                      {goMan, true, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
 		"an older version serves, a restart finds it out":         {stays, true, true, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
+		"an older version serves, a deploy of what it runs":       {goMan, true, false, func(g *volRig, _ func()) error { return g.deploy(Code{WorkTree: true}, nil) }, false, false, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newVolRig(t, tc.man, "db")
