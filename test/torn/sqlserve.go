@@ -2,7 +2,7 @@ package main
 
 // The other side of helper.go: a process of its own that does what it is told
 // with SQLite (the pure Go one that our tiles use) and with plain files, one
-// line of JSON in, one line out. sqlserve.py is the same with the C library.
+// line of JSON in, one line out.
 
 import (
 	"bufio"
@@ -297,7 +297,7 @@ func (c *sqlConn) dumpTable(h hash.Hash, t string) (int, error) {
 	return n, rows.Err()
 }
 
-// feed adds one value with its type and length. sqlserve.py does the same.
+// feed adds one value with its type and length.
 func feed(h hash.Hash, v any) {
 	put := func(tag byte, b []byte) {
 		var n [9]byte

@@ -6,7 +6,6 @@ package main
 
 import (
 	"bufio"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,12 +17,6 @@ import (
 	"syscall"
 	"time"
 )
-
-//go:embed sqlserve.py
-var sqlservePy string
-
-// helpers says which SQLite does the work: "go", or a python3 with the C library.
-type helperKind string
 
 type helper struct {
 	cmd  *exec.Cmd
@@ -39,16 +32,8 @@ type helper struct {
 // errDied: the helper ended in the middle of its work.
 var errDied = errors.New("the process that used the database ended")
 
-func startHelper(kind helperKind) (*helper, error) {
-	var cmd *exec.Cmd
-	switch kind {
-	case "go":
-		cmd = exec.Command("/proc/self/exe", serveArg)
-	case "python":
-		cmd = exec.Command("python3", "-I", "-c", sqlservePy)
-	default:
-		return nil, fmt.Errorf("no helper called %q", kind)
-	}
+func startHelper() (*helper, error) {
+	cmd := exec.Command("/proc/self/exe", serveArg)
 	cmd.Env = append(os.Environ(), "GOMAXPROCS=1", "GODEBUG=asyncpreemptoff=1")
 	h := &helper{cmd: cmd, errs: &tail{}}
 	cmd.Stderr = h.errs

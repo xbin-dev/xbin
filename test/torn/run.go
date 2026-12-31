@@ -26,7 +26,6 @@ func (t task) String() string { return t.w.name + ", " + t.set.String() }
 // options of a run.
 type options struct {
 	prog, old *program
-	kind      helperKind
 	jobs      int    // so many states at once
 	most      int    // states of one task, about
 	mixes     int    // random mixtures at each moment
@@ -217,7 +216,7 @@ func (o *options) judgeAll(results []*result, most int) error {
 			if err := os.Mkdir(dir, 0o700); err != nil {
 				bad.CompareAndSwap(nil, &err)
 			}
-			w := &worker{dir: dir, prog: o.prog, old: o.old, compare: o.compare, kind: o.kind}
+			w := &worker{dir: dir, prog: o.prog, old: o.old, compare: o.compare}
 			for j := range jobs {
 				if bad.Load() == nil {
 					if err := o.judge(w, j); err != nil {
@@ -274,7 +273,7 @@ func (o *options) prepare(res *result, most int, dir string) ([]job, error) {
 	if back {
 		prog = o.old
 	}
-	r, err := record(prog, o.kind, res.w, res.set, dir, res.from)
+	r, err := record(prog, res.w, res.set, dir, res.from)
 	os.RemoveAll(dir)
 	if f := (failure{}); res.from != nil && errors.As(err, &f) && !errors.Is(err, errStuck) {
 		if back {
@@ -389,7 +388,7 @@ func (o *options) oldSyncs(tasks []task) (map[string][]stepSyncs, error) {
 			err := os.Mkdir(dir, 0o700)
 			var r *recording
 			if err == nil {
-				r, err = record(o.old, o.kind, t.w, t.set, dir, nil)
+				r, err = record(o.old, t.w, t.set, dir, nil)
 			}
 			mu.Lock()
 			defer mu.Unlock()
