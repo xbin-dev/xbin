@@ -637,10 +637,10 @@ func realDir(p string) bool {
 
 type toolchain struct {
 	gobin, goroot string
-	goproxy       string // the host's GOPROXY list
-	download      string // the host module cache's download dir ("" = none)
-	version       string // its GOVERSION, recorded in build.json
-	newer         *toolchain
+	goproxy       string     // the host's GOPROXY list
+	download      string     // the host module cache's download dir ("" = none)
+	version       string     // its GOVERSION, recorded in build.json
+	newer         *toolchain // for what it is too old for (newerOnPath); nil: none is there
 }
 
 var (
@@ -670,14 +670,15 @@ func findToolchain() (tc toolchain, err error) {
 		gobin = p
 	}
 	f, err := goEnvOf(gobin)
-	if err != nil && (os.Getenv("GOTOOLCHAIN") != "" || os.Getenv("GOEXPERIMENT") != "") {
-		// The operator set them for the Go before this one: a release that can't
-		// be had here, an experiment that is over. A server whose tiles were all
-		// down for it would be worse than one that builds them without.
-		slog.Warn("go build: GOTOOLCHAIN and GOEXPERIMENT are left out, this Go can't work with what they are set to; take them out of xbind's environment", "go", gobin, "said", err)
-		_ = os.Unsetenv("GOTOOLCHAIN")
-		_ = os.Unsetenv("GOEXPERIMENT")
-		f, err = goEnvOf(gobin)
+	// The operator can have set these for the Go before this one: a release that
+	// can't be had here, an experiment that is over. A server whose tiles are all
+	// down for it is worse than one that builds them without.
+	for _, k := range []string{"GOTOOLCHAIN", "GOEXPERIMENT"} {
+		if err != nil && os.Getenv(k) != "" {
+			slog.Warn("go build: a setting is left out that this Go can do nothing with; take it out of xbind's environment", "setting", k, "go", gobin, "said", err)
+			_ = os.Unsetenv(k)
+			f, err = goEnvOf(gobin)
+		}
 	}
 	if err != nil {
 		return tc, err
@@ -690,9 +691,10 @@ func findToolchain() (tc toolchain, err error) {
 		if tc.gobin = filepath.Join(tc.goroot, "bin", "go"); !pathExists(tc.gobin) {
 			return tc, fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tc.goroot)
 		}
-		return tc, nil
 	}
-	tc.newer = tc.newerOnPath()
+	if !goNamed() {
+		tc.newer = tc.newerOnPath()
+	}
 	return tc, nil
 }
 

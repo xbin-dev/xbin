@@ -122,6 +122,11 @@ func TestWhatTheServersGoIsTooOldFor(t *testing.T) {
 	if tc, err := (goBuild{}).toolchain(); err != nil || tc.goroot != own {
 		t.Errorf("a tile without a module: %+v %v", tc, err)
 	}
+	t.Setenv("GOTOOLCHAIN", "go1.26.3") // the operator's word is what counts
+	if tc, err := findToolchain(); err != nil || tc.newer != nil {
+		t.Errorf("with GOTOOLCHAIN: %+v %v", tc, err)
+	}
+	t.Setenv("GOTOOLCHAIN", "")
 	if look, err := lookGo(goBuild{work: &deps.Work{GoWork: []byte("go 1.27.5\n")}}); err != nil || look[filepath.Join(base, "VERSION")] == (stamp{}) {
 		t.Errorf("a new version of the base image's Go isn't looked for: %v %v", look, err)
 	}
