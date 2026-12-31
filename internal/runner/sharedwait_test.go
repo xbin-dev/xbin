@@ -123,7 +123,7 @@ func TestNobodyWaitsInVain(t *testing.T) {
 		r.builds.shared.hurry.Store(hurry) // the background, or for a build
 		sharedWait, sharedShort = was, short
 		if long := r.builds.shared.patience() > short; long != hurry {
-			t.Errorf("for a build: %v, waited for longer: %v", hurry, long)
+			t.Fatalf("for a build: %v, waited for longer: %v", hurry, long)
 		}
 		sharedWait, sharedShort = time.Hour, time.Millisecond
 		if hurry {
