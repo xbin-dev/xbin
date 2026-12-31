@@ -5,8 +5,10 @@ package resenc_test
 // real_linux_test.go.
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -359,6 +361,48 @@ func TestAFailureStands(t *testing.T) {
 		t.Error("admit's no is remembered as a failure of the volume, or something was tried")
 	}
 	r.use(files, "a request").Release()
+}
+
+// A page can ask for a tile whose volume can't be mounted every second, for
+// days, and each five seconds that is another try. The log is told once, and
+// again after ten minutes, when it fails in another way, or once it had worked.
+func TestAFailureIsSaidOnce(t *testing.T) {
+	var log bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(was)
+	r := newRig(t)
+	why := "no room"
+	r.k.Fail = func(resenc.View) error {
+		if why == "" {
+			return nil
+		}
+		return errors.New(why)
+	}
+	said := func(when string, want int) {
+		t.Helper()
+		if _, err := r.Use(db, "a request", 0, nil); err == nil {
+			t.Errorf("%s: it was mounted", when)
+		}
+		if n := strings.Count(log.String(), "mount failed"); n != want {
+			t.Errorf("%s: the log was told %d times, want %d", when, n, want)
+		}
+	}
+	said("the first time", 1)
+	for range 5 {
+		r.later(resenc.FailureStands)
+		said("tried again", 1)
+	}
+	r.later(10 * time.Minute)
+	said("ten minutes later", 2)
+	why = "no key"
+	r.later(resenc.FailureStands)
+	said("for another reason", 3)
+	why = ""
+	r.later(resenc.FailureStands)
+	r.use(db, "a request").Drop()
+	why = "no key"
+	said("after it worked", 4)
 }
 
 // A vault that gives no key is no failure of the volume.
