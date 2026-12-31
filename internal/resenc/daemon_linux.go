@@ -256,21 +256,32 @@ func (d *daemon) noteView(dir string) {
 	}
 }
 
-// abort has the kernel end d's connection; false where it can't be done. A
-// number is given to another mount once its own is gone, an inode isn't: so
-// the folder is opened, and only written to if it is the one that was noted.
-func (d *daemon) abort() bool {
+// connection opens the folder of d's connection; nil where there is none, or
+// none is known. A number is given to another mount once its own is gone, an
+// inode isn't: so the folder is opened, and is only d's if it is the one that
+// was noted.
+func (d *daemon) connection() *os.File {
 	if d.conn == 0 {
-		return false
+		return nil
 	}
 	dir, err := os.Open(filepath.Join(fuseConnections, strconv.Itoa(int(d.dev))))
 	if err != nil {
+		return nil
+	}
+	if fi, err := dir.Stat(); err != nil || fi.Sys().(*syscall.Stat_t).Ino != d.conn {
+		_ = dir.Close()
+		return nil
+	}
+	return dir
+}
+
+// abort has the kernel end d's connection; false where it can't be done.
+func (d *daemon) abort() bool {
+	dir := d.connection()
+	if dir == nil {
 		return false
 	}
 	defer dir.Close()
-	if fi, err := dir.Stat(); err != nil || fi.Sys().(*syscall.Stat_t).Ino != d.conn {
-		return false
-	}
 	fd, err := unix.Openat(int(dir.Fd()), "abort", unix.O_WRONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false
@@ -289,6 +300,13 @@ func (d *daemon) abort() bool {
 func (d *daemon) Users() (out []string) {
 	if d.dev == 0 {
 		return nil
+	}
+	if d.conn != 0 {
+		c := d.connection()
+		if c == nil {
+			return nil // nobody has it any more: the number is somebody else's mount by now, and he uses that one
+		}
+		_ = c.Close()
 	}
 	pids := processes()
 	slices.SortFunc(pids, func(a, b int) int { return b - a }) // the youngest first

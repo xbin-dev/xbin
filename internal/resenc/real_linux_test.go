@@ -308,6 +308,9 @@ func TestEndedUnderAWriter(t *testing.T) {
 	if other.abort() || !d.Alive() {
 		t.Error("a connection that only has the number was ended")
 	}
+	if by := other.Users(); len(by) > 0 {
+		t.Errorf("who has the mount that has the number now is named: %v", by)
+	}
 	next := realUse(t, m, realDB, "a start")
 	defer next.Release()
 	if f, err := os.ReadFile(filepath.Join(next.Dir, "z")); err != nil || len(f) != 200000 {
