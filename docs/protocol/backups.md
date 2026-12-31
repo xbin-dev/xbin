@@ -229,15 +229,16 @@ GET    /backup-schedule            admin. {schedules:[{component,schedule,retent
 POST   /backup-schedule            admin. body {component, schedule, retention} —
                                    owner-scheduled backup on the cron engine;
                                    retention prunes to N newest versions per run.
-                                   While all of those lack something that
-                                   couldn't be read, the newest version that
+                                   While all of those lack something
+                                   (incomplete), the newest version that
                                    has everything stays beyond N. A run that
                                    fails is an alert (backup-failed) until
                                    one works or the schedule goes. One that
                                    comes during a reset, a restore or a seed
                                    of the data, or is cut off by one, begins
-                                   again a minute later, as often as it
-                                   takes. An offloaded tile is passed over.
+                                   again a minute later, and is such an
+                                   alert from the tenth time on. An
+                                   offloaded tile is passed over.
                                    A sealed workspace's data archives go with
                                    the main archives that name them: each run
                                    deletes the data versions no kept main

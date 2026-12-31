@@ -4,7 +4,6 @@ package test
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/test/volproc"
 )
 
 // writerSource is a backend that writes a line into its tile's files every 20
@@ -106,10 +107,10 @@ func TestContainersSwitchUnderWriters(t *testing.T) {
 			var code int
 			var body string
 			if !waitFor(func() bool {
-				if n, s := servesCipher(cipher); n > 1 {
-					t.Fatalf("%s: %d gocryptfs serve the same data", what, n)
-				} else if n == 1 {
-					single = s
+				if ps := volproc.Serving(cipher); len(ps) > 1 {
+					t.Fatalf("%s: %d gocryptfs serve the same data", what, len(ps))
+				} else if len(ps) == 1 {
+					single = ps[0].SingleTenant
 				}
 				code, body = a.do("GET", "/api/"+tile+"/", "")
 				return code == 200 && json.Unmarshal([]byte(body), &w) == nil && w.Born != seen[tile] && w.Wrote >= 20
@@ -156,23 +157,4 @@ func TestContainersSwitchUnderWriters(t *testing.T) {
 			t.Errorf("%d versions of %s said how they fared, want 3:\n%s", versions, tile, log)
 		}
 	}
-}
-
-// servesCipher counts the gocryptfs that serve the volume at cipher, and says
-// whether the last one it saw serves it single-tenant. gocryptfs starts itself
-// again as its daemon, with -fg first: that one alone counts.
-func servesCipher(cipher string) (n int, single bool) {
-	ents, _ := os.ReadDir("/proc")
-	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
-		if err != nil {
-			continue
-		}
-		args := bytes.Split(b, []byte{0})
-		if len(args) > 2 && string(args[1]) == "-fg" && slices.ContainsFunc(args, func(arg []byte) bool { return string(arg) == cipher }) {
-			n++
-			single = slices.ContainsFunc(args, func(arg []byte) bool { return string(arg) == "-xbin-single-tenant" })
-		}
-	}
-	return n, single
 }
