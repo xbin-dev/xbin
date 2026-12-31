@@ -2,7 +2,10 @@ package runner
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -32,5 +35,55 @@ func TestTheLogSaysWhichGo(t *testing.T) {
 		if got := said.String(); strings.Contains(got, "level=WARN") != warns || !strings.Contains(got, "at=/usr/local/go") {
 			t.Errorf("%s, xbind's %s: %s", v, own, got)
 		}
+	}
+}
+
+// An operator who has named the Go of the release before keeps it: its own
+// program builds, not the one that is first on PATH. A name or an experiment that
+// this Go can do nothing with is left out, for no tile would be built with it.
+func TestTheGoThatTheOperatorNames(t *testing.T) {
+	is, other := t.TempDir(), t.TempDir()
+	for _, root := range []string{is, other} {
+		putIn(t, root, "bin/go", fmt.Sprintf(`#!/bin/sh
+root=%s version=go1.27.5
+case "$GOTOOLCHAIN$GOEXPERIMENT" in
+"" | local | auto) ;;
+go1.26.3*) root=%s version=go1.26.3 ;;
+*) echo "go: $GOTOOLCHAIN$GOEXPERIMENT isn't to be had" >&2; exit 1 ;;
+esac
+printf '%%s\n\n\n%%s\n' "$root" "$version"
+`, is, other))
+		if err := os.Chmod(filepath.Join(root, "bin", "go"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", filepath.Join(is, "bin")+":/usr/bin:/bin")
+	for _, k := range []string{"GOFLAGS", "GOAMD64", "GOARM64"} {
+		t.Setenv(k, "")
+	}
+	for _, c := range []struct{ toolchain, experiment, root, version, left string }{
+		{"", "", is, "go1.27.5", ""},
+		{"local", "", is, "go1.27.5", "local"},
+		{"go1.26.3", "", other, "go1.26.3", "go1.26.3"},
+		{"go1.26.3+auto", "", other, "go1.26.3", "go1.26.3+auto"},
+		{"go1.25.1", "", is, "go1.27.5", ""}, // (and no network)
+		{"", "gone", is, "go1.27.5", ""},
+	} {
+		t.Setenv("GOTOOLCHAIN", c.toolchain)
+		t.Setenv("GOEXPERIMENT", c.experiment)
+		tc, err := findToolchain()
+		if err != nil || tc.goroot != c.root || tc.gobin != filepath.Join(c.root, "bin", "go") || tc.version != c.version {
+			t.Errorf("%+v: %+v %v", c, tc, err)
+		}
+		if left := os.Getenv("GOTOOLCHAIN") + os.Getenv("GOEXPERIMENT"); left != c.left {
+			t.Errorf("%+v: builds are told %q", c, left)
+		}
+	}
+	if err := os.Remove(filepath.Join(other, "bin", "go")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOTOOLCHAIN", "go1.26.3")
+	if tc, err := findToolchain(); err == nil {
+		t.Errorf("a GOROOT without a go command: %+v", tc)
 	}
 }

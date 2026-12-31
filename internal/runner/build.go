@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -635,39 +636,63 @@ var (
 // `go` on xbind's PATH, and its GOROOT, GOPROXY, module cache and version.
 func hostToolchain() (toolchain, error) {
 	tcOnce.Do(func() {
-		gobin, err := exec.LookPath("go")
-		if err != nil {
-			tcErr = err
-			return
+		if tcVal, tcErr = findToolchain(); tcErr == nil {
+			sayWhichGo(tcVal)
 		}
-		gobin, _ = filepath.Abs(gobin)
-		if p, err := filepath.EvalSymlinks(gobin); err == nil {
-			gobin = p
-		}
-		cmd := exec.Command(gobin, "env", "GOROOT", "GOPROXY", "GOMODCACHE", "GOVERSION") // exec-ok: xbind's own toolchain, run in / — no workspace input
-		cmd.Dir = "/"
-		outb, err := cmd.Output()
-		if err != nil {
-			tcErr = fmt.Errorf("go env: %w", err)
-			return
-		}
-		f := strings.Split(strings.TrimRight(string(outb), "\n"), "\n")
-		if len(f) < 4 || f[0] == "" {
-			tcErr = errors.New("go env: unexpected output")
-			return
-		}
-		tcVal = toolchain{gobin: gobin, goroot: f[0], goproxy: f[1], version: f[3]}
-		if tcVal.goproxy == "" {
-			tcVal.goproxy = "https://proxy.golang.org,direct"
-		}
-		if dl := filepath.Join(f[2], "cache", "download"); f[2] != "" && pathExists(dl) {
-			tcVal.download = dl
-		}
-		if !within(gobin, tcVal.goroot) {
-			tcErr = fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tcVal.goroot)
-			return
-		}
-		sayWhichGo(tcVal)
 	})
 	return tcVal, tcErr
+}
+
+func findToolchain() (tc toolchain, err error) {
+	gobin, err := exec.LookPath("go")
+	if err != nil {
+		return tc, err
+	}
+	gobin, _ = filepath.Abs(gobin)
+	if p, err := filepath.EvalSymlinks(gobin); err == nil {
+		gobin = p
+	}
+	f, err := goEnvOf(gobin)
+	if err != nil && (os.Getenv("GOTOOLCHAIN") != "" || os.Getenv("GOEXPERIMENT") != "") {
+		// The operator set them for the Go before this one: a release that can't
+		// be had here, an experiment that is over. A server whose tiles were all
+		// down for it would be worse than one that builds them without.
+		slog.Warn("go build: GOTOOLCHAIN and GOEXPERIMENT are left out, this Go can't work with what they are set to; take them out of xbind's environment", "go", gobin, "said", err)
+		_ = os.Unsetenv("GOTOOLCHAIN")
+		_ = os.Unsetenv("GOEXPERIMENT")
+		f, err = goEnvOf(gobin)
+	}
+	if err != nil {
+		return tc, err
+	}
+	tc = toolchain{gobin: gobin, goroot: f[0], goproxy: cmp.Or(f[1], "https://proxy.golang.org,direct"), version: f[3]}
+	if dl := filepath.Join(f[2], "cache", "download"); f[2] != "" && pathExists(dl) {
+		tc.download = dl
+	}
+	if !within(gobin, tc.goroot) { // the one on PATH has another do the work, which GOTOOLCHAIN names
+		if tc.gobin = filepath.Join(tc.goroot, "bin", "go"); !pathExists(tc.gobin) {
+			return tc, fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tc.goroot)
+		}
+	}
+	return tc, nil
+}
+
+// goEnvOf is what the go command says of its GOROOT, GOPROXY, GOMODCACHE and
+// GOVERSION.
+func goEnvOf(gobin string) ([]string, error) {
+	cmd := exec.Command(gobin, "env", "GOROOT", "GOPROXY", "GOMODCACHE", "GOVERSION") // exec-ok: xbind's own toolchain, run in / — no workspace input
+	cmd.Dir = "/"
+	out, err := cmd.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+		}
+		return nil, fmt.Errorf("go env: %w", err)
+	}
+	f := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	if len(f) < 4 || f[0] == "" {
+		return nil, errors.New("go env: unexpected output")
+	}
+	return f, nil
 }
