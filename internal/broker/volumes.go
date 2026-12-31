@@ -44,8 +44,10 @@ type volumeUse struct {
 // volumesOf is which volumes version v of deployment dep gets, for person
 // pkey's partition ("" is the deployment's own data): those of the file
 // resources of its own scope that it uses and holds. A person has their own of
-// each, but for what the scope shares. The workspace's are the primary's
-// alone: another deployment and a person's partition get none at the path.
+// each, but for what the scope shares. The workspace's are the primary's:
+// another deployment and a person's partition get none at the path. main has
+// them beside another primary as well. It always had, whatever the docs said,
+// and without them it would start on an empty folder of its own and say nothing.
 // An error is why v can't start: there is no volume for one of them there. It
 // isn't among the answers then.
 func (b *Broker) volumesOf(v *registry.Component, dep, pkey string) (out []volumeUse, err error) {
@@ -65,7 +67,7 @@ func (b *Broker) volumesOf(v *registry.Component, dep, pkey string) (out []volum
 		switch {
 		case rt.Scope == "":
 			use.ns = nsOf("", util.MainDeployment)
-			use.bind.Omit = pkey != "" || !b.isPrimary(v.Path, dep)
+			use.bind.Omit = pkey != "" || dep != util.MainDeployment && !b.isPrimary(v.Path, dep)
 		case pkey != "" && sharedRes(*res):
 			use.ns.pkey = ""
 			use.bind.RO = res.Shared == registry.SharedRead

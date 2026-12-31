@@ -95,7 +95,7 @@ func TestWhoGetsWhichVolume(t *testing.T) {
 		{"the workspace's, its primary", fxChat, "", "", map[string]string{wsfiles: wsfiles}},
 		{"the workspace's, asked for and not granted", "apps/asks", "", "", nil},
 		{"the workspace's, beside the primary", fxChat, "dev", "", map[string]string{wsfiles: omitted}},
-		{"the workspace's, main beside the primary", fxChat, util.MainDeployment, "next", map[string]string{wsfiles: omitted}},
+		{"the workspace's, main beside the primary, as ever", fxChat, util.MainDeployment, "next", map[string]string{wsfiles: wsfiles}},
 		{"the workspace's, a primary that isn't main", fxChat, "next", "next", map[string]string{wsfiles: wsfiles}},
 	} {
 		t.Run(c.who, func(t *testing.T) {
