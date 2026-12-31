@@ -155,9 +155,6 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 	if ms[len(ms)-1].name != backup.UnreadableName || members[backup.KVName] == "" {
 		t.Errorf("its last member is %s", ms[len(ms)-1].name)
 	}
-	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 0 { // the file's own alert is of kind unreadable-file
-		t.Errorf("alerts: %q", got)
-	}
 	if !strings.Contains(log.String(), lacks) {
 		t.Errorf("the log: %s", log)
 	}
@@ -184,7 +181,7 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 }
 
 // Of a person's volume the admin hears which resource, never which file: in the
-// answer, the alert and the log. She does, when she restores it.
+// answer and the log. She does, when she restores it.
 func TestAPersonsFileIsHersToKnow(t *testing.T) {
 	quickActs(t)
 	f := newPartBk(t)
@@ -200,7 +197,7 @@ func TestAPersonsFileIsHersToKnow(t *testing.T) {
 	want := fillAndDamage(t, b, k, pbTile)
 	log := logged(t)
 	out := f.backup()
-	told := fmt.Sprint(out, alertsOf(t, b, "backup-incomplete"), log)
+	told := fmt.Sprint(out, log)
 	if !strings.Contains(fmt.Sprint(out["unreadable"]), "apps/pk's user:alice partition: a file in files; a folder in files") {
 		t.Errorf("the backup answers %v", out)
 	}

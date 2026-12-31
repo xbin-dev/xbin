@@ -131,10 +131,8 @@ POST   /backup                     admin. body {component} — build a self-
                                    so noted: "<tile>: part of the data, which
                                    was left partial" (name: data/).
                                    A damaged file is an alert of its volume
-                                   (unreadable-file), whoever tried to read
-                                   it; a kv value is one of the backup
-                                   (backup-incomplete), until an archive of
-                                   the same data is whole
+                                   as well (unreadable-file), whoever tried
+                                   to read it
 GET    /backups?component=…         admin. the archiver's version list passed
                                    through: {versions:[{version,time,size,
                                    incomplete?}]}. incomplete: true on one

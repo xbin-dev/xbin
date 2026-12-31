@@ -308,7 +308,7 @@ type Broker struct {
 	importAlerts       importAlerts     // imported tiles' alerts for their managers (importnotify.go)
 	DeploymentAnswers                   // the same, for deployments beyond main (deploydata.go)
 	starting           startingVersions // the versions deploys are starting (startregs.go)
-	backupAlerts       backupAlerts     // what went wrong with the last backups (backup_lost.go)
+	lastBackups        lastBackups      // what is wrong with the last backups (backup_lost.go)
 }
 
 // Close releases what a boot holds open for the daemon's lifetime — the KV

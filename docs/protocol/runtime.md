@@ -1084,18 +1084,13 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    yet, or the vault passphrase changed
                                    after the last export (GET /backup-keys;
                                    cleared by POST /backup-keys/export).
-                                   Kinds backup-failed and backup-incomplete
-                                   (admins only, warn, tile): a scheduled
-                                   backup failed, and why; the last backup
-                                   lacks a kv value that doesn't decrypt (of
-                                   a person's partition the resource alone
-                                   is named). A damaged file is none of
-                                   these. Each goes when the next one of the
-                                   same data works, or is whole; more than
-                                   five of a
-                                   kind are one alert, without tile. After a
-                                   restart of xbind the next backup says it
-                                   again (protocol/backups.md).
+                                   Kind backup-failed (admins only, warn,
+                                   tile): a scheduled backup failed, and
+                                   why. It goes when the next one of the
+                                   same data works; more than five are one
+                                   alert, without tile. After a restart of
+                                   xbind the next backup says it again
+                                   (protocol/backups.md).
                                    Kind partition-switch (warn, tile): a
                                    partition mode switch is requested for
                                    the tile, which doesn't run until a tile
