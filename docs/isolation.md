@@ -1270,7 +1270,8 @@ are bridged, so the proxy, `XBIN_GATEWAY` and the SDK behave as usual.
 Differences to design around:
 - A first start takes about 0.4 s more (boot).
 - A tile with `sqlite`/`filesystem` resources stops its old generation
-  before the new one starts, so there is a short gap on reload.
+  before the new one starts, so there is a short gap on reload. So does the
+  reload that puts its backend into a VM, and the one that takes it out.
 - `setup` can't be combined with `vm` yet: install at start, you're root.
 - Host networking, provider links and GPUs are refused.
 - Without the admin's switch, or where VMs can't run at all, the backend

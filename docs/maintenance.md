@@ -1084,6 +1084,15 @@ program with real sandboxes (`TestRealStorm`, `XBIN_STORM_SECS=90`; it needs
 FUSE, user namespaces and a gocryptfs with our patches, `XBIN_GOCRYPTFS`, and
 skips without). Run both for longer after a change to the package.
 
+**In the runner** (`internal/runner/volumes.go`) a version of a backend has its
+volumes from before the version it replaces is touched until its last process is
+gone, and lets them go before anybody hears of its end: who waits for that wants
+them. Its binds are made from what it has and from nothing else. A tile sandbox
+does the same (`internal/tilesbx`, `heldVolumes`). `TestVolumesInAStorm` starts
+and ends the versions of a tile and of three people in no order, all at once, and
+fails when a view goes from under one or when a VM shares files with another
+version.
+
 ## Tile deployments (`internal/deployments`, `internal/checkpoint`)
 
 Pausing live reload and the deployments plane ([tile-deployments.md](/docs/tile-deployments.md))

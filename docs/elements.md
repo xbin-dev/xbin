@@ -2517,7 +2517,10 @@ Lifecycle facts that matter when writing backends:
   in its sqlite) or a mark on each piece that is done. Requests need neither: each
   goes to one version. And both work on the same data: a migration that adds a
   column or a table leaves the old version working until the switch, one that
-  replaces or drops what it reads doesn't. Drop it in a later change.
+  replaces or drops what it reads doesn't. Drop it in a later change. Only where
+  the two can't have the tile's files at once does the old one end first, and
+  requests wait: one of them runs in a VM (`vm`), or `cap:containers` was
+  granted or revoked since, which has the files mounted in another way.
 - **Failed starts retry** (D242): a start that failed for a reason that
   can clear by itself is started again after 10 s, 1 min and 5 min — each a
   new generation of the same code, as a request after a save starts — and
@@ -2538,8 +2541,19 @@ Lifecycle facts that matter when writing backends:
   | the launch met a transient error: `EAGAIN`, `ENOMEM`, `EMFILE`, `ENFILE`, `ETXTBSY` | yes, 3× |
   | exited before it listened | once; exiting again stops the retries (a crash loop) |
   | a build or compile error, a manifest error | no — save a fix |
-  | refused by policy or a limit, disabled, held, sealed | no |
+  | one of the tile's files can't be mounted now | for as long as it takes (below) |
+  | refused by policy or a limit, disabled, held for another reason, sealed | no |
   | any other failure (a missing binary, the sandbox refused, …) | no |
+- **Files that can't be mounted are no failed start.** Each version has the
+  tile's `filesystem` and `sqlite` resources mounted before it starts. Where
+  that doesn't work now, its code isn't at fault, and nobody has to save it
+  again: `component apps/x is held: it uses the encrypted resource
+  res:apps/x/db, and …`. While an older version serves, that one goes on, with
+  the reason beside its state (`bx status`), and xbind tries again after 10 s,
+  1 min, 5 min and then every 5 min for as long as it takes (the count stays at
+  3 of 3). Where none serves, the tile isn't marked failed: every request tries
+  again and is told the reason if it still doesn't work; xbind does so by itself
+  for a backend with `alwaysOn`.
 - **Crash loops**: 3 quick exits → marked failed (overlay + `bx status`)
   until you save a change — or, for a pinned deployment, until a deploy
   or a restart (a save doesn't reach it). Logs: `bx logs -f <component>`,
