@@ -503,9 +503,11 @@ func (b *Broker) dropVaultFile(tile, dep string) error {
 // wipe empties id's data for act, keeping ns.json (reset; a seed's step 4),
 // under its write gate; the caller holds id, and has stopped who uses it.
 func (b *Broker) wipe(id nsID, act string) error {
-	g := b.nsTab().gate(id)
-	g.Lock()
-	defer g.Unlock()
+	release, err := b.gateFor(id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if id.main() {
 		return b.wipeMain(id.scope, act)
 	}

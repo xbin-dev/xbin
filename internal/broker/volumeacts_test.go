@@ -599,6 +599,44 @@ func TestARestoreReplacesAllOrNothing(t *testing.T) {
 	}
 }
 
+// An upload whose client has stopped sending holds the write gate for as long
+// as its connection lives. An act doesn't wait for that: it ends as with a
+// download, and nothing was touched.
+func TestAnActUnderAnUploadThatStalls(t *testing.T) {
+	f := newActFx(t)
+	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
+		t.Fatal(err)
+	}
+	const still = "somebody is still writing to the data of apps/calendar's deployment dev (an upload), so nothing was changed. Try again when it is done"
+	for name, act := range map[string]func() error{
+		"a reset": func() error {
+			_, err := f.b.ResetDeploymentData(fxCalendar, "dev", "user:ana", false, false, allow, f.stop)
+			return err
+		},
+		"a restore": func() error {
+			_, _, err := f.b.RestoreDeploymentData(fxCalendar, "user:ana", restoreReqOf(fxCalendar, "dev"), allow, f.stop)
+			return err
+		},
+		"a seed": func() error {
+			facts, err := f.b.SeedDeploymentData(deployPerson(t, f.b, fxAdmin), seedReq(fxCalendar, "dev"), allow, f.stop)
+			if err != nil {
+				return err
+			}
+			<-facts.Done
+			m := f.meta(fxCalendar, "dev")
+			return nsErr(http.StatusConflict, m.State+" at "+m.Step, m.Error)
+		},
+	} {
+		upload := f.b.nsTab().gate(nsOf(fxCalendar, "dev"))
+		upload.RLock()
+		wantErr(t, act(), http.StatusConflict, still)
+		upload.RUnlock()
+		if got := f.files("dev", "files"); got != full("dev", "files") {
+			t.Errorf("after %s that was refused dev's files are %q", name, got)
+		}
+	}
+}
+
 func restoreReqOf(tile, dep string) deployments.RestoreRequest {
 	return deployments.RestoreRequest{Tile: tile, Deployment: dep, Into: dep, Confirm: deployments.ConfirmEraseData}
 }

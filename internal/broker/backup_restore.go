@@ -301,8 +301,8 @@ type nsRestorer struct {
 
 // restore writes the archive br into namespace id, which the caller holds with
 // its users stopped, under its write gate. It answers the step it was at: ""
-// with an error before anything was touched, because somebody has a volume it
-// replaces.
+// with an error before anything was touched, because somebody writes to it or
+// has a volume it replaces.
 func (n *nsRestorer) restore(id nsID, br *backup.Reader) (string, error) {
 	n.emptied, n.vols, n.skipped = map[string]bool{}, map[string]*restoredVolume{}, map[string]bool{}
 	defer func() {
@@ -310,9 +310,11 @@ func (n *nsRestorer) restore(id nsID, br *backup.Reader) (string, error) {
 			v.close()
 		}
 	}()
-	g := n.b.nsTab().gate(id)
-	g.Lock()
-	defer g.Unlock()
+	release, err := n.b.gateFor(id)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	if err := n.empty(br.M.Resources); errors.As(err, new(*deployments.Error)) {
 		return "", err
 	} else if err != nil {

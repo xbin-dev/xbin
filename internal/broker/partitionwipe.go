@@ -288,9 +288,11 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 	if t.DryRun {
 		return nil
 	}
-	g := b.nsTab().gate(nsOf(t.Scope, util.MainDeployment))
-	g.Lock()
-	defer g.Unlock()
+	release, err := b.gateFor(nsOf(t.Scope, util.MainDeployment))
+	if err != nil {
+		return err
+	}
+	defer release()
 	done, err := b.excludeVolumes("a mode switch", main.DirKey)
 	if err != nil {
 		return err // somebody has one: nothing of the files is removed

@@ -393,9 +393,11 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]
 		b.stopScopeSandboxes(pl.id.scope, "its tile's data is being copied")
 	}
 	if !online {
-		g := b.nsTab().gate(pl.src)
-		g.Lock()
-		defer g.Unlock()
+		release, err := b.gateFor(pl.src)
+		if err != nil {
+			return nil, failAt("stopping "+pl.src.dep, err)
+		}
+		defer release()
 		var vols []string
 		for _, r := range pl.res {
 			if fileBackedType(r.typ) {

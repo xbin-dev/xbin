@@ -10,7 +10,8 @@ package broker
 //
 //	flag    holdNS, holdScopeForDelete: who comes from here on is refused
 //	stop    the backends and the sandboxes that are its to stop
-//	gate    the namespace's write gate: no write by the API is under way
+//	gate    the namespace's write gate: no write by the API is under way,
+//	        or the act ends here
 //	exclude nobody has the volumes, or the act ends here, with nothing touched
 //	work    on the ciphertext, then on the records of the volumes' types
 //
@@ -71,6 +72,26 @@ func (b *Broker) excludeVolumes(act string, folders ...string) (done func(), err
 		why = fmt.Sprintf("%s %s in use by %s, so nothing was changed. Stop it, or try again when it is done", strings.Join(used.Volumes, ", "), is, strings.Join(used.By, ", "))
 	}
 	return nil, nsErr(http.StatusConflict, deployments.KindState, why)
+}
+
+// gateFor has id's write gate for an act: no write by the API is under way, and
+// who wants to write from now on is refused by the act's flag. One that doesn't
+// end, an upload whose client has stopped sending, ends the act as somebody does
+// who keeps a volume.
+func (b *Broker) gateFor(id nsID) (release func(), err error) {
+	g := b.nsTab().gate(id)
+	for end := time.Now().Add(actWait); !g.TryLock(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			whose := id.scope
+			if id.pkey != "" {
+				whose = b.partitionNSLabel(id)
+			} else if !id.main() {
+				whose = deploymentOf(id.scope, id.dep)
+			}
+			return nil, nsErr(http.StatusConflict, deployments.KindState, "somebody is still writing to the data of "+whose+" (an upload), so nothing was changed. Try again when it is done")
+		}
+	}
+	return g.Unlock, nil
 }
 
 // waitForVolumes waits until nobody has the volumes in folders: they are

@@ -433,9 +433,11 @@ func (c *delCtx) holdData() error {
 		return nil
 	}
 	if t.OwnsMain {
-		g := b.nsTab().gate(nsOf(t.Scope, util.MainDeployment))
-		g.Lock()
-		c.releases = append(c.releases, g.Unlock)
+		release, err := b.gateFor(nsOf(t.Scope, util.MainDeployment))
+		if err != nil {
+			return refuse(409, "%s", err)
+		}
+		c.releases = append(c.releases, release)
 	}
 	ids := []nsID{}
 	for _, dep := range b.namespaceDeps(t.Scope) {
