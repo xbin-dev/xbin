@@ -81,7 +81,9 @@ shares the console listener — the authenticated surface (`/login`, `/c/`,
 bridge the two. TLS is bring-your-own (`--ingress-cert/--ingress-key`, re-read
 on change so an in-place renewal takes effect at the next handshake) or none —
 the intended deployments sit behind Tailscale, a load balancer, or an existing
-reverse proxy. ACME never lives in the daemon.
+reverse proxy ([what each needs](/docs/install.md#key-exchange) for a
+post-quantum key exchange; xbind's own TLS has it). ACME never lives in the
+daemon.
 
 ```
             internet
@@ -148,6 +150,11 @@ terminator may read only for its own routes — and every router forwards to the
 single xbind service, so even a fully compromised terminator config cannot
 reroute one tile's host to another: xbind re-resolves the Host and re-applies
 the target's path allowlist on every request.
+
+Which Traefik it is, the tile's `setup` says: a release and a SHA-256 for each
+processor, checked before anything is unpacked. The key exchange is left to
+Traefik's own list (X25519MLKEM768 first, X25519 and the NIST curves for older
+visitors), so a newer release brings a newer list.
 
 ### Hostname authority (ING-2)
 

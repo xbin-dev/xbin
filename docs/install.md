@@ -306,6 +306,36 @@ becomes `Secure` behind `X-Forwarded-Proto: https`). Never expose the port
 raw to the internet. To publish a tile itself (HTTP(S), TCP or UDP), use
 ingress ([ingress.md](/docs/ingress.md)), not the workspace port.
 
+<a id="key-exchange"></a>**The front's key exchange.** What passes through a TLS connection or a
+VPN can be recorded now and read once a quantum computer breaks the key exchange that began it, as
+one would X25519 or P-256 alone. So a front should agree on **X25519MLKEM768**, which adds ML-KEM to
+X25519. Browsers offer it by themselves (Chrome and Edge since 131, Firefox since 132, Safari since
+26), always with TLS 1.3, and an older one gets X25519 from the same front as before. What each
+front needs:
+
+| In front | Has it | See to |
+|---|---|---|
+| the **Public HTTPS (Traefik)** tile | from the tile's version 13 | [updating the tile](/docs/changes/2026-12-31-public-https-post-quantum.md) |
+| xbind's own listener for published tiles, with a certificate (`--ingress-cert`) | yes | nothing |
+| Caddy | from 2.10 | no `curves` in the `tls` directive |
+| nginx | with OpenSSL 3.5 or later (`nginx -V` says which): Ubuntu 26.04, Debian 13, RHEL 10.1, Alpine 3.22 | `TLSv1.3` in `ssl_protocols`, and no `ssl_ecdh_curve` that names curves: such a line replaces OpenSSL's list, and takes the new exchange out |
+| Cloudflare | yes | the connection from there to your server is another one: your server needs it, too |
+| Google Cloud's load balancers | since October 2026 | no SSL policy that says `DEFERRED` |
+| Amazon CloudFront | yes | nothing |
+| Amazon's load balancers (ALB, NLB) | with a security policy that has `PQ` in its name | naming one, such as `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`: the command line and CloudFormation take one without it otherwise |
+| Tailscale | from 1.106, on both devices | updating both |
+| WireGuard | no | a `PresharedKey` for each peer, taken there by another way than the tunnel, or TLS inside it |
+
+The way from the front to xbind counts as well: xbind's own port speaks plain HTTP, so keep the
+front on the same machine, or put one of the last two between them. To see what a front agrees on
+(OpenSSL 3.5 or later):
+
+```sh
+openssl s_client -connect blog.example.com:443 -servername blog.example.com </dev/null 2>/dev/null | grep 'TLS1.3 group'
+```
+
+It answers `Negotiated TLS1.3 group: X25519MLKEM768`, and nothing where the exchange is an old one.
+
 **Sysctl** (on the host, once, for large workspaces): raise
 `fs.inotify.max_user_watches` ([getting-started.md](/docs/getting-started.md)).
 `bx doctor` checks the effective limit.

@@ -74,7 +74,9 @@ the sites apart by `X-XBin-Ingress-Host`.
 - **`runtime`** — xbind's own second listener (`xbind --ingress-listen
   :8080`, off by default; `--ingress-cert/--ingress-key` for bring-your-own
   TLS, reloaded on renewal). Right when TLS is handled in front of xbind
-  (Tailscale, a load balancer, an existing reverse proxy) or for dev. It
+  (Tailscale, a load balancer, an existing reverse proxy;
+  [what each needs](/docs/install.md#key-exchange) so that nobody can read
+  later what is recorded now) or for dev. It
   never shares the console listener — public traffic can't reach the
   authenticated surface.
 - **A terminator tile** — a component with `provides {"…": {"kind":
@@ -83,7 +85,11 @@ the sites apart by `X-XBin-Ingress-Host`.
   xbind for the last hop. Import it, bind its `web`/`websecure` stream
   exposes to host ports 80/443, bind its `net` to `internet` (ACME), set the
   ACME email on its page — then point tiles at it. Certificates live in the
-  tile's own resource, never in the daemon.
+  tile's own resource, never in the daemon. The tile is a copy in your
+  workspace: xbind's upgrade brings a newer one with a newer Traefik, and
+  `bx builtin update traefik` (or the Tile Manager's **Updates**) installs
+  it. Certificates stay, and connections that are open end, as with any
+  change to the tile.
 
 **Exact host** (`--host`): the owner names the public hostname — done (more
 of them: more routes, `--add`).
