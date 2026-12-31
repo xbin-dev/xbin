@@ -205,7 +205,7 @@ func (r *Runner) StartSharedGo(delay time.Duration) {
 			case <-next:
 			}
 			next = s.asked // where all is there, or was made
-			if err := r.makeShared(ctx); err != nil && ctx.Err() == nil {
+			if err := r.aside(ctx, r.makeShared); err != nil && ctx.Err() == nil {
 				slog.Info("go build: a shared cache is still missing, builds go on without it", "why", err, "again in", again)
 				next, again = time.After(again), min(2*again, 24*time.Hour)
 			}

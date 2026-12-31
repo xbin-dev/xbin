@@ -292,6 +292,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			return err
 		}
 	}
+	defer r.tileBuild()()   // what is compiled for all tiles gives way (sharedaside.go)
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
 	for {
