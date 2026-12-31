@@ -56,7 +56,8 @@ forward again:
   the old one goes on from some of the states and is cut again in the middle
   of its work. The judged one may refuse what comes of that, for nothing
   protected those writes, but it must not get it wrong. (A transaction that
-  the first cut could have taken as well may be gone.) The files that the
+  the first cut could have taken as well may be gone. And what is wrong for
+  the old one alone too was lost in its own session.) The files that the
   old one changed are ten minutes younger than the rest, as long as it takes
   at least to install another release. The same right after the cut has a
   table of its own and doesn't count: a program that goes by the times of

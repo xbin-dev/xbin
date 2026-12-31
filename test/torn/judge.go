@@ -68,6 +68,7 @@ type worker struct {
 	old     *program // that of the last release; nil: there is none
 	after   bool     // the old one reads the volume afterwards
 	back    bool     // it also has the state first, as when somebody goes back to the last release
+	itsOwn  bool     // the state comes from a session of the old one (goBack)
 	compare bool     // it mustn't have right what this one refuses
 	kind    helperKind
 	h       *helper
@@ -258,7 +259,16 @@ func (w *worker) judge(files []stateFile, e *expect, twins []map[string][]byte) 
 			}
 		}
 	}
-	if w.compare && w.old != nil && w.prog != nil && (v.kind == refused || v.kind == broken) {
+	if w.itsOwn && v.kind == wrong {
+		old, err := w.oldHasIt(files, e, dir, "cipher5")
+		if err != nil {
+			return v, err
+		}
+		if old.kind == wrong { // nobody brings it back
+			v.text = "the old program lost it by itself: " + v.String()
+			v.kind, v.where = refused, "lost by the old program"
+		}
+	} else if w.compare && w.old != nil && w.prog != nil && (v.kind == refused || v.kind == broken) {
 		old, err := w.oldHasIt(files, e, dir, "cipher4")
 		if err != nil {
 			return v, err

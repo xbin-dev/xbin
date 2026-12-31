@@ -324,6 +324,7 @@ func (c *cutter) expects(s *state) *expect {
 func (o *options) judge(w *worker, j job) error {
 	w.after = o.oldEvery > 0 && j.n%o.oldEvery == 0
 	w.back = o.old != nil && o.prog != nil && o.old.bin != o.prog.bin && j.n%4 == 3
+	w.itsOwn = j.res.w == goBack
 	e := j.c.expects(j.s)
 	var twins []map[string][]byte
 	if o.prog != nil && e.shaky() {
