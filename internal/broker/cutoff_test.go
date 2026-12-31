@@ -71,6 +71,7 @@ func (f *actFx) dataServer(p auth.Principal) string {
 			return
 		}
 		defer h.Release()
+		f.reads.Store(true)
 		for err == nil {
 			_, err = w.Write(make([]byte, 1<<16))
 		}
@@ -110,7 +111,7 @@ func TestAnActCutsOffWhoNeverLetsGo(t *testing.T) {
 			c := begins(t, f.dataServer(calDev), request)
 			comes(t, who, func() bool {
 				// (a download that hasn't its volume yet is refused, not cut off)
-				return f.b.usesOf(nsOf(fxCalendar, "dev")) == 1 && (who != "a download" || len(f.b.resenc.Holders()) == 1)
+				return f.b.usesOf(nsOf(fxCalendar, "dev")) == 1 && (who != "a download" || f.reads.Load())
 			})
 			if _, err := f.b.ResetDeploymentData(fxCalendar, "dev", "user:ana", false, false, allow, f.stop); err != nil {
 				t.Fatalf("a reset under %s that never ends: %v", who, err)
@@ -226,7 +227,7 @@ func TestARefusedActCutsNobodyOff(t *testing.T) {
 	sandbox := f.has("sandbox s1", "dev", "files")
 	defer sandbox.Release()
 	c := begins(t, f.dataServer(calDev), stalledClients["a download"])
-	comes(t, "the download", func() bool { return len(f.b.resenc.Holders()) == 2 })
+	comes(t, "the download", f.reads.Load)
 	_, err := f.b.ResetDeploymentData(fxCalendar, "dev", "user:ana", false, false, allow, f.stop)
 	wantErr(t, err, http.StatusConflict, "files of apps/calendar's deployment dev, pics of apps/calendar's deployment dev are in use by a download, sandbox s1, so nothing was changed. Stop it, or try again when it is done")
 	if n, err := io.CopyN(io.Discard, c, 32<<20); err != nil { // (far more than lies in the connection's buffers)

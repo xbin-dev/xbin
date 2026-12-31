@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,8 +59,9 @@ func has(t *testing.T, b *Broker, who string, k resKeys, scope, typ string) *res
 // a file in each volume of both; every volume is closed.
 type actFx struct {
 	*seedFx
-	k    *resenctest.Kernel
-	arch *memArchiver
+	k     *resenctest.Kernel
+	arch  *memArchiver
+	reads atomic.Bool // a download of dataServer's has its volume
 }
 
 var calVolumes = map[string]string{"files": "filesystem", "db": "sqlite", "pics": "blob"}
