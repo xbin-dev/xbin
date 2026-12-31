@@ -58,7 +58,10 @@ type run struct {
 	env, fds []string
 }
 
-const xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
+const (
+	xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
+	undoFlags = xbinFlags + " -xbin-no-undo"
+)
 
 // What a volume's gocryptfs is started with: xbin's flags where it has them,
 // the pipes at the numbers it is told, four processors, and none of xbind's own
@@ -80,8 +83,13 @@ func TestWhatAVolumesGocryptfsGets(t *testing.T) {
 		{xbinFlags, true, false, "-q -passfile /dev/stdin -xbin-single-tenant -xbin-stop-fd 3 -xbin-event-fd 4", "64"},
 		{xbinFlags, false, true, "-q -passfile /dev/stdin -ro -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
 		{"-xbin-event-fd", false, false, "-q -passfile /dev/stdin -xbin-event-fd 3", "4"},
+		{undoFlags, false, false, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
+		{"off " + undoFlags, false, false, "-q -passfile /dev/stdin -xbin-no-undo -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
+		{"off " + xbinFlags, false, false, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
 	} {
-		m, runs := standIn(t, c.flags, "exit 0")
+		flags, off := strings.CutPrefix(c.flags, "off ")
+		t.Setenv("XBIN_VOLUME_UNDO", map[bool]string{false: "", true: "off"}[off])
+		m, runs := standIn(t, flags, "exit 0")
 		if err := m.start(served{cipher: "/c", mount: "/m", singleTenant: c.singleTenant, readOnly: c.readOnly}, "pw"); err != nil {
 			t.Fatal(err)
 		}

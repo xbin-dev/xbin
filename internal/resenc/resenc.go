@@ -65,10 +65,10 @@ type Manager struct {
 	// decrypted view that outlives the daemon.
 	closed bool
 	// what the binary understands, read once from its long help: our
-	// patched build has -xbin-single-tenant, -xbin-stop-fd and
-	// -xbin-event-fd, a stock or distro gocryptfs none of them
-	helpOnce                        sync.Once
-	stSupport, stopFlags, eventFlag bool
+	// patched build has -xbin-single-tenant, -xbin-stop-fd, -xbin-event-fd
+	// and -xbin-no-undo, a stock or distro gocryptfs none of them
+	helpOnce                                  sync.Once
+	stSupport, stopFlags, eventFlag, undoFlag bool
 	// OnEvent, if set, is told what a volume's gocryptfs says of its files
 	// (events.go). Set before the first Ensure.
 	OnEvent func(Event)
@@ -429,6 +429,7 @@ func (m *Manager) probeHelp() {
 		m.stSupport = strings.Contains(string(out), "xbin-single-tenant")
 		m.stopFlags = strings.Contains(string(out), "xbin-stop-fd")
 		m.eventFlag = strings.Contains(string(out), "xbin-event-fd")
+		m.undoFlag = strings.Contains(string(out), "xbin-no-undo")
 	})
 }
 

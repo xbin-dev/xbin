@@ -32,6 +32,9 @@ func (m *Manager) start(v served, pw string) error {
 	if v.singleTenant {
 		args = append(args, singleTenantFlag)
 	}
+	if m.undoFlag && os.Getenv("XBIN_VOLUME_UNDO") == "off" {
+		args = append(args, "-xbin-no-undo") // (docs/resources.md, Encryption at rest)
+	}
 	var files []*os.File
 	hand := func(flag string, f *os.File) {
 		files = append(files, f)
