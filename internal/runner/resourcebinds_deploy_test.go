@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/gpu"
@@ -292,6 +293,34 @@ func TestNonPrimaryResourceBindsNeverPrimary(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A view is bound by its path, and named by its device as well: were it gone by
+// then, the sandbox would find the bare folder on the disk there, and doesn't
+// start (sandbox.Bind.Dev; TestAViewThatWentIsNotBound). Nothing else has one.
+func TestAViewIsBoundByItsDevice(t *testing.T) {
+	l := newNSLayout(t)
+	r, views := l.nsRunner(l.behind), 0
+	for _, dep := range []string{"", "dev"} {
+		v := l.view(t, dep, `{"runtime":"go"}`)
+		for _, b := range r.launchSpec(v, l.bin(v), lsDir, l.env(), sandbox.EgressPolicy{}, "").Binds {
+			want := uint64(0)
+			if within(b.Source(), filepath.Join(l.root, ".xbin/resenc")) {
+				fi, err := os.Stat(b.Source())
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = fi.Sys().(*syscall.Stat_t).Dev
+				views++
+			}
+			if b.Dev != want {
+				t.Errorf("deployment %q: %+v is to be on device %d, want %d", dep, b, b.Dev, want)
+			}
+		}
+	}
+	if views != 4 {
+		t.Errorf("%d views are bound, want two for each", views)
 	}
 }
 

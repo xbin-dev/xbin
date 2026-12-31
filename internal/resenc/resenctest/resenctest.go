@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -298,6 +299,16 @@ func (s *Server) Users() []string {
 		return nil
 	}
 	return []string{fmt.Sprintf("%d binds, %d open files of the test", s.binds, s.open)}
+}
+
+// Device implements resenc.Server: the view is a folder, and on the device of
+// all others.
+func (s *Server) Device() uint64 {
+	fi, err := os.Stat(s.view.Dir)
+	if err != nil {
+		return 0
+	}
+	return uint64(fi.Sys().(*syscall.Stat_t).Dev)
 }
 
 // Forget implements resenc.Server.

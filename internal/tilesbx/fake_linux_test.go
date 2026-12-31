@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -70,6 +71,9 @@ func (f *fakeLauncher) Start(spec *sandbox.Spec, o LaunchOpts) (Proc, error) {
 		var dirs []string
 		for _, b := range spec.Binds {
 			dirs = append(dirs, b.Src)
+			if strings.Contains(b.Src, "/.xbin/resenc/") && b.Dev == 0 {
+				f.t.Errorf("a view is bound without its device: %+v", b) // (the bare folder would do then: sandbox.Bind.Dev)
+			}
 		}
 		p.unbind = f.vols.bind(dirs...)
 	}

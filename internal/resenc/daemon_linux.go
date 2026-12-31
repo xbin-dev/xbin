@@ -254,13 +254,16 @@ func noConnection() bool {
 
 // noteView remembers d's connection from its view, which is mounted at dir.
 func (d *daemon) noteView(dir string) {
-	if is, dev, known := mountRootAt(dir); known && is {
+	if is, dev, known := mountRootAt(dir); is || !known {
 		d.dev = dev
 		if fi, err := os.Stat(filepath.Join(fuseConnections, strconv.Itoa(int(dev)))); err == nil {
 			d.conn = fi.Sys().(*syscall.Stat_t).Ino
 		}
 	}
 }
+
+// Device implements Server.
+func (d *daemon) Device() uint64 { return unix.Mkdev(0, d.dev) } // (a FUSE mount is on no disk: its major number is 0)
 
 // connection opens the folder of d's connection; nil where there is none, or
 // none is known. A number is given to another mount once its own is gone, an

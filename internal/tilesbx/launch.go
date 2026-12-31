@@ -280,7 +280,7 @@ func (m *Manager) binds(k Key, d *Def) (out []sandbox.Bind, vols heldVolumes, er
 		}
 		vols = append(vols, held)
 		ro := mt.RO || (ms.Role != "writer" && ms.Role != "admin")
-		out = append(out, sandbox.Bind{Src: held.Dir, Sub: mt.Path, Dst: mt.At, RO: ro})
+		out = append(out, sandbox.Bind{Src: held.Dir, Sub: mt.Path, Dst: mt.At, RO: ro, Dev: held.Device()}) // (Dev: that view, not the bare folder if it is gone by then)
 	}
 	return out, vols, nil
 }

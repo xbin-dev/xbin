@@ -67,9 +67,16 @@ func (h *VolumeHold) Err() error {
 	return nil
 }
 
-// has reports whether the view at dir is one of h's.
-func (h *VolumeHold) has(dir string) bool {
-	return h != nil && slices.ContainsFunc(h.Held, func(v *resenc.Held) bool { return v.Dir == dir })
+// at is the volume of h whose view is at dir; nil: none is.
+func (h *VolumeHold) at(dir string) *resenc.Held {
+	if h != nil {
+		for _, v := range h.Held {
+			if v.Dir == dir {
+				return v
+			}
+		}
+	}
+	return nil
 }
 
 // VolumeHooks are installed by the data plane.
@@ -266,7 +273,8 @@ func (inst *instance) over() {
 // stillHas is an error if a volume of inst, a version of view c that has come
 // up or died, went while it started: a seal takes every view. By now its
 // sandbox has made its binds, and could have bound the view that somebody else
-// had mounted since, in the other mode; it doesn't serve.
+// had mounted since, in the other mode; it doesn't serve. (Where there was no
+// view it hasn't started: dataBinds.)
 func stillHas(c *registry.Component, inst *instance) error {
 	if err := inst.hold.Err(); err != nil {
 		return notHad{fmt.Errorf("component %s is held: %w", c.Path, err)}

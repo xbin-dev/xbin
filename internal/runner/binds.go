@@ -77,10 +77,12 @@ func (r *Runner) dataBinds(c *registry.Component, env []string, hold *VolumeHold
 			return nil, fmt.Errorf("%s's resource %s isn't shared in its scope.json: refused", who, k)
 		case src == dir && !b.Shared && !r.mainsOwn(c, dir), src != dir && (mainData(r.Root, src) || !within(src, base)):
 			return nil, fmt.Errorf("%s's resource %s would bind data that isn't its own (%s): refused", who, k, src)
-		case !hold.has(src):
+		case hold.at(src) == nil:
 			return nil, fmt.Errorf("%s's resource %s: its volume at %s isn't held: refused", who, k, src)
 		}
-		binds = append(binds, sandbox.Beneath(base, src, dir, b.RO || isShared && mode == registry.SharedRead))
+		bind := sandbox.Beneath(base, src, dir, b.RO || isShared && mode == registry.SharedRead)
+		bind.Dev = hold.at(src).Device() // the view that hold has, not the bare folder if it is gone by then
+		binds = append(binds, bind)
 	}
 	return binds, nil
 }

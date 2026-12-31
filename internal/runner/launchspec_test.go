@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -421,7 +422,9 @@ func assertSpecGolden(t *testing.T, spec *sandbox.Spec, golden string) {
 	if err := json.Unmarshal([]byte(golden), &want); err != nil {
 		t.Fatalf("golden: %v\n%s", err, golden)
 	}
-	b, err := json.Marshal(spec)
+	here := *spec
+	here.Binds = anyDevice(spec.Binds)
+	b, err := json.Marshal(here)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,15 +462,21 @@ func containsBind(bs []sandbox.Bind, b sandbox.Bind) bool {
 // is named — from which root, never through a link — is
 // TestBindsNameTreesFromTheirRoot's.
 func flat(binds []sandbox.Bind) []sandbox.Bind {
-	if binds == nil {
-		return nil
-	}
-	out := make([]sandbox.Bind, len(binds))
-	for i, b := range binds {
+	out := anyDevice(binds)
+	for i, b := range out {
 		if b.Sub != "" {
-			b.Src, b.Sub = b.Source(), ""
+			out[i].Src, out[i].Sub = b.Source(), ""
 		}
-		out[i] = b
+	}
+	return out
+}
+
+// anyDevice is binds without the devices that views are on, which are this
+// machine's and this run's (TestAViewIsBoundByItsDevice).
+func anyDevice(binds []sandbox.Bind) []sandbox.Bind {
+	out := slices.Clone(binds)
+	for i := range out {
+		out[i].Dev = 0
 	}
 	return out
 }

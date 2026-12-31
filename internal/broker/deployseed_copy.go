@@ -127,15 +127,13 @@ func (b *Broker) seedFiles(ctx context.Context, scope string, r seedRes) (int64,
 			args = append(args, "--exclude=/"+strict+s)
 		}
 	}
-	// bind-ok: from and to are two resources' mounts under .xbin/resenc (seedVolumes): entries xbind made, which no backend has the parent of
-	_, err = seedRun(ctx, confine.Cmd{Argv: append(args, from+"/", to+"/"), Dir: to,
-		Binds: []sandbox.Bind{confine.RO(from)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true})
+	_, err = seedRun(ctx, confine.Cmd{Argv: append(args, from+"/", to+"/"),
+		Binds: []sandbox.Bind{viewBind(vols.from, true), viewBind(vols.to, false)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true})
 	if code, ok := confine.ExitCode(err); err != nil && (!ok || code != 24) { // 24: files vanished mid-copy
 		return 0, fmt.Errorf("rsync: %w", err)
 	}
-	// bind-ok: the same two mounts
-	out, err := seedRun(ctx, confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict}, Dir: to,
-		Binds: []sandbox.Bind{confine.RW(from)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: seedReportMax})
+	out, err := seedRun(ctx, confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict},
+		Binds: []sandbox.Bind{viewBind(vols.from, false), viewBind(vols.to, false)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: seedReportMax})
 	if err != nil {
 		return 0, fmt.Errorf("sqlite backup: %w", err)
 	}
@@ -160,6 +158,12 @@ func (b *Broker) seedFiles(ctx context.Context, scope string, r seedRes) (int64,
 	}
 	n, _ := dirUsage(b.resenc.CipherDir(r.to.DirKey, r.to.Name)) // cipher dirs are xbind's own
 	return n, nil
+}
+
+// viewBind is h's view at its own path in a confined run, which fails where the
+// view is gone by then: a copy must not write to the bare folder under it.
+func viewBind(h *resenc.Held, ro bool) sandbox.Bind {
+	return sandbox.Bind{Src: h.Dir, Dst: h.Dir, RO: ro, Dev: h.Device()} // bind-ok: a resource's mount under .xbin/resenc: entries xbind made, which no backend has the parent of
 }
 
 // seedPair is the two volumes a resource is copied between through their

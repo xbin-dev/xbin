@@ -111,12 +111,20 @@ func TestBindSourceOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	fi, err := os.Stat(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := fi.Sys().(*syscall.Stat_t).Dev
 	for _, c := range []struct {
 		b     Bind
 		isDir bool
 		read  string // through the opened file: "<path under it>=<content>"
 		fail  string
 	}{
+		{b: Bind{Src: host, Sub: "real/d", Dev: dev}, isDir: true, read: "f=mine"},
+		{b: Bind{Src: host, Sub: "real/d", Dev: dev + 1}, fail: "the volume that was mounted there is gone"}, // the bare folder under a view (Bind.Dev)
+		{b: Bind{Src: filepath.Join(host, "real", "d"), Dev: dev + 1}, fail: "the volume that was mounted there is gone"},
 		{b: Bind{Src: filepath.Join(host, "real", "d")}, isDir: true, read: "f=mine"},
 		{b: Bind{Src: filepath.Join(host, "via", "d")}, isDir: true, read: "f=mine"}, // a link on the way: the host's
 		{b: Bind{Src: filepath.Join(host, "real", "lib.so.1")}, read: "=lib"},        // a last link to a file

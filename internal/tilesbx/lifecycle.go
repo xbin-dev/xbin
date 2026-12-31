@@ -506,7 +506,9 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	ask := b.stopAsk // a stop over a set picked it before it had a process
 	m.mu.Unlock()
 	go m.watch(r)
+	const unmounted = "a resource it mounts was unmounted while it started: "
 	fail := func(what string, err error) error {
+		gone := r.vols.err() // (asked before its end lets them go)
 		select {
 		case <-r.exited: // it ended on its own: its exit (and its log) say why
 		default:
@@ -522,6 +524,9 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 		m.mu.Unlock()
 		if ask != "" {
 			return stoppedStarting(d.Name, ask)
+		}
+		if gone != nil { // its first process found no view to bind (sandbox.Bind.Dev): the next start mounts it anew
+			return &Error{Refusal: RefUnavailable, Msg: unmounted + gone.Error(), RetryAfter: 5 * time.Second}
 		}
 		return errors.New(detail)
 	}
@@ -599,7 +604,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	if err := r.vols.err(); err != nil {
 		m.end(r, "a resource it mounts was unmounted as it started: stopped, state kept — start it again")
 		<-r.done
-		return &Error{Refusal: RefUnavailable, Msg: "a resource it mounts was unmounted while it started: " + err.Error(), RetryAfter: 5 * time.Second}
+		return &Error{Refusal: RefUnavailable, Msg: unmounted + err.Error(), RetryAfter: 5 * time.Second}
 	}
 	// Nor if a mount was narrowed since it was resolved (a res: grant
 	// revoked, a role dropped, the resource gone): the reconcile of the

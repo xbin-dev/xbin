@@ -120,6 +120,11 @@ func (f *seedFx) write(dir string, files map[string]string) {
 	nsWrite(f.t, dir, files)
 }
 
+// copies reports whether c, a run of a seed's, writes into the view at to.
+func copies(c confine.Cmd, to string) bool {
+	return slices.ContainsFunc(c.Binds, func(b sandbox.Bind) bool { return b.Dst == to && !b.RO })
+}
+
 // needTools skips without the host tools a direct (unisolated) copy runs.
 func needTools(t *testing.T) {
 	t.Helper()
@@ -418,9 +423,16 @@ func TestSeedCopyConfinedNoFollow(t *testing.T) {
 	if m := f.meta(fxCalendar, "dev"); m.State != nsSeeded {
 		t.Fatalf("dev's ns.json: %+v", m)
 	}
+	view := func(dir string, ro bool) sandbox.Bind { // …and no other thing that is at its path by then
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sandbox.Bind{Src: dir, Dst: dir, RO: ro, Dev: fi.Sys().(*syscall.Stat_t).Dev}
+	}
 	var rsync, py *confine.Cmd
 	for i, c := range f.runs {
-		if c.Dir == to {
+		if copies(c, to) {
 			switch c.Argv[0] {
 			case "rsync":
 				rsync = &f.runs[i]
@@ -432,11 +444,11 @@ func TestSeedCopyConfinedNoFollow(t *testing.T) {
 	switch {
 	case rsync == nil || py == nil:
 		t.Fatalf("runs %+v: want rsync and python3 into %s", f.runs, to)
-	case !reflect.DeepEqual(rsync.Binds, []sandbox.Bind{{Src: from, Dst: from, RO: true}}) || rsync.ReadOnlyDir || rsync.Net != confine.NetNone:
-		t.Errorf("rsync binds %+v (read-only dir %v, net %v): want only the primary's volume, read-only", rsync.Binds, rsync.ReadOnlyDir, rsync.Net)
+	case !reflect.DeepEqual(rsync.Binds, []sandbox.Bind{view(from, true), view(to, false)}) || rsync.Dir != "" || rsync.Net != confine.NetNone:
+		t.Errorf("rsync binds %+v (dir %q, net %v): want the two volumes only, the primary's read-only", rsync.Binds, rsync.Dir, rsync.Net)
 	case !slices.Equal(rsync.Argv, []string{"rsync", "-aHX", "--no-D", "--numeric-ids", from + "/", to + "/"}):
 		t.Errorf("rsync argv %q", rsync.Argv)
-	case !reflect.DeepEqual(py.Binds, []sandbox.Bind{{Src: from, Dst: from}}) || py.Net != confine.NetNone:
+	case !reflect.DeepEqual(py.Binds, []sandbox.Bind{view(from, false), view(to, false)}) || py.Dir != "" || py.Net != confine.NetNone:
 		t.Errorf("python3 binds %+v: want the primary's volume read-write, for a WAL reader", py.Binds)
 	}
 	if l, err := os.Readlink(filepath.Join(to, "token-link")); err != nil || l != token {
@@ -736,7 +748,7 @@ func TestSeedFailureLeavesPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.fakeRuns(func(c confine.Cmd) (string, error) {
-		if c.Argv[0] == "rsync" && strings.Contains(strings.TrimPrefix(c.Dir, b.Reg.Root), "files") {
+		if c.Argv[0] == "rsync" && copies(c, f.mount(fxCalendar, "dev", "files")) {
 			return "", &confine.ExitError{Code: 23, Stderr: "rsync: some files could not be transferred"}
 		}
 		return "", nil
@@ -750,7 +762,7 @@ func TestSeedFailureLeavesPartial(t *testing.T) {
 		switch {
 		case c.Argv[0] == "rsync":
 			return "", &confine.ExitError{Code: 24, Stderr: "some files vanished"}
-		case strings.Contains(c.Dir, "/db"):
+		case copies(c, f.mount(fxCalendar, "dev", "db")):
 			return `{"rel":"db.sqlite","ok":false,"error":"integrity_check: row 3 missing","strict":true}` + "\n", nil
 		}
 		return `{"rel":"inner.db","ok":false,"error":"not a database","strict":false}` + "\n", nil

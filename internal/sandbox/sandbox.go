@@ -247,6 +247,12 @@ type NetLink struct {
 // always (with Sub: never a link), and the source is still opened once and
 // mounted from what was opened. Never for an entry a sandbox could have
 // made: that is the link the rest of this is about.
+//
+// Dev, when set, is the device the source is on (stat's st_dev). It is for the
+// decrypted view of an encrypted volume (resenc.Held.Device), which can go after
+// xbind mounted it and before the init is here: its gocryptfs dies, or the vault
+// is sealed. The path then leads to the bare folder on the disk, and what the
+// sandbox writes would lie there in plain, so the start fails.
 type Bind struct {
 	Src    string `json:"src"`              // host path (as seen before pivot_root), every component xbind's or the host's own; unused when Mask
 	Sub    string `json:"sub,omitempty"`    // relative path beneath Src, resolved without symlinks: all a sandbox may have touched
@@ -257,6 +263,8 @@ type Bind struct {
 
 	Optional bool `json:"optional,omitempty"` // read-only with a Sub: left out, with a line on stderr, when its source can't be opened (see above)
 	Follow   bool `json:"follow,omitempty"`   // the source's last component may be a link xbind or the operator made: followed (see above)
+
+	Dev uint64 `json:"dev,omitempty"` // the device the source must be on (see above)
 
 	Mount   *os.File `json:"-"`                 // a detached mount to attach at Dst (see above)
 	MountFD int      `json:"mountFd,omitempty"` // Mount's number in the init (Launch fills it)

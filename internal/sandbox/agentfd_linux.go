@@ -184,6 +184,10 @@ func openSource(b Bind) (int, *unix.Stat_t, error) {
 		unix.Close(fd)
 		return -1, nil, must(err, "bind src "+path.Join(b.Src, b.Sub))
 	}
+	if b.Dev != 0 && uint64(st.Dev) != b.Dev { // (Bind.Dev)
+		unix.Close(fd)
+		return -1, nil, fmt.Errorf("bind src %s: the volume that was mounted there is gone", path.Join(b.Src, b.Sub))
+	}
 	return fd, &st, nil
 }
 

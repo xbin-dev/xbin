@@ -62,6 +62,9 @@ type Server interface {
 	// ended yet. It has something to write to a slow disk, or the machine is so
 	// busy that the kernel hasn't let go yet of what a sandbox had that ended.
 	Users() []string
+	// Device is the device of its view (stat's st_dev), which nothing else is on
+	// while the view is there. 0: it isn't known.
+	Device() uint64
 	// Forget lets go of what asking about it takes. It is called last.
 	Forget()
 }

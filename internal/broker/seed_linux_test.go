@@ -249,6 +249,37 @@ func TestSeedFilesystemConfined(t *testing.T) {
 	})
 }
 
+// The vault is sealed between the two runs of a copy, or the target's gocryptfs
+// dies: at its path is a bare folder then. The next run doesn't start, the seed
+// says so, and nothing of the primary's data lies in that folder in plain.
+func TestASeedWritesNothingBesideAView(t *testing.T) {
+	seedIsolated(t)
+	f, real := newConfinedSeedFx(t)
+	if !real {
+		t.Skip("the views are no mounts here")
+	}
+	f.write(f.mount(fxCalendar, util.MainDeployment, "files"), map[string]string{"diary.txt": "in plain"})
+	to, run := f.mount(fxCalendar, "dev", "files"), seedRun
+	t.Cleanup(func() { seedRun = run })
+	seedRun = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
+		if copies(c, to) && c.Argv[0] == "rsync" {
+			if out, err := exec.Command("fusermount3", "-uz", to).CombinedOutput(); err != nil { // (the folder stays)
+				t.Errorf("%v: %s", err, out)
+			}
+		}
+		return confine.Run(ctx, c)
+	}
+	if _, err := f.seed(deployPerson(t, f.b, fxAdmin), seedReq(fxCalendar, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.meta(fxCalendar, "dev"); m.State != nsPartial || !strings.Contains(m.Error, "the volume that was mounted there is gone") {
+		t.Errorf("the seed: %+v", m)
+	}
+	if plain, err := os.ReadDir(to); err == nil && len(plain) != 0 {
+		t.Errorf("in the bare folder, in plain: %v", plain)
+	}
+}
+
 // covers T8 08-data §8.3 §14.2 (single-tenant seed) — the ciphertext copy
 // of a single-tenant volume over real gocryptfs: the primary's cipher
 // directory is copied in confine and its config re-wrapped, so the copy
@@ -269,6 +300,7 @@ func TestSeedCipherRewrap(t *testing.T) {
 	if _, err := b.seedCipher(context.Background(), fxCalendar, r); err != nil {
 		t.Fatal(err)
 	}
+	useMain(t, b) // (the copy had it for itself; who uses it next mounts it again)
 	from, to := f.mount(fxCalendar, util.MainDeployment, "files"), f.mount(fxCalendar, "dev", "files")
 	for rel, want := range map[string]string{"layer/a": "alpha", "b": "beta"} {
 		if got, err := os.ReadFile(filepath.Join(to, rel)); err != nil || string(got) != want {

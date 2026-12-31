@@ -148,26 +148,40 @@ func TestAMountThatCantBeHad(t *testing.T) {
 
 // A seal takes every view, and by the time the vault is open again somebody
 // else can have the volume mounted in another mode. A sandbox that was starting
-// meanwhile may have bound that one: it doesn't come up.
+// meanwhile may have bound that one: it doesn't come up. Or there was no view at
+// that moment, and its first process ended there (sandbox.Bind.Dev). Either way
+// it is no fault of its own, and the next start works.
 func TestAVolumeThatWentAsTheSandboxStarted(t *testing.T) {
-	fe := newFakeEnv(t)
-	fe.create(mounting("s1"))
-	fe.m.readyWait = func(*run) time.Duration {
-		fe.m.readyWait = nil
-		fe.vols.k.Sealing(true)
-		if err := fe.vols.m.UnmountAll(); err != nil {
-			t.Error(err)
-		}
-		fe.vols.k.Sealing(false)
-		return nsReadyWait
+	for name, ended := range map[string]bool{"it comes up": false, "it finds no view": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel() // (a seal gives who has a view five seconds)
+			fe := newFakeEnv(t)
+			fe.create(mounting("s1"))
+			fe.m.readyWait = func(r *run) time.Duration {
+				fe.m.readyWait = nil
+				fe.vols.k.Sealing(true)
+				if err := fe.vols.m.UnmountAll(); err != nil {
+					t.Error(err)
+				}
+				fe.vols.k.Sealing(false)
+				if ended {
+					fe.l.last().die(ExitStatus{Code: 1})
+					<-r.exited
+				}
+				return nsReadyWait
+			}
+			w := fe.do(mgr, "POST", "/sandboxes/s1/start", nil)
+			fe.want(w, http.StatusServiceUnavailable, RefUnavailable)
+			if !strings.Contains(w.Body.String(), "was unmounted while it started") {
+				t.Errorf("answered %s", w.Body)
+			}
+			fe.waitState("s1", StateStopped)
+			if d := fe.get("s1").StateDetail; !ended && !strings.Contains(d, "was unmounted as it started") {
+				t.Errorf("its state says %q", d)
+			}
+			fe.want(fe.do(mgr, "POST", "/sandboxes/s1/start", nil), http.StatusOK, "")
+		})
 	}
-	w := fe.do(mgr, "POST", "/sandboxes/s1/start", nil)
-	fe.want(w, http.StatusServiceUnavailable, RefUnavailable)
-	if !strings.Contains(w.Body.String(), "was unmounted while it started") {
-		t.Errorf("answered %s", w.Body)
-	}
-	fe.waitStopped(kMgr, "s1", "was unmounted as it started")
-	fe.want(fe.do(mgr, "POST", "/sandboxes/s1/start", nil), http.StatusOK, "")
 }
 
 // A stop gives up on a process that is stuck in the kernel. The sandbox still

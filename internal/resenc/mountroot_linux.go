@@ -23,8 +23,10 @@ func mountRoot(dirfd int, path string) (is bool, dev uint32, known bool) {
 	switch {
 	case errors.Is(err, unix.ENOENT), errors.Is(err, unix.ENOTDIR):
 		return false, 0, true
-	case err != nil || st.Attributes_mask&unix.STATX_ATTR_MOUNT_ROOT == 0:
+	case err != nil:
 		return false, 0, false
+	case st.Attributes_mask&unix.STATX_ATTR_MOUNT_ROOT == 0:
+		return false, st.Dev_minor, false
 	}
 	return st.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0, st.Dev_minor, true
 }

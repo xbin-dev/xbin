@@ -23,4 +23,5 @@ func (*daemon) Alive() bool             { return true }
 func (*daemon) Wait(time.Duration) bool { return true }
 func (*daemon) End() error              { return nil }
 func (*daemon) Users() []string         { return nil }
+func (*daemon) Device() uint64          { return 0 }
 func (*daemon) Forget()                 {}

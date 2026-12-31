@@ -100,7 +100,7 @@ func TestSharedBindNeedsRegistryShared(t *testing.T) {
 	if len(binds) != len(want) {
 		t.Fatalf("binds %+v", binds)
 	}
-	for _, b := range binds {
+	for _, b := range anyDevice(binds) {
 		if w := want[b.Dst]; b != w {
 			t.Errorf("bind %+v, want %+v", b, w)
 		}

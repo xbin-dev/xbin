@@ -605,9 +605,7 @@ func (h *Held) Drop() {
 // the middle ends a walk early, and without an error. And who gave the view
 // to a sandbox, once that has made its binds: with an error it may have bound
 // the view that somebody else had mounted since, in his mode and not in h's,
-// or the bare folder that is there while he mounts it, and has to be ended.
-// Best before anything runs in it: what it writes to the bare folder lies on
-// the disk in plain.
+// and has to be ended. (Not the bare folder that is there meanwhile: Device.)
 func (h *Held) Err() error {
 	h.m.mu.Lock()
 	defer h.m.mu.Unlock()
@@ -618,6 +616,19 @@ func (h *Held) Err() error {
 		return fmt.Errorf("%s: its gocryptfs ended", h.vol.key)
 	}
 	return nil
+}
+
+// Device is the device that h's view is on (stat's st_dev), for who gives the
+// view to a sandbox: that binds what is there by then, and mustn't bind the bare
+// folder under a view that is gone, where what it writes would lie on the disk in
+// plain (sandbox.Bind.Dev). 0: it can't be told.
+func (h *Held) Device() uint64 {
+	h.m.mu.Lock()
+	defer h.m.mu.Unlock()
+	if h.view == nil {
+		return 0
+	}
+	return h.view.server.Device()
 }
 
 // Root opens the view, for who reads or writes it himself. Everything goes
