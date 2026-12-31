@@ -322,13 +322,15 @@ front needs:
 | Cloudflare | yes | the connection from there to your server is another one: your server needs it, too |
 | Google Cloud's load balancers | since October 2026 | no SSL policy that says `DEFERRED` |
 | Amazon CloudFront | yes | nothing |
-| Amazon's load balancers (ALB, NLB) | with a security policy that has `PQ` in its name | naming one, such as `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`: the command line and CloudFormation take one without it otherwise |
+| Amazon's load balancers (ALB, NLB) | with a security policy that has `PQ` in its name, and not `CNSA2` (those have ML-KEM-1024 alone, which browsers don't offer) | naming one, such as `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`: the command line and CloudFormation take one without it otherwise |
 | Tailscale | from 1.106, on both devices | updating both |
 | WireGuard | no | a `PresharedKey` for each peer, taken there by another way than the tunnel, or TLS inside it |
 
 The way from the front to xbind counts as well: xbind's own port speaks plain HTTP, so keep the
-front on the same machine, or put one of the last two between them. To see what a front agrees on
-(OpenSSL 3.5 or later):
+front on the same machine, or put one of the last two between them.
+
+The tile, xbind's listener, Caddy 2.11 and the nginx of Ubuntu 26.04 were tried; the other rows are
+what their makers' pages said in December 2026. To see what yours agrees on (OpenSSL 3.5 or later):
 
 ```sh
 openssl s_client -connect blog.example.com:443 -servername blog.example.com </dev/null 2>/dev/null | grep 'TLS1.3 group'

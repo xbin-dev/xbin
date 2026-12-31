@@ -2989,12 +2989,15 @@ visits a published tile, and its Traefik is as old as the pin in its setup.
    tag) for what the tile uses: the file provider, two entry points, `Host`
    rules, one service, the redirect, `tlsChallenge` and its `acme.json`.
 2. **The pin**: `V` and both sums in the `setup` of `xbin.json`, from the
-   release's `traefik_v<V>_checksums.txt`, and the tile's version with a line in
-   its changelog. `make pins` compares the sums with the release's.
+   release's `traefik_v<V>_checksums.txt`, `traefikWanted` in `backend/main.go`,
+   and the tile's version with a line in its changelog. `make pins` compares the
+   sums with the release's.
 3. **Try it** against the version before, with an ACME server of your own
    (pebble): the `acme.json` of the old one is taken over without a new order,
    renewed, and read by the old one again; the same requests get the same
    answers; WebSockets, event streams and an upload of some hundred MB pass;
+   the new backend runs with the old one, too (a wrong sum in the setup, then a
+   restart of xbind: the sites stay up, `setupFallback`);
    `openssl s_client -groups` gets X25519MLKEM768, and X25519 for an old client.
 4. **Changelog**: the new version reaches a workspace only when somebody updates
    the tile there. If they should, say so in a migration note.

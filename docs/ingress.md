@@ -87,9 +87,10 @@ the sites apart by `X-XBin-Ingress-Host`.
   ACME email on its page — then point tiles at it. Certificates live in the
   tile's own resource, never in the daemon. The tile is a copy in your
   workspace: xbind's upgrade brings a newer one with a newer Traefik, and
-  `bx builtin update traefik` (or the Tile Manager's **Updates**) installs
-  it. Certificates stay, and connections that are open end, as with any
-  change to the tile.
+  `bx builtin update traefik --safe` (or the Tile Manager's **Updates**)
+  installs it. Certificates stay, and connections that are open end, as with
+  any change to the tile. While the newer Traefik can't be downloaded the
+  sites go on with the one that was there, and the tile's page says so.
 
 **Exact host** (`--host`): the owner names the public hostname — done (more
 of them: more routes, `--add`).

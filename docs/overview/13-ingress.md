@@ -152,7 +152,8 @@ reroute one tile's host to another: xbind re-resolves the Host and re-applies
 the target's path allowlist on every request.
 
 Which Traefik it is, the tile's `setup` says: a release and a SHA-256 for each
-processor, checked before anything is unpacked. The key exchange is left to
+processor, checked before anything is unpacked. While that can't be had the tile
+runs the one it had (`setupFallback`, [elements.md](/docs/elements.md)). The key exchange is left to
 Traefik's own list (X25519MLKEM768 first, X25519 and the NIST curves for older
 visitors), so a newer release brings a newer list.
 
