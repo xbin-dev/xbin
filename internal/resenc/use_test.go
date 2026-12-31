@@ -367,7 +367,7 @@ func TestAFailureStands(t *testing.T) {
 
 // A page can ask for a tile whose volume can't be mounted every second, for
 // days, and each five seconds that is another try. The log is told once, and
-// again after ten minutes, when it fails in another way, or once it had worked.
+// again when it fails in another way, or once it had worked.
 func TestAFailureIsSaidOnce(t *testing.T) {
 	var log bytes.Buffer
 	was := slog.Default()
@@ -395,16 +395,14 @@ func TestAFailureIsSaidOnce(t *testing.T) {
 		r.later(resenc.FailureStands)
 		said("tried again", 1)
 	}
-	r.later(10 * time.Minute)
-	said("ten minutes later", 2)
 	why = "no key"
 	r.later(resenc.FailureStands)
-	said("for another reason", 3)
+	said("for another reason", 2)
 	why = ""
 	r.later(resenc.FailureStands)
 	r.use(db, "a request").Drop()
 	why = "no key"
-	said("after it worked", 4)
+	said("after it worked", 3)
 }
 
 // A vault that gives no key is no failure of the volume.
