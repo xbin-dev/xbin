@@ -146,7 +146,7 @@ func TestPlainFilesGoAside(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(next.Dir, "kept")); err != nil || string(b) != "in the volume" {
 		t.Errorf("the volume afterwards: %q, %v", b, err)
 	}
-	aside, _ := filepath.Glob(filepath.Join(root, ".xbin", "resenc-left", "*-apps~x+db", "logs", "w.log"))
+	aside, _ := filepath.Glob(filepath.Join(LeftPath(root, realDB.ScopeKey+"/"+realDB.Name), "*", "logs", "w.log"))
 	if len(aside) != 1 {
 		t.Fatalf("moved aside: %v", aside)
 	}
@@ -156,7 +156,7 @@ func TestPlainFilesGoAside(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(root, ".xbin", "resenc-left")); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("its folder: %v, %v", fi, err)
 	}
-	// its name has room for the longest one a volume can have
+	// also for the longest name that a volume can have
 	far := Volume{Label: "far", ScopeKey: ".partitions/apps~" + strings.Repeat("n", 200) + "/main/u-0123456789abcdef0123456789abcdef/fs", Name: "db"}
 	if err := os.MkdirAll(filepath.Join(m.MountDir(far.ScopeKey, far.Name), "logs"), 0o755); err != nil {
 		t.Fatal(err)

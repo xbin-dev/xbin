@@ -550,7 +550,6 @@ func (b *Broker) wipeNS(id nsID, act string, whole bool) error {
 	}
 	defer done()
 	data := filepath.Join(b.Reg.Root, "data", "resources-enc", filepath.FromSlash(k.NS))
-	mounts := filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(k.NS))
 	if b.kv != nil {
 		if err := b.kv.closeNamespace(k.NS); err != nil {
 			return err
@@ -568,13 +567,13 @@ func (b *Broker) wipeNS(id nsID, act string, whole bool) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		errs = append(errs, err)
 	}
-	errs = append(errs, os.RemoveAll(mounts))
+	errs = append(errs, b.removePlain(k.NS))
 	if errors.Join(errs...) == nil { // the volumes are gone: their type records go too (volumetype.go)
 		errs = append(errs, b.forgetVolumeTypesUnder(k.NS))
 	}
-	for _, dir := range []string{data, mounts} { // <escS>, then .deployments, each only once empty
-		for d := filepath.Dir(dir); whole && filepath.Base(d) != "resources-enc" && filepath.Base(d) != "resenc"; d = filepath.Dir(d) {
-			if os.Remove(d) != nil {
+	for _, top := range []string{"data/resources-enc", ".xbin/resenc", ".xbin/resenc-left"} { // <escS>, then .deployments, each only once empty
+		for d := path.Dir(k.NS); whole && d != "."; d = path.Dir(d) {
+			if os.Remove(filepath.Join(b.Reg.Root, filepath.FromSlash(top), filepath.FromSlash(d))) != nil {
 				break
 			}
 		}

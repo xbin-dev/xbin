@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -165,13 +166,20 @@ func (b *Broker) removeVolumes(act string, keys []resKeys) error {
 	defer done()
 	var errs []error
 	for _, k := range keys {
-		err := errors.Join(os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), os.RemoveAll(b.resenc.MountDir(k.DirKey, k.Name)))
+		err := errors.Join(os.RemoveAll(b.resenc.CipherDir(k.DirKey, k.Name)), b.removePlain(k.volume()))
 		if err == nil { // the volume is gone: its record too (volumetype.go)
 			err = b.forgetVolumeType(k)
 		}
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// removePlain removes what lies unencrypted of the volumes in folder, for an act
+// that has them for itself: in their views' folders, which are down, and what was
+// moved aside from there before (resenc.LeftPath).
+func (b *Broker) removePlain(folder string) error {
+	return errors.Join(os.RemoveAll(filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(folder))), os.RemoveAll(resenc.LeftPath(b.Reg.Root, folder)))
 }
 
 // stopScopeSandboxes stops, state kept, the tile sandboxes that have a

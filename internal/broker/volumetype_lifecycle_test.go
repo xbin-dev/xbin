@@ -3,8 +3,10 @@ package broker
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -103,6 +105,52 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	if recordExists(t, b, mainFiles) {
 		t.Error("wipeMain left main's records")
 	}
+}
+
+// What a program wrote unencrypted to a view's folder while the view was down
+// was moved aside (resenc.LeftPath), and is as much a person's or a tile's as the
+// volume. It goes where the volume goes, and nobody else's does.
+func TestPlainFilesGoWithTheirVolumes(t *testing.T) {
+	b, f := newNSBroker(t)
+	nsFakeVolumes(t, b)
+	useMain(t, b)
+	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
+	pkey, other := util.PartitionKey("alice", "uid-alice"), util.PartitionKey("bob", "uid-bob")
+	left := map[string]string{ // whose they are → where
+		"main's files": "apps~calendar/files", "main's pics": "apps~calendar/pics", "dev's": ".deployments/apps~calendar/dev/fs/files",
+		"alice's": ".partitions/apps~calendar/main/" + pkey + "/fs/files", "bob's": ".partitions/apps~calendar/main/" + other + "/fs/files",
+		"another tile's": "apps~calendar~side/files",
+	}
+	goes := func(what string, act func() error, whose ...string) {
+		t.Helper()
+		for _, folder := range left {
+			nsWrite(t, b.Reg.Root, map[string]string{".xbin/resenc-left/" + folder + "/20261231-1/note": "in plain"})
+		}
+		if err := act(); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		for who, folder := range left {
+			_, err := os.Lstat(resenc.LeftPath(b.Reg.Root, folder))
+			if gone := os.IsNotExist(err); gone != slices.Contains(whose, who) {
+				t.Errorf("after %s %s plain files are gone: %v", what, who, gone)
+			}
+		}
+	}
+	goes("a reset of dev", func() error { return b.wipe(nsOf(fxCalendar, "dev"), "a reset") }, "dev's")
+	goes("alice's removal", func() error {
+		return b.dropPartitionNS(partNS(fxCalendar, util.MainDeployment, pkey), "a removal")
+	}, "alice's")
+	goes("a restore of main's pics", func() error {
+		k, err := b.resKeys(resTarget{Scope: fxCalendar, Name: "pics"}, util.MainDeployment)
+		if err != nil {
+			return err
+		}
+		return b.removeVolumes("a restore", []resKeys{k})
+	}, "main's pics")
+	goes("a mode switch, of people", func() error { return b.removePartitionsOf(fxCalendar) }, "alice's", "bob's")
+	goes("a mode switch, of main", func() error {
+		return b.wipeMainNamespace(wipeTarget{Tile: fxCalendar, Scope: fxCalendar, OwnsMain: true}, &wipeSummary{})
+	}, "main's files", "main's pics")
 }
 
 // covers the e2e follow-up of the 2026-11-27 fix round — with a real

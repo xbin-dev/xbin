@@ -185,6 +185,14 @@ func MountPath(root, scopeKey, name string) string {
 	return filepath.Join(root, ".xbin", "resenc", scopeKey, name)
 }
 
+// LeftPath is where files lie, unencrypted, that somebody wrote to a view's
+// folder while the view was down (bareFolder): those of the volume, or of every
+// volume, at folder, a folder as Exclude has them. Whoever removes volumes
+// removes these with them.
+func LeftPath(root, folder string) string {
+	return filepath.Join(root, ".xbin", "resenc-left", filepath.FromSlash(folder))
+}
+
 // confFile is a volume's own file of settings: its key, encrypted with the
 // password, and how the password is stretched.
 const confFile = "gocryptfs.conf"

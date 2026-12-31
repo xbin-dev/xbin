@@ -150,14 +150,14 @@ var deleteStores = []fileStore{
 		slices.Sort(out)
 		return b.existing(out...)
 	}},
-	{"resources", []string{"data/resources/<SK>/", "data/resources-enc/<SK>/", "data/resource-types/<SK>/"}, func(b *Broker, t *delTarget) []string {
+	{"resources", []string{"data/resources/<SK>/", "data/resources-enc/<SK>/", "data/resource-types/<SK>/", ".xbin/resenc-left/<SK>/"}, func(b *Broker, t *delTarget) []string {
 		if !t.OwnsMain {
 			return nil
 		}
 		main, _ := scopeKeys(t.Scope, util.MainDeployment) // main's keys: never an error
-		return b.existing(main.Enc, main.Plain, "data/resource-types/"+main.DirKey)
+		return b.existing(main.Enc, main.Plain, "data/resource-types/"+main.DirKey, plainLeftRel(main.DirKey))
 	}},
-	{"namespaces", deleteNamespaceCovers[:4], func(b *Broker, t *delTarget) []string {
+	{"namespaces", append(slices.Clone(deleteNamespaceCovers[:4]), ".xbin/resenc-left/.deployments/<escS>/", ".xbin/resenc-left/.partitions/<escS>/"), func(b *Broker, t *delTarget) []string {
 		if !t.RootsScope {
 			return nil
 		}

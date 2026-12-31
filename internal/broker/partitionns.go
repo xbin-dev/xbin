@@ -291,8 +291,7 @@ func (b *Broker) removePartitionsOf(scope string) error {
 		return err
 	}
 	defer done()
-	err = errors.Join(os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))),
-		os.RemoveAll(filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(key))))
+	err = errors.Join(os.RemoveAll(filepath.Join(b.partitionsDir(), escS(scope))), b.removePlain(key))
 	if err == nil { // the volumes are gone: their type records too (volumetype.go)
 		err = b.forgetVolumeTypesUnder(key)
 	}

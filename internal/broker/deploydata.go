@@ -37,6 +37,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -805,7 +806,8 @@ func (b *Broker) DropDeploymentFiles(tile, dep string) error {
 
 // deleteNamespaceRoots are the workspace-relative roots of scope's data
 // beyond main's keys — every deployment's and every person's partition's
-// namespace, and their volumes' type records — which a delete of the tile
+// namespace, their volumes' type records and what was found of them in plain
+// (resenc.LeftPath) — which a delete of the tile
 // rooting scope moves whole (tiledelete_stores.go). None for a scope whose
 // encoding is over the limit (it has no namespace beyond main).
 func deleteNamespaceRoots(scope string) []string {
@@ -816,8 +818,12 @@ func deleteNamespaceRoots(scope string) []string {
 	return []string{
 		path.Join("data/resources-enc", deploymentsLevel, es), path.Join("data/resources-enc", partitionsLevel, es),
 		path.Join("data/resource-types", deploymentsLevel, es), path.Join("data/resource-types", partitionsLevel, es),
+		plainLeftRel(deploymentsLevel + "/" + es), plainLeftRel(partitionsLevel + "/" + es),
 	}
 }
+
+// plainLeftRel is resenc.LeftPath from the workspace's root.
+func plainLeftRel(folder string) string { return resenc.LeftPath("", folder) }
 
 // vaultPartitionsRel is the directory of every vault file of tile's
 // people's partitions (partVaultDir's, workspace-relative).

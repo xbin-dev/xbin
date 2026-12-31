@@ -266,7 +266,6 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 	prefix := []byte(resTarget{Scope: t.Scope}.String())
 	enc := filepath.Join(b.Reg.Root, filepath.FromSlash(main.Enc))
 	plain := filepath.Join(b.Reg.Root, filepath.FromSlash(main.Plain))
-	mounts := filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(main.DirKey))
 	db, err := b.scopeKV(t.Scope, util.MainDeployment, false) // data/kv.db
 	if err != nil {
 		return err
@@ -298,7 +297,7 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 		return err // somebody has one: nothing of the files is removed
 	}
 	defer done()
-	errs := []error{os.RemoveAll(enc), os.RemoveAll(mounts), os.RemoveAll(plain)}
+	errs := []error{os.RemoveAll(enc), b.removePlain(main.DirKey), os.RemoveAll(plain)}
 	if errors.Join(errs...) == nil { // main's volumes of the scope are gone: their type records too (volumetype.go)
 		errs = append(errs, b.forgetVolumeTypesUnder(main.DirKey))
 	}
