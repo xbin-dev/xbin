@@ -2957,9 +2957,11 @@ Offline (`make pins-offline`, part of `make check`):
 
 Online (`make pins`, run by every release): EOL dates of the pinned Alpine
 and Ubuntu releases against endoflife.date, a warning when go.dev has a newer
-stable Go than the pins (below), and a HEAD request for every
+stable Go than the pins (below) or there is a newer Traefik than the public
+HTTPS tile's, and a HEAD request for every
 tarball a build or a tile setup script downloads (Alpine APKINDEX, the Go
-toolchains, the traefik release the builtin tile fetches, and the VM
+toolchains, the traefik release the builtin tile fetches, whose own list of
+SHA-256 sums must have the tile's, and the VM
 sandboxes' Firecracker release, guest kernel tarball and the Firecracker
 guest config it builds on).
 
@@ -2976,6 +2978,26 @@ when they differ. CI gets them with `make helpers` (next section) and the
 Firecracker fetch, turns on KVM for the runner, and boots the VM
 integration tests on a small exported ubuntu image twice: on KVM, then with
 `XBIN_VM_ACCEL=emulate`.
+
+### Moving to another traefik
+
+The public HTTPS tile (`builtin-tiles/traefik`) ends TLS for everybody who
+visits a published tile, and its Traefik is as old as the pin in its setup.
+`make pins` warns when a newer one is out.
+
+1. **Read** Traefik's migration notes (`docs/content/migrate/v3.md` at the new
+   tag) for what the tile uses: the file provider, two entry points, `Host`
+   rules, one service, the redirect, `tlsChallenge` and its `acme.json`.
+2. **The pin**: `V` and both sums in the `setup` of `xbin.json`, from the
+   release's `traefik_v<V>_checksums.txt`, and the tile's version with a line in
+   its changelog. `make pins` compares the sums with the release's.
+3. **Try it** against the version before, with an ACME server of your own
+   (pebble): the `acme.json` of the old one is taken over without a new order,
+   renewed, and read by the old one again; the same requests get the same
+   answers; WebSockets, event streams and an upload of some hundred MB pass;
+   `openssl s_client -groups` gets X25519MLKEM768, and X25519 for an old client.
+4. **Changelog**: the new version reaches a workspace only when somebody updates
+   the tile there. If they should, say so in a migration note.
 
 ### Moving to another Go
 
