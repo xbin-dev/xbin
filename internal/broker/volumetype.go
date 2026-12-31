@@ -141,23 +141,37 @@ func (b *Broker) volumeType(k resKeys) string {
 // resource of type typ: a backend's type is kept for good, a blob only when
 // there is no record of this volume. Nothing is recorded where scopeRefuses
 // says no (fresh as there): the record would stand at a deleted tile's place.
+//
+// Whoever gets a volume asks, each start and each blob request, and nearly always
+// finds it noted. That is a look at two files, which everybody has side by side:
+// on a slow drive they stood in one line before.
 func (b *Broker) noteVolumeType(k resKeys, scope, typ string, fresh bool) error {
-	b.volTypeMu.Lock() // (holdScopeForDelete sets its flag under it)
-	defer b.volTypeMu.Unlock()
-	if err := b.scopeRefuses(scope, fresh); err != nil || !fileBackedType(typ) {
+	b.volTypeMu.RLock() // (holdScopeForDelete sets its flag while nobody has it)
+	noted, err := b.volumeTypeStands(k, scope, typ, fresh)
+	b.volTypeMu.RUnlock()
+	if noted || err != nil {
 		return err
 	}
-	switch cur := b.volumeType(k); {
-	case backendBound(cur):
-		return nil // a backend's for good
-	case cur == "blob" && !backendBound(typ):
-		return nil
+	b.volTypeMu.Lock()
+	defer b.volTypeMu.Unlock()
+	if noted, err = b.volumeTypeStands(k, scope, typ, fresh); noted || err != nil {
+		return err
 	}
 	raw, err := json.Marshal(volumeTypeRecord{Type: typ, Volume: b.volumeID(k)})
 	if err != nil {
 		return err
 	}
 	return fsutil.WriteFileAtomicIn(b.volumeTypePath(k), raw, 0o600)
+}
+
+// volumeTypeStands: noteVolumeType has nothing to write, or may not (err).
+// Callers hold volTypeMu.
+func (b *Broker) volumeTypeStands(k resKeys, scope, typ string, fresh bool) (noted bool, err error) {
+	if err := b.scopeRefuses(scope, fresh); err != nil || !fileBackedType(typ) {
+		return err == nil, err
+	}
+	cur := b.volumeType(k)
+	return backendBound(cur) /* for good */ || cur == "blob" && !backendBound(typ), nil
 }
 
 // The invariant: a volume's type is recorded before any backend can bind it.

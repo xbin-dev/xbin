@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -179,5 +180,32 @@ func TestVolumeIdentityAfterReinit(t *testing.T) {
 	}
 	if got := b.volumeType(k); got != "" {
 		t.Errorf("the old volume's record reads %q for the volume made again, want none", got)
+	}
+}
+
+// Every start and every blob request asks what its volume is noted as, and nearly
+// always finds it noted: all of them look at once. One whose drive is slow kept
+// every other tile's waiting.
+func TestTypesAreLookedAtSideBySide(t *testing.T) {
+	f := newActFx(t)
+	b := f.b
+	for name, typ := range calVolumes {
+		if !b.recordHanded(f.key(util.MainDeployment, name), fxCalendar, typ) {
+			t.Fatal(name)
+		}
+	}
+	b.volTypeMu.RLock() // somebody looks
+	defer b.volTypeMu.RUnlock()
+	for name, typ := range calVolumes {
+		done := make(chan bool, 1)
+		go func() { done <- b.recordHanded(f.key(util.MainDeployment, name), fxCalendar, typ) }()
+		select {
+		case ok := <-done:
+			if !ok {
+				t.Errorf("%s isn't handed", name)
+			}
+		case <-time.After(time.Minute):
+			t.Fatalf("%s waits for whoever looks at another one's", name)
+		}
 	}
 }
