@@ -129,15 +129,15 @@ func TestVolumeHoldsLittle(t *testing.T) {
 	}
 }
 
-// A gocryptfs whose starter is gone unmounts and then does what comes after an
-// unmount, before it exits: its status says so.
-func TestViewEndsCleanly(t *testing.T) {
-	m, root := stopFDManager(t)
+// ownView is a volume that a gocryptfs of ours serves, not a Manager's, so that
+// how it exits can be seen: ended says it. The starter holds the write end.
+func ownView(t *testing.T, m *Manager, root string) (cipher, mnt string, starter, mounts *os.File, ended chan error) {
+	t.Helper()
 	g := real(m)
 	if !g.events {
 		t.Skipf("%s is older than the clean end (hack/gocryptfs-patches/0009) — skipping", g.bin)
 	}
-	cipher, mnt := filepath.Join(root, "cipher"), filepath.Join(root, "mnt")
+	cipher, mnt = filepath.Join(root, "cipher"), filepath.Join(root, "mnt")
 	for _, d := range []string{cipher, mnt} {
 		if err := os.Mkdir(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -146,25 +146,25 @@ func TestViewEndsCleanly(t *testing.T) {
 	if _, err := g.run(soon(), "pw", nil, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", "10", cipher); err != nil {
 		t.Fatal(err)
 	}
-	r, w, err := os.Pipe()
+	r, starter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close()
-	mounts, err := os.Open("/proc/self/mountinfo") // before the changes it waits for
+	mounts, err = os.Open("/proc/self/mountinfo") // before the changes it waits for
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer mounts.Close()
 	cmd := exec.Command(g.bin, "-fg", "-nosyslog", "-q", "-passfile", "/dev/stdin", "-xbin-stop-fd", "3", cipher, mnt)
 	cmd.Stdin, cmd.ExtraFiles = strings.NewReader("pw"), []*os.File{r}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	r.Close()
-	ended := make(chan error, 1)
+	ended = make(chan error, 1)
 	go func() { ended <- cmd.Wait() }()
 	t.Cleanup(func() {
+		starter.Close()
+		mounts.Close()
 		_ = cmd.Process.Kill()
 		if isMounted(mnt) {
 			_ = fusermountU(mnt, true)
@@ -181,10 +181,18 @@ func TestViewEndsCleanly(t *testing.T) {
 		}
 		_, _ = unix.Poll([]unix.PollFd{{Fd: int32(mounts.Fd()), Events: unix.POLLPRI}}, 100)
 	}
+	return cipher, mnt, starter, mounts, ended
+}
+
+// A gocryptfs whose starter is gone unmounts and then does what comes after an
+// unmount, before it exits: its status says so.
+func TestViewEndsCleanly(t *testing.T) {
+	m, root := stopFDManager(t)
+	_, mnt, starter, mounts, ended := ownView(t, m, root)
 	if err := os.Mkdir(filepath.Join(mnt, "new"), 0o700); err != nil { // something to do at the end
 		t.Fatal(err)
 	}
-	w.Close() // its starter gone
+	starter.Close()
 	if !unmountedWithin(mounts, mnt, 20*time.Second) {
 		t.Fatal("the view is still mounted 20 s after the stop pipe closed")
 	}

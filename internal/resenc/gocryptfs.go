@@ -63,10 +63,10 @@ type gocryptfs struct {
 	bin  string // "" = there is none
 
 	// what the binary understands, read once from its long help: our
-	// patched build has -xbin-single-tenant, -xbin-stop-fd and
-	// -xbin-event-fd, a stock or distro gocryptfs none of them
-	helpOnce               sync.Once
-	single, stopFD, events bool
+	// patched build has -xbin-single-tenant, -xbin-stop-fd, -xbin-event-fd
+	// and -xbin-no-undo, a stock or distro gocryptfs none of them
+	helpOnce                     sync.Once
+	single, stopFD, events, undo bool
 
 	heard func(Event) // what a volume's gocryptfs says of its files goes here (events.go)
 }
@@ -80,6 +80,7 @@ func (g *gocryptfs) probe() {
 		g.single = strings.Contains(string(out), "xbin-single-tenant")
 		g.stopFD = strings.Contains(string(out), "xbin-stop-fd")
 		g.events = strings.Contains(string(out), "xbin-event-fd")
+		g.undo = strings.Contains(string(out), "xbin-no-undo")
 	})
 }
 

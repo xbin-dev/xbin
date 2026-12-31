@@ -246,10 +246,11 @@ type psWho struct {
 		From, Role, User, UserLevel, ViewedBy, Deployment, Partition, PartitionID string
 		Owner                                                                     bool
 	} `json:"caller"`
-	Boot  string `json:"boot"`
-	Token string `json:"token"`
-	Files string `json:"files"`
-	Query string `json:"query"`
+	Boot  string    `json:"boot"`
+	Token string    `json:"token"`
+	Files string    `json:"files"`
+	Query string    `json:"query"`
+	At    time.Time `json:"at"` // of a cron job's tick only
 }
 
 // psEnv is the smoke's daemon and its people. A person reaches a tile's API

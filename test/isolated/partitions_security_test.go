@@ -183,7 +183,7 @@ const secRoutes = `	mux.HandleFunc("POST /callp", func(w http.ResponseWriter, r 
 `
 
 // secSource is the wave-2 probe with the security routes.
-var secSource = strings.Replace(strings.Replace(w2Source, "\t\"encoding/json\"\n", "\t\"encoding/json\"\n\t\"fmt\"\n\t\"net\"\n\t\"time\"\n", 1),
+var secSource = strings.Replace(strings.Replace(w2Source, "\t\"encoding/json\"\n", "\t\"encoding/json\"\n\t\"fmt\"\n\t\"net\"\n", 1),
 	"\txbin.Serve(mux)\n", secRoutes+"\txbin.Serve(mux)\n", 1)
 
 // secWrite writes the security probe at secTile, its manifest last.
@@ -315,7 +315,7 @@ func TestPartitionsSecurity(t *testing.T) {
 	for _, p := range []string{"alice", "bob"} { // the events and terminal cases' sessions
 		d.Must(t, "PUT", "/api/xbin/access", map[string]string{"tile": secTile, "kind": "user", "id": p, "level": "terminal"}, 200)
 	}
-	lostRead := secLostReadSetup(t, e) // checked a minute on, in lost-read
+	secLostReadSetup(t, e) // checked a minute on, in lost-read
 
 	t.Run("tokens", func(t *testing.T) {
 		// bob holding alice's frame token: it is hers, bound to the session
@@ -663,7 +663,7 @@ func TestPartitionsSecurity(t *testing.T) {
 	})
 
 	t.Run("credential-reset", func(t *testing.T) { secCredentialCase(t, e) }) // partitions_security_cases_test.go
-	t.Run("lost-read", func(t *testing.T) { secLostReadCase(t, e, lostRead) })
+	t.Run("lost-read", func(t *testing.T) { secLostReadCase(t, e) })
 	// last: it leaves alice's instance of the tile crash-looping
 	t.Run("crash", func(t *testing.T) { secCrashCase(t, e) })
 }

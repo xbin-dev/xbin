@@ -10,7 +10,7 @@ old, new or garbled bytes in what it wrote last, not for an I/O error, and
 the database didn't open again: one in fourteen of the states that a cut can
 leave of a database with a rollback journal.
 
-In three places SQLite does what is right by itself if the block reads as
+In four places SQLite does what is right by itself if the block reads as
 zeros instead (X is the database):
 
   - The first block of X-journal, or the 18 bytes gocryptfs writes in front
@@ -22,11 +22,28 @@ zeros instead (X is the database):
     or more lies beside it: SQLite puts it back from there. Its 18 bytes
     only if the journal says that nothing was in X before.
   - Any of X-shm: whoever opens X first throws it away.
+  - What nothing is stored in, by what X says itself: behind its last page,
+    and the pages on its list of free ones. No journal has them, so they can
+    stay half written when all else is put right. SQLite never looks at them,
+    but a copy of the file and SQLite's own backup ended with an error, and
+    VACUUM said that the database is malformed. Again only with pages of
+    4,096 bytes and more: what X says may come from a transaction that isn't
+    finished, and smaller pages share a block with others that are needed
+    when it is undone.
+
+X has to be a database, or a file that may become one: empty, or with a first
+block that was written half. Other programs have files called something-shm
+and something-journal too. Nothing puts those right, and a block of theirs
+that can't be read is a loss somebody has to be told.
 
 Zeros as many as were asked for and the file is long, never its end. Every
 other block stays an error, those of X-wal too: read as empty they took what
 was told as done or left half a transaction, and nobody was told. The same
 with smaller pages, which share a block with others that no journal has.
+
+What the disk itself doesn't give us stays an error as well: the next try may
+have it, and a journal that was passed over until then would leave the
+database half changed.
 
 A journal or a -shm whose 18 bytes can't be read begins anew when it is cut
 or written. A database never does: with those 18 bytes from an old copy all
@@ -74,7 +91,7 @@ index 5bf0b3c..a5cf873 100644
  			break
  		}
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 9e412e9..15ca579 100644
+index 9e412e9..2b49408 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -51,7 +51,7 @@ type File struct {
@@ -90,7 +107,7 @@ index 9e412e9..15ca579 100644
  				// Empty file
  				return nil, 0
  			}
-+			if f.readsEmpty(theHeader) { // xbin
++			if !refused(err) && f.readsEmpty(theHeader) { // xbin
 +				return f.zeros(dst, off, length)
 +			}
  			buf := make([]byte, 100)
@@ -191,12 +208,97 @@ index 39ab324..b015d04 100644
 -	return inode, fh, fuseFlags, errno
 +	return inode, f, fuseFlags, errno
  }
+diff --git a/internal/fusefrontend/xbin_notsqlite_test.go b/internal/fusefrontend/xbin_notsqlite_test.go
+new file mode 100644
+index 0000000..55c3bad
+--- /dev/null
++++ b/internal/fusefrontend/xbin_notsqlite_test.go
+@@ -0,0 +1,79 @@
++package fusefrontend
++
++import (
++	"bytes"
++	"os"
++	"syscall"
++	"testing"
++)
++
++// Files of other programs that are only called like SQLite's: what can't be
++// read of them is told as an error, for nobody puts it right.
++func TestXbinNotSQLite(t *testing.T) {
++	zerosFirst := append(make([]byte, 28), bytes.Repeat([]byte("z"), 3*4096)...)
++	for _, c := range []struct {
++		what  string
++		name  string
++		block int64
++		x     func(rn *RootNode)
++	}{
++		{"a -shm beside a text", "x-shm", 1, func(rn *RootNode) { put(t, rn, "x", []byte("notes")) }},
++		{"a -shm beside a folder", "x-shm", 0, func(rn *RootNode) { mkdir(t, &rn.Node, "x") }},
++		{"a -journal that begins with zeros, beside a text", "x-journal", 1, func(rn *RootNode) { put(t, rn, "x", []byte("notes")) }},
++		{"the same beside nothing", "x-journal", 1, func(rn *RootNode) {}},
++	} {
++		dir := t.TempDir()
++		rn := newVolume(t, dir, Args{})
++		c.x(rn)
++		put(t, rn, c.name, zerosFirst)
++		tear(t, cipherPath(t, lookup(t, &rn.Node, c.name)), c.block)
++		rn = newVolume(t, dir, Args{})
++		_, f := lookupOpen(t, rn, c.name)
++		if got, errno := read(f, 4096, c.block*4096); errno != syscall.EIO {
++			t.Errorf("%s: %d bytes, %v; want an I/O error", c.what, len(got), errno)
++		}
++	}
++	// and SQLite's own beside a database whose first block was written half
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	put(t, rn, "x", database(4096))
++	put(t, rn, "x-shm", bytes.Repeat([]byte("s"), 32768))
++	tear(t, cipherPath(t, lookup(t, &rn.Node, "x")), 0)
++	tear(t, cipherPath(t, lookup(t, &rn.Node, "x-shm")), 0)
++	rn = newVolume(t, dir, Args{})
++	_, f := lookupOpen(t, rn, "x-shm")
++	if got, errno := read(f, 4096, 0); errno != 0 || !bytes.Equal(got, make([]byte, 4096)) {
++		t.Errorf("a -shm beside a database that can't be read either: %d bytes, %v; want zeros", len(got), errno)
++	}
++}
++
++// What the disk, or the kernel, doesn't give us isn't a block that was written
++// half: the next try may have it. A journal that read as empty then would be passed
++// over, and the database stay half changed. So it is an error, as with any file.
++func TestXbinErrorOfTheDiskIsNotEmpty(t *testing.T) {
++	bad, err := os.OpenFile("/proc/self/mem", os.O_RDWR, 0) // nothing is mapped at its beginning: EIO
++	must(t, err)
++	defer bad.Close()
++	rn := newVolume(t, t.TempDir(), Args{})
++	put(t, rn, "x", database(4096))
++	for _, name := range []string{"x-journal", "x-shm"} {
++		put(t, rn, name, journal(5, 4096))
++		_, f := lookupOpen(t, rn, name)
++		good := f.fd
++		f.fd, f.fileTableEntry.ID = bad, nil
++		if got, errno := read(f, 4096, 0); errno != syscall.EIO {
++			t.Errorf("%s: the disk can't read it, and it reads as %d bytes, %v", name, len(got), errno)
++		}
++		if f.beginAnew() {
++			t.Errorf("%s: it was emptied", name)
++		}
++		if name == "x-journal" && f.readsEmpty(2) {
++			t.Errorf("%s: whether it counts can't be read, and a block that can't be read either is empty", name)
++		}
++		f.fd, f.fileTableEntry.ID = good, nil
++		if got, errno := read(f, 4096, 0); errno != 0 || !bytes.Equal(got, journal(5, 4096)[:4096]) {
++			t.Errorf("%s: when the disk reads again it is %d bytes, %v", name, len(got), errno)
++		}
++		f.Release(ctx)
++	}
++}
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
 new file mode 100644
-index 0000000..a260005
+index 0000000..961e86b
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_sqlite.go
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,309 @@
 +package fusefrontend
 +
 +// xbin: SQLite's files after a power cut or a kill.
@@ -206,7 +308,7 @@ index 0000000..a260005
 +// read any more. SQLite is made for old, new or garbled bytes in what it wrote
 +// last, not for an I/O error: the database doesn't open again.
 +//
-+// In three places SQLite does what is right by itself if the block reads as
++// In four places SQLite does what is right by itself if the block reads as
 +// zeros instead (X is the database):
 +//   - The beginning of X-journal. It is written before any page of X is
 +//     changed, and again when X is done; without its magic number SQLite
@@ -215,16 +317,22 @@ index 0000000..a260005
 +//   - The beginning of X while a journal or a log lies beside it from which
 +//     SQLite puts it back.
 +//   - Any of X-shm. Whoever opens X first after a cut throws that away.
++//   - What nothing is stored in: behind the last page of X, and the pages on its
++//     list of free ones. No journal has them, so they can stay half written when
++//     all else is put right. SQLite doesn't look at them, but VACUUM and
++//     whoever copies the file do.
 +//
-+// The first two hold only for pages of 4,096 bytes and more, SQLite's default.
++// All but the third hold only for pages of 4,096 bytes and more, SQLite's default.
 +// Smaller ones share the block with others that no journal has: the database
 +// would open with those empty and call itself whole. All other blocks that
 +// can't be read stay an error, those of X-wal too: read as empty they took
-+// what was told as done, or left half a transaction, and nobody was told.
++// what was told as done, or left half a transaction, and nobody was told. So does
++// what the disk itself doesn't give us (refused).
 +
 +import (
 +	"bytes"
 +	"encoding/binary"
++	"errors"
 +	"io"
 +	"strings"
 +	"syscall"
@@ -266,21 +374,45 @@ index 0000000..a260005
 +	if x, ok := strings.CutSuffix(name, "-journal"); ok {
 +		empty = dir.wholePages(x)
 +		if block > 0 {
-+			if head, err := f.rootNode.head(f.intFd()); err == nil { // else its beginning reads as empty, or not, by the same rule
-+				empty = len(head) < 8 || binary.BigEndian.Uint64(head) == 0
-+			}
++			head, err := f.rootNode.head(f.intFd())
++			if err == nil {
++				empty = (len(head) < 8 || binary.BigEndian.Uint64(head) == 0) && dir.isDatabase(x)
++			} else if refused(err) {
++				empty = false
++			} // else its beginning reads as empty, or not, by the same rule
 +		}
 +	} else if x, ok := strings.CutSuffix(name, "-shm"); ok {
-+		_, err := dir.headOf(x)
-+		empty = err != syscall.ENOENT
++		empty = dir.isDatabase(x)
 +	} else if block <= 0 { // (nothing puts back an X-wal)
 +		empty = dir.putsBack(name, block == theHeader)
++	} else {
++		empty = f.unused(block)
 +	}
 +	if empty {
 +		tlog.Warn.Printf("ino%d: block #%d can't be read and reads as empty, SQLite mends it", f.qIno.Ino, block)
 +		f.rootNode.reportMitigatedCorruption(name) // for -fsck
 +	}
 +	return empty
++}
++
++// isDatabase: x is one of SQLite's, or may be: there is nothing in it yet, or
++// its first block was written half. Other programs have files called
++// something-shm and something-journal too, and nothing mends those.
++func (dir *Node) isDatabase(x string) bool {
++	head, err := dir.headOf(x)
++	if err != nil {
++		return !refused(err) // it isn't there, or is a folder
++	}
++	return len(head) == 0 || bytes.HasPrefix(head, databaseMagic)
++}
++
++// refused: it is the disk or the kernel that didn't give us what is there. So
++// that is no block that was written half, and nothing of it reads as empty. The
++// next try may have it, and a journal that was passed over until then would leave the
++// database half changed, without a word to anybody.
++func refused(err error) bool {
++	var why syscall.Errno
++	return errors.As(err, &why)
 +}
 +
 +// wholePages: x is a database with pages no smaller than a block, or there is
@@ -313,6 +445,64 @@ index 0000000..a260005
 +	}
 +	w, err := dir.headOf(x + "-wal")
 +	return err == nil && len(w) >= 32 && be.Uint32(w)&^1 == 0x377f0682 && be.Uint32(w[8:]) >= contentenc.DefaultBS
++}
++
++// unused: nothing is stored in block, by what the database f says of itself: the
++// page it is in lies behind the end, or is on the list of free ones.
++//
++// What it says may come from a transaction that isn't finished, and a journal
++// puts back what was before. With pages no smaller than a block that does no
++// harm: a page that can't be read was being written, so the journal has it, or it
++// was free before.
++func (f *File) unused(block int64) bool {
++	be := binary.BigEndian
++	head, err := f.rootNode.head(f.intFd())
++	if err != nil || len(head) < 100 || !bytes.HasPrefix(head, databaseMagic) {
++		return false
++	}
++	size, pages := int64(be.Uint16(head[16:])), int64(be.Uint32(head[28:]))
++	if size == 1 {
++		size = 65536
++	}
++	if size < contentenc.DefaultBS {
++		return false
++	}
++	no := block*contentenc.DefaultBS/size + 1
++	if no > pages && pages > 0 && bytes.Equal(head[24:28], head[92:96]) { // else an old SQLite left that number as it was
++		return true
++	}
++	// The list is a chain of pages. Each has the number of the next one, how many
++	// free pages it names, and their numbers
++	next := int64(be.Uint32(head[32:]))
++	length, _ := f.statPlainSize()
++	for n := int64(length) / size; next > 0 && n > 0; n-- {
++		p, err := f.page(next, size)
++		if err != nil || int64(be.Uint32(p[4:])) > size/4-2 {
++			return false
++		}
++		for free := p[8 : 8+4*be.Uint32(p[4:])]; len(free) > 0; free = free[4:] {
++			if int64(be.Uint32(free)) == no {
++				return true
++			}
++		}
++		next = int64(be.Uint32(p))
++	}
++	return false
++}
++
++// page is page no of the database f, whose pages have size bytes, one block or more.
++func (f *File) page(no, size int64) ([]byte, error) {
++	enc := f.rootNode.contentEnc
++	block := uint64((no - 1) * size / contentenc.DefaultBS)
++	b := make([]byte, size/contentenc.DefaultBS*int64(enc.CipherBS()))
++	n, err := syscall.Pread(f.intFd(), b, int64(enc.BlockNoToCipherOff(block)))
++	if err == nil && n < len(b) {
++		err = io.ErrUnexpectedEOF
++	}
++	if err != nil {
++		return nil, err
++	}
++	return enc.DecryptBlocks(b, block, f.fileTableEntry.ID)
 +}
 +
 +// headOf is the first block of the file called name in dir, or less if the
@@ -376,7 +566,7 @@ index 0000000..a260005
 +	if !strings.HasSuffix(name, "-journal") && !strings.HasSuffix(name, "-shm") {
 +		return false
 +	}
-+	if _, err := f.readFileID(); err == nil || err == io.EOF || !f.readsEmpty(theHeader) {
++	if _, err := f.readFileID(); err == nil || err == io.EOF || refused(err) || !f.readsEmpty(theHeader) {
 +		return false
 +	}
 +	if err := syscall.Ftruncate(f.intFd(), 0); err != nil {
@@ -420,10 +610,10 @@ index 0000000..a260005
 +}
 diff --git a/internal/fusefrontend/xbin_sqlite_test.go b/internal/fusefrontend/xbin_sqlite_test.go
 new file mode 100644
-index 0000000..2a3ae64
+index 0000000..750f45c
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_sqlite_test.go
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,452 @@
 +package fusefrontend
 +
 +import (
@@ -456,6 +646,26 @@ index 0000000..2a3ae64
 +	b := bytes.Repeat([]byte("d"), 5*4096)
 +	copy(b, databaseMagic)
 +	binary.BigEndian.PutUint16(b[16:], uint16(pageSize>>16|pageSize)) // 65,536 is 1
++	return b
++}
++
++// sized is a database that says how many pages it has.
++func sized(pageSize, pages int) []byte {
++	b := database(pageSize)
++	binary.BigEndian.PutUint32(b[28:], uint32(pages))
++	return b
++}
++
++// withFree is a database whose list of free pages begins at page first; each page
++// of the list is given with what is in it.
++func withFree(pageSize, first int, list map[int][]uint32) []byte {
++	b := sized(pageSize, 5*4096/pageSize)
++	binary.BigEndian.PutUint32(b[32:], uint32(first))
++	for no, is := range list {
++		for i, v := range is {
++			binary.BigEndian.PutUint32(b[(no-1)*pageSize+4*i:], v)
++		}
++	}
 +	return b
 +}
 +
@@ -498,6 +708,13 @@ index 0000000..2a3ae64
 +	dead := append(make([]byte, 28), journal(5, 4096)[28:]...)
 +	noJournal := append(make([]byte, 8), journal(5, 4096)[8:]...)
 +	noWal := append(make([]byte, 4), wal(4096)[4:]...)
++	older := sized(4096, 3) // SQLite before 3.7 changed it, and left the size as it was
++	older[27]++
++	free := withFree(4096, 2, map[int][]uint32{2: {3, 1, 4}, 3: {0, 1, 5}})
++	big := append(withFree(8192, 3, nil), make([]byte, 4096)...) // the list is in its third page and names the second
++	binary.BigEndian.PutUint32(big[2*8192+4:], 1)
++	binary.BigEndian.PutUint32(big[2*8192+8:], 2)
++	binary.BigEndian.PutUint32(big[2*8192:], 0)
 +	for _, c := range []struct {
 +		name  string            // the file that is hurt
 +		block int64             // where
@@ -537,6 +754,30 @@ index 0000000..2a3ae64
 +		{"x", 0, 0, map[string][]byte{"x": database(4096), "x-wal": noWal}, false},
 +		{"x", 0, 0, map[string][]byte{"x": database(4096)}, false},
 +		{"x", 1, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096), "x-wal": wal(4096)}, false},
++		// what lies behind its last page
++		{"x", 3, 0, map[string][]byte{"x": sized(4096, 3)}, true},
++		{"x", 2, 0, map[string][]byte{"x": sized(4096, 3)}, false},
++		{"x", 4, 0, map[string][]byte{"x": sized(1024, 13)}, false},
++		{"x", 4, 0, map[string][]byte{"x": sized(65536, 1)}, false},
++		{"x", 17, 0, map[string][]byte{"x": append(sized(65536, 1), make([]byte, 13*4096)...)}, true},
++		{"x", 3, 0, map[string][]byte{"x": sized(4096, 0)}, false},
++		{"x", 3, 0, map[string][]byte{"x": older}, false},
++		{"x", 3, -2, map[string][]byte{"x": sized(4096, 3)}, false},
++		{"x", 3, 0, map[string][]byte{"x": append([]byte("notes"), sized(4096, 3)[5:]...)}, false},
++		// what is on its list of free pages, but not the pages that the list is in
++		{"x", 3, 0, map[string][]byte{"x": free}, true},
++		{"x", 4, 0, map[string][]byte{"x": free}, true},
++		{"x", 1, 0, map[string][]byte{"x": free}, false},
++		{"x", 2, 0, map[string][]byte{"x": free}, false},
++		{"x", 4, 2, map[string][]byte{"x": free}, false}, // the list can't be read so far
++		{"x", 3, 2, map[string][]byte{"x": free}, true},
++		{"x", 4, 0, map[string][]byte{"x": withFree(4096, 2, map[int][]uint32{2: {0, 1, 4, 5}})}, false}, // it names one only
++		{"x", 4, 0, map[string][]byte{"x": withFree(4096, 2, map[int][]uint32{2: {2, 1, 4}})}, false},    // it bites its tail
++		{"x", 4, 0, map[string][]byte{"x": withFree(4096, 9, nil)}, false},
++		{"x", 4, 0, map[string][]byte{"x": withFree(4096, 2, map[int][]uint32{2: {0, 1023, 5}})}, false}, // more than there is room for
++		{"x", 3, 0, map[string][]byte{"x": withFree(1024, 6, map[int][]uint32{6: {0, 5, 16, 14, 3, 13, 15}})}, false},
++		{"x", 2, 0, map[string][]byte{"x": big}, true},
++		{"x", 3, 0, map[string][]byte{"x": big}, true},
 +		// its header: only of one that was just being made
 +		{"x", theHeader, 0, map[string][]byte{"x": database(4096), "x-journal": journal(0, 4096)}, true},
 +		{"x", theHeader, 0, map[string][]byte{"x": database(4096), "x-journal": journal(5, 4096)}, false},
@@ -571,6 +812,8 @@ index 0000000..2a3ae64
 +		tear(t, path, c.block)
 +		if c.also == -2 { // its first block as well
 +			tear(t, path, 0)
++		} else if c.also > 0 {
++			tear(t, path, c.also)
 +		}
 +		was, err := os.ReadFile(path)
 +		must(t, err)

@@ -19,8 +19,9 @@ This program decides whether databases survive that. It
    changes every row, opens it again, reads all of its files to the end as for
    a copy, and after a clean unmount opens it once more with an older program;
 4. **goes on** from some of them: the power goes a second time while the
-   database is being put right, or somebody goes back to the last release in
-   between;
+   database is being put right (ten minutes after the first, for a server is
+   up again only some time after it lost its power, or at once, as after a
+   kill), or somebody goes back to the last release in between;
 5. **says** for each whether the database is right, refused or wrong.
 
 It knows nothing of the program's insides but the format of a volume, so it
@@ -32,8 +33,8 @@ It is a module of its own (`GOWORK=off`). From the repository's root:
 
 | | |
 |---|---|
-| `make torn` | the short run, some 3,000 states: what `make integration` runs as its suite `torn` |
-| `make torn TORN=-full` | all workloads with all settings, some 260,000 states |
+| `make torn` | the short run, some 4,000 states: what `make integration` runs as its suite `torn` |
+| `make torn TORN=-full` | all workloads with all settings, some 400,000 states |
 | `make torn TORN='-full -only "^large, WAL FULL 4096"'` | some of it (`-list` shows the names) |
 | `make torn TORN='-full -keep /some/folder'` | keep the first bad states of each kind in a new folder; each is printed with the line that judges it again |
 | `make torn TORN='-state /some/folder/017-small-WAL-FULL-4096'` | one kept state again, with all there is to say about it |
@@ -50,17 +51,24 @@ forward again:
 - it must read every volume after the judged program was done with it;
 - each fourth state that is right goes to the old program first and to the
   judged one after that. What the old one wrote must be there, and what the
-  judged one had kept for itself, which is out of date by then, does no harm;
+  judged one had kept for itself, which is out of date by then, does no harm.
+  What the old one loses by itself, without a word, isn't asked for;
 - where the judged program keeps a file of its own in the ciphertext folder,
   the old one goes on from some of the states and is cut again in the middle
   of its work. The judged one may refuse what comes of that, for nothing
-  protected those writes, but it must not get it wrong. The files that the
+  protected those writes, but it must not get it wrong. (A transaction that
+  the first cut could have taken as well may be gone. And what is wrong for
+  the old one alone too was lost in its own session.) The files that the
   old one changed are ten minutes younger than the rest, as long as it takes
   at least to install another release. The same right after the cut has a
   table of its own and doesn't count: a program that goes by the times of
   files can't tell then who wrote last;
 - it must not have right what the judged program refuses (`-expect safe`);
-- the report compares the number of syncs.
+- the report compares the number of syncs, for each kind of step, and a safe
+  program may not make more than is promised (`promised` in `report.go`): one
+  more for each sync of a log and each time it begins again; for a journal none
+  with `FULL` and one with `NORMAL`, and as many as there were for it already
+  when a transaction doesn't fit into SQLite's memory.
 
 Everything runs in a user, mount and process namespace of its own, on a file
 system in memory. Nothing is left behind, whatever ends it. It needs FUSE,
@@ -82,9 +90,9 @@ gigabyte of memory, the full one up to ten.
 | stuck | no answer in a minute; counted as wrong. The report says what each thread of the program and of SQLite was waiting for |
 
 What is expected (`-expect`): of a **safe** program that no state with pages
-of 4,096 bytes and more is refused, broken or wrong, and none with smaller
-pages wrong or broken. Of **today**'s that some are refused, or this judge is
-blind. `auto`, the default, takes a program for safe when it keeps an undo
+of 4,096 bytes and more is refused, broken or wrong, none with smaller pages
+wrong or broken, and no step makes more syncs than promised. Of **today**'s that
+some are refused, or this judge is blind. `auto`, the default, takes a program for safe when it keeps an undo
 log for SQLite's files (it has `-xbin-no-undo`). The exit code is 1 when it
 isn't as expected.
 

@@ -5,11 +5,9 @@ package broker
 // say so, and have everything else byte for byte.
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"maps"
 	"math/rand/v2"
 	"net/http"
@@ -96,16 +94,6 @@ func damage(t *testing.T, cipher string, n, block, m int) {
 	if err != nil || done != 2 {
 		t.Fatalf("damaged %d of 2: %v", done, err)
 	}
-}
-
-// logged has what is logged from now on.
-func logged(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var log bytes.Buffer
-	was := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	t.Cleanup(func() { slog.SetDefault(was) })
-	return &log
 }
 
 // fillAndDamage puts files into volume k and then damages two of them: a block

@@ -68,6 +68,7 @@ type worker struct {
 	old     *program // that of the last release; nil: there is none
 	after   bool     // the old one reads the volume afterwards
 	back    bool     // it also has the state first, as when somebody goes back to the last release
+	itsOwn  bool     // the state comes from a session of the old one (goBack)
 	compare bool     // it mustn't have right what this one refuses
 	kind    helperKind
 	h       *helper
@@ -258,12 +259,21 @@ func (w *worker) judge(files []stateFile, e *expect, twins []map[string][]byte) 
 			}
 		}
 	}
-	if w.compare && w.old != nil && w.prog != nil && (v.kind == refused || v.kind == broken) {
-		ok, err := w.oldHasIt(files, e, dir, "cipher4")
+	if w.itsOwn && v.kind == wrong {
+		old, err := w.oldHasIt(files, e, dir, "cipher5")
 		if err != nil {
 			return v, err
 		}
-		if ok {
+		if old.kind == wrong { // nobody brings it back
+			v.text = "the old program lost it by itself: " + v.String()
+			v.kind, v.where = refused, "lost by the old program"
+		}
+	} else if w.compare && w.old != nil && w.prog != nil && (v.kind == refused || v.kind == broken) {
+		old, err := w.oldHasIt(files, e, dir, "cipher4")
+		if err != nil {
+			return v, err
+		}
+		if old.kind == right {
 			v.text = "the old program has this right, this one doesn't: " + v.String()
 			v.kind, v.where = wrong, "compared with the old program"
 		}
@@ -276,34 +286,41 @@ func (e *expect) shaky() bool {
 	return slices.ContainsFunc(e.Databases, func(d expectDB) bool { return d.Set.shaky() })
 }
 
-// oldHasIt puts a state into dir/name for the old program, and reports whether
-// all is right with that. It leaves what the old one made of it.
-func (w *worker) oldHasIt(files []stateFile, e *expect, dir, name string) (bool, error) {
+// oldHasIt puts a state into dir/name for the old program and answers what comes
+// of it, right only if all is. It leaves what the old one made of the state.
+func (w *worker) oldHasIt(files []stateFile, e *expect, dir, name string) (v verdict, err error) {
 	cipher, view := filepath.Join(dir, name), filepath.Join(dir, name+"-view")
 	if err := errors.Join(put(files, cipher), os.Mkdir(view, 0o700)); err != nil {
-		return false, err
+		return v, err
 	}
 	if _, err := w.mount(w.old, cipher, view); err != nil {
-		return false, nil
+		return verdict{kind: refused, where: "mount"}, nil
 	}
-	v := w.databases(view, e)
-	return w.unmount() == nil && v.kind == right, nil
+	v = w.databases(view, e)
+	if w.unmount() != nil && v.kind == right {
+		v = verdict{kind: refused, where: "unmount"}
+	}
+	return v, nil
 }
 
 // backAndForth lets the old program have a state first: after the cut somebody
 // went back to the last release, used the database if that could, and came
 // forward again. What the program under test had kept for itself is out of date
 // then and must do no harm. What the old one brought back and wrote has to be
-// there; where it couldn't, this one has to do what it does without that.
+// there; where it couldn't open the database, this one has to do what it does
+// without that. Two things can't be asked. Where the old one lost something by
+// itself, that is written down: nobody brings it back. And where it failed while
+// it changed each row, there and back, it may have done the first of the two.
 func (w *worker) backAndForth(files []stateFile, e *expect, dir string) (v verdict, err error) {
 	const name = "cipher3"
-	had, err := w.oldHasIt(files, e, dir, name)
+	old, err := w.oldHasIt(files, e, dir, name)
 	if err != nil {
 		return v, err
 	}
 	v = verdict{kind: right}
-	if !had && e.shaky() {
-		return v, nil // whatever comes now may be SQLite's own doing
+	had := old.kind == right
+	if !had && e.shaky() || old.kind == wrong || old.kind == broken || strings.HasPrefix(old.where, changing) {
+		return v, nil // whatever comes now may be SQLite's own doing, or is the old one's
 	}
 	cipher, view := filepath.Join(dir, name), filepath.Join(dir, "view3")
 	if err := os.Mkdir(view, 0o700); err != nil {
@@ -567,6 +584,9 @@ const (
 	myLength = 3000
 )
 
+// changing is the last thing that the judge does with a database.
+const changing = "change each row"
+
 // database judges one: what is in it, and whether it can be used. Every other
 // time somebody only reads it at first, and closes it.
 func (w *worker) database(path string, d *expectDB) (v verdict, content string) {
@@ -607,7 +627,7 @@ func (w *worker) database(path string, d *expectDB) (v verdict, content string) 
 	for _, by := range []int64{1, -1} {
 		if rp := w.ask(request{Do: "change", Conn: "j", Size: by}); rp.Err != "" {
 			w.ask(request{Do: "close", Conn: "j"})
-			return w.failed("change each row", path, rp), content
+			return w.failed(changing, path, rp), content
 		}
 	}
 	if rp := w.ask(request{Do: "close", Conn: "j"}); rp.Err != "" {

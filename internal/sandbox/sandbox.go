@@ -759,12 +759,18 @@ type HoldSpec struct {
 // Init makes this hold no hold at all but the one run that CREATES the
 // volume: `gocryptfs -init` on Cipher — which must be an empty directory —
 // in the hold's namespaces, and nothing is mounted (sandbox.InitVolume).
+//
+// Finishes: this gocryptfs keeps an undo log for SQLite's files
+// (hack/gocryptfs-patches/0010), and on SIGUSR2 takes it away and ends
+// (Hold.End). NoUndo: it is to keep none.
 type HoldVolume struct {
-	Cipher string   `json:"cipher"`
-	Bin    string   `json:"bin"`
-	Init   bool     `json:"init,omitempty"`
-	Key    *os.File `json:"-"`
-	KeyFD  int      `json:"keyFd,omitempty"` // Key's number in the init (Launch fills it)
+	Cipher   string   `json:"cipher"`
+	Bin      string   `json:"bin"`
+	Init     bool     `json:"init,omitempty"`
+	NoUndo   bool     `json:"noUndo,omitempty"`
+	Finishes bool     `json:"-"`
+	Key      *os.File `json:"-"`
+	KeyFD    int      `json:"keyFd,omitempty"` // Key's number in the init (Launch fills it)
 }
 
 // HoldOverlay is one named overlay of a stack. Upper and Work are

@@ -68,7 +68,10 @@ func real(m *Manager) *gocryptfs {
 
 func soon() time.Time { return time.Now().Add(time.Minute) }
 
-const xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
+const (
+	xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
+	undoFlags = xbinFlags + " -xbin-no-undo"
+)
 
 // What a volume's gocryptfs is started with: xbin's flags where it has them,
 // the pipes at the numbers it is told, sixteen processors at most, and none of
@@ -94,9 +97,14 @@ func TestWhatAVolumesGocryptfsGets(t *testing.T) {
 		{xbinFlags, true, false, 64, "-q -passfile /dev/stdin -xbin-single-tenant -xbin-stop-fd 3 -xbin-event-fd 4", "as it was"},
 		{xbinFlags, false, true, 64, "-q -passfile /dev/stdin -ro -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
 		{"-xbin-event-fd", false, false, 64, "-q -passfile /dev/stdin -xbin-event-fd 3", "16"},
+		{undoFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{"off " + undoFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-no-undo -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{"off " + xbinFlags, false, false, 64, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
 	} {
 		runtime.GOMAXPROCS(c.has)
-		m, runs := standIn(t, c.flags, "exit 0")
+		flags, off := strings.CutPrefix(c.flags, "off ")
+		t.Setenv("XBIN_VOLUME_UNDO", map[bool]string{false: "", true: "off"}[off])
+		m, runs := standIn(t, flags, "exit 0")
 		if _, err := real(m).start(View{ScopeKey: "apps~x", Name: "db", Cipher: "/c", Dir: "/m", Password: "pw", SingleTenant: c.singleTenant, ReadOnly: c.readOnly}, soon()); err != nil {
 			t.Fatal(err)
 		}

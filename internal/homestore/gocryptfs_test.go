@@ -47,6 +47,44 @@ func TestCheckGocryptfs(t *testing.T) {
 	}
 }
 
+// A gocryptfs that keeps an undo log for SQLite's files is asked to finish it
+// when a home ends, and told to keep none where the operator wants that; one that
+// knows nothing of it is neither.
+func TestVolumeUndo(t *testing.T) {
+	const flags = `echo "      --xbin-fuse-fd    Serve an inherited FUSE fd"`
+	for _, c := range []struct {
+		script, env      string
+		finishes, noUndo bool
+	}{
+		{flags, "", false, false},
+		{flags, "off", false, false},
+		{flags + `; echo "      --xbin-no-undo    Keep no undo log"`, "", true, false},
+		{flags + `; echo "      --xbin-no-undo    Keep no undo log"`, "off", true, true},
+	} {
+		t.Setenv("XBIN_VOLUME_UNDO", c.env)
+		s, f := newTestStore(t, func(o *Options) { o.Gocryptfs = fakeBin(t, c.script) })
+		if err := s.Probe(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Create(acct("ada")); err != nil {
+			t.Fatal(err)
+		}
+		l, err := s.Acquire(acct("ada"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.Release()
+		for i, h := range f.all() { // the probe's, and hers
+			if v := h.spec.Volume; v.Finishes != c.finishes || v.NoUndo != c.noUndo {
+				t.Errorf("%q, XBIN_VOLUME_UNDO=%s: hold %d has %+v", c.script, c.env, i, *v)
+			}
+		}
+		if n := len(f.all()); n != 2 {
+			t.Errorf("%d holds were started, want 2", n)
+		}
+	}
+}
+
 // The repo's own build has the mode (skipped where there is no binary).
 func TestCheckGocryptfsRealBinary(t *testing.T) {
 	bin := os.Getenv("XBIN_GOCRYPTFS")

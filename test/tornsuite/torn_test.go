@@ -7,7 +7,7 @@
 //
 // Needs gocryptfs (XBIN_GOCRYPTFS, else bin/gocryptfs), FUSE, user namespaces
 // and seccomp, and skips without, saying what is missing. The full run, some
-// 260,000 states, is `make torn TORN=-full`.
+// 400,000 states, is `make torn TORN=-full`.
 package tornsuite
 
 import (

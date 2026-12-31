@@ -23,15 +23,14 @@ func unreadables(t *testing.T, b *Broker, p auth.Principal) (as []Alert) {
 	return as
 }
 
-// logged runs do and answers what it wrote into xbind's log.
-func logged(t *testing.T, do func()) string {
+// logged has what is logged from now on.
+func logged(t *testing.T) *bytes.Buffer {
 	t.Helper()
-	var b bytes.Buffer
+	var log bytes.Buffer
 	was := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&b, nil)))
-	defer slog.SetDefault(was)
-	do()
-	return b.String()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(was) })
+	return &log
 }
 
 // A file of an encrypted volume that can't be read is told to the admins with
@@ -74,19 +73,21 @@ func TestUnreadableFileAlert(t *testing.T) {
 		// whose it is can't be said: it could be a person's
 		{"apps~gone", lost("her diary.txt"), "A file of apps~gone can't be read (resource db)." + whole, "", "", []string{"of=apps~gone file=db"}},
 		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x/"}, {Kind: "mended", Path: "x/"}, {Kind: "turned", Path: "y"}, {Kind: "turned"}}, "", "", "",
-			[]string{"SQLite puts it right", "are back", "are back", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
+			[]string{"SQLite puts it right", "is whole again", "is whole again", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
+		{"apps~calendar", []resenc.Event{{Kind: "cut", Path: "x-wal", Block: 5}, {Kind: "left", Path: "x-wal"}, {Kind: "left"}, {Kind: "unprotected"}, {Kind: "unprotected", Path: "x-wal"}}, "", "", "",
+			[]string{"file=db/x-wal block=5", "the database may refuse to open", "until the volume is mounted again", "file=db block=0", "no undo log"}},
+		{partition("main"), []resenc.Event{{Kind: "cut", Path: "her diary.db-wal"}}, "", "", "", []string{"what was synced is there"}},
 	} {
 		b := testBroker(t)
 		if err := b.notePartitionNS(nsID{scope: "apps/calendar", dep: "main", pkey: ada}, nsPartition{User: "ada", UID: strings.TrimPrefix(ada, "u-")}); err != nil {
 			t.Fatal(err)
 		}
-		log := logged(t, func() {
-			for _, e := range c.say {
-				e.ScopeKey, e.Name = c.volume, "db"
-				b.volumeEvent(e)
-			}
-		})
-		lines := strings.SplitAfter(log, "\n")
+		log := logged(t)
+		for _, e := range c.say {
+			e.ScopeKey, e.Name = c.volume, "db"
+			b.volumeEvent(e)
+		}
+		lines := strings.SplitAfter(log.String(), "\n")
 		lines = lines[:len(lines)-1]
 		if len(lines) != len(c.log) {
 			t.Errorf("%s, %+v: %d lines in the log, want %d:\n%s", c.volume, c.say, len(lines), len(c.log), log)
@@ -106,7 +107,7 @@ func TestUnreadableFileAlert(t *testing.T) {
 		if len(as) != 1 || as[0].Message != c.text || as[0].Tile != c.tile || as[0].Deployment != c.dep || as[0].Level != "warn" || as[0].System {
 			t.Errorf("%s, %+v: the alerts are\n  %+v\nwant\n  %s (tile %q, deployment %q)", c.volume, c.say, as, c.text, c.tile, c.dep)
 		}
-		if !strings.HasPrefix(c.volume, "apps~calendar") && strings.Contains(log+fmt.Sprint(as), "her ") {
+		if !strings.HasPrefix(c.volume, "apps~calendar") && strings.Contains(log.String()+fmt.Sprint(as), "her ") {
 			t.Errorf("a person's file is named: %s%+v", log, as)
 		}
 	}
@@ -118,11 +119,11 @@ func TestUnreadableFilesHideNoOthers(t *testing.T) {
 	b := testBroker(t)
 	root := auth.Principal{Owner: true}
 	say := func(dirKey string, n int) (lines int) {
-		return strings.Count(logged(t, func() {
-			for i := range n {
-				b.volumeEvent(resenc.Event{ScopeKey: dirKey, Name: "db", Kind: resenc.Unreadable, Path: fmt.Sprint("f", i)})
-			}
-		}), "\n")
+		log := logged(t)
+		for i := range n {
+			b.volumeEvent(resenc.Event{ScopeKey: dirKey, Name: "db", Kind: resenc.Unreadable, Path: fmt.Sprint("f", i)})
+		}
+		return strings.Count(log.String(), "\n")
 	}
 	want := func(texts ...string) (as []Alert) {
 		t.Helper()

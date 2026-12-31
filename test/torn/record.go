@@ -11,13 +11,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
@@ -40,13 +44,14 @@ const (
 	opRename                // name in dir is now name2 in dir2
 	opAttr                  // mode
 	opXattr                 // the extended attribute name is now data (nil: gone)
+	opTime                  // its time became the present one, by a call for that
 	opSync                  // fsync or fdatasync (data is true) of a file
 	opSyncDir               // fsync of a folder
 	opSyncAll               // syncfs or sync: everything
 )
 
 func (k opKind) String() string {
-	return [...]string{"write", "length", "allocate", "create", "mkdir", "symlink", "link", "unlink", "rmdir", "rename", "mode", "xattr", "sync", "sync of folder", "sync of everything"}[k]
+	return [...]string{"write", "length", "allocate", "create", "mkdir", "symlink", "link", "unlink", "rmdir", "rename", "mode", "xattr", "time", "sync", "sync of folder", "sync of everything"}[k]
 }
 
 // op is one recorded call. Files and folders have numbers of our own, given
@@ -157,6 +162,13 @@ func (r *recorder) adopt() ([]op, error) {
 		}
 		o.file = r.born(st.Ino)
 		made = append(made, o)
+		xattrs, err := xattrsOf(p)
+		if err != nil {
+			return err
+		}
+		for _, k := range slices.Sorted(maps.Keys(xattrs)) {
+			made = append(made, op{kind: opXattr, file: o.file, name: k, data: []byte(xattrs[k])})
+		}
 		if o.kind == opCreate && st.Size > 0 {
 			b, err := os.ReadFile(p)
 			if err != nil {
@@ -167,6 +179,31 @@ func (r *recorder) adopt() ([]op, error) {
 		return nil
 	})
 	return made, err
+}
+
+// xattrsOf is the attributes of a file or folder that a program may set.
+func xattrsOf(path string) (map[string]string, error) {
+	names := make([]byte, 64<<10)
+	n, err := unix.Llistxattr(path, names)
+	if errors.Is(err, unix.EOPNOTSUPP) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, &os.PathError{Op: "list the attributes of", Path: path, Err: err}
+	}
+	xs := map[string]string{}
+	for _, k := range strings.Split(string(names[:n]), "\x00") {
+		if !strings.HasPrefix(k, "user.") {
+			continue
+		}
+		v := make([]byte, 64<<10)
+		n, err := unix.Lgetxattr(path, k, v)
+		if err != nil {
+			return nil, &os.PathError{Op: "read the attribute " + k + " of", Path: path, Err: err}
+		}
+		xs[k] = string(v[:n])
+	}
+	return xs, nil
 }
 
 // serve mounts the recording file system at dir; stop takes it away again.
@@ -451,7 +488,7 @@ func (n *recNode) Setattr(ctx context.Context, h fs.FileHandle, in *fuse.SetAttr
 	}
 	atime, aok := in.GetATime()
 	mtime, mok := in.GetMTime()
-	if aok || mok { // times are nothing we judge
+	if aok || mok {
 		ts := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Nsec: unix.UTIME_OMIT}}
 		if aok {
 			ts[0], _ = unix.TimeToTimespec(atime)
@@ -462,6 +499,12 @@ func (n *recNode) Setattr(ctx context.Context, h fs.FileHandle, in *fuse.SetAttr
 		if err := unix.UtimesNanoAt(unix.AT_FDCWD, p, ts, 0); err != nil {
 			return fs.ToErrno(err)
 		}
+	}
+	if mok { // a program may go by it (stateFile.later)
+		if d := time.Since(mtime); d.Abs() > time.Minute {
+			n.r.fail("%s was given another time than the present one", p)
+		}
+		n.r.add(op{kind: opTime, file: n.id()})
 	}
 	if size, ok := in.GetSize(); ok {
 		f, ok := h.(*recFile)

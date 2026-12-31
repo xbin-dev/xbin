@@ -124,7 +124,7 @@ type file struct {
 	entry int // the last call that changed its entry in the journal
 	grew  int // the last write since the sync that made it longer or filled a hole; -1: none
 
-	wrote  int  // the first call of the recording that made it or changed what is in it; -1: none
+	wrote  int  // the first call of the recording that made it or changed what is in it, or its time; -1: none
 	marked bool // the time of that is on the disk: it was synced since
 }
 
@@ -292,7 +292,7 @@ func (d *disk) step() {
 		f.entry = at
 		return
 	}
-	if f.wrote < 0 && (o.kind == opWrite || o.kind == opSetSize) {
+	if f.wrote < 0 && (o.kind == opWrite || o.kind == opSetSize || o.kind == opTime) {
 		f.wrote = at
 	}
 	switch o.kind {
@@ -300,7 +300,7 @@ func (d *disk) step() {
 		f.write(at, o.off, o.data)
 	case opSetSize:
 		f.setSize(at, o.size)
-	case opAlloc:
+	case opAlloc, opTime:
 		f.entry = at
 	case opAttr, opXattr:
 		f.entry = at
@@ -342,7 +342,7 @@ func (d *disk) treeAt(journal int) tree {
 // at once. (Those of writes come later, at a time of their own.)
 func (o *op) journaled() bool {
 	switch o.kind {
-	case opSetSize, opAlloc, opAttr, opXattr:
+	case opSetSize, opAlloc, opAttr, opXattr, opTime:
 		return true
 	}
 	return o.names()

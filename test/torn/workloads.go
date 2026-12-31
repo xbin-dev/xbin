@@ -15,6 +15,7 @@ import (
 type workload struct {
 	name     string
 	fromInit bool // the volume's own making is recorded too
+	spills   bool // it has transactions that don't fit into SQLite's memory
 	run      func(s *session)
 	sets     func() []setting // the settings of a full run
 	quick    []setting        // those of a short one
@@ -23,11 +24,14 @@ type workload struct {
 }
 
 var (
-	deleteFull  = setting{Journal: "DELETE", Sync: "FULL", Page: 4096}
-	persistFull = setting{Journal: "PERSIST", Sync: "FULL", Page: 4096}
-	walFull     = setting{Journal: "WAL", Sync: "FULL", Page: 4096}
-	walNormal   = setting{Journal: "WAL", Sync: "NORMAL", Page: 4096}
+	deleteFull   = setting{Journal: "DELETE", Sync: "FULL", Page: 4096}
+	truncateFull = setting{Journal: "TRUNCATE", Sync: "FULL", Page: 4096}
+	persistFull  = setting{Journal: "PERSIST", Sync: "FULL", Page: 4096}
+	walFull      = setting{Journal: "WAL", Sync: "FULL", Page: 4096}
+	walNormal    = setting{Journal: "WAL", Sync: "NORMAL", Page: 4096}
 )
+
+func (s setting) normal() setting { s.Sync = "NORMAL"; return s }
 
 func (s setting) with(page int) setting { s.Page = page; return s }
 
@@ -71,51 +75,83 @@ func only(sets ...setting) func() []setting { return func() []setting { return s
 
 var workloads = []*workload{
 	{name: "small", run: small, sets: everySetting, quick: []setting{
-		deleteFull, {Journal: "TRUNCATE", Sync: "FULL", Page: 4096}, persistFull,
+		deleteFull, truncateFull, persistFull,
 		walFull, walNormal, deleteFull.with(1024), walFull.with(1024), walFull.with(65536),
 	}},
-	{name: "large", run: large, sets: everySetting, quick: []setting{deleteFull, walFull}},
-	{name: "first large", run: firstLarge, sets: some(deleteFull, setting{Journal: "TRUNCATE", Sync: "FULL"}, persistFull, walFull), quick: []setting{deleteFull}},
+	{name: "large", run: large, spills: true, sets: everySetting, quick: []setting{deleteFull, walFull}},
+	{name: "first large", run: firstLarge, spills: true, sets: some(deleteFull, truncateFull, persistFull, walFull, deleteFull.normal(), truncateFull.normal(), persistFull.normal(), walNormal), quick: []setting{deleteFull}},
+	{name: "free pages", run: freePages, spills: true, sets: some(deleteFull, persistFull, walFull, deleteFull.normal(), walNormal), quick: []setting{deleteFull}},
+	{name: "killed backend", run: killedBackend, spills: true, sets: some(deleteFull, persistFull, walFull, deleteFull.normal(), walNormal), quick: []setting{walFull}},
 	{name: "size limit", run: sizeLimit, sets: some(persistFull.limited(), walFull.limited(), walNormal.limited()), quick: []setting{persistFull.limited(), walFull.limited()},
 		today: "a log that SQLite cuts to its limit loses its last block for a moment, and a commit that was told as done with it"},
 	{name: "checkpoints", run: checkpoints, sets: some(walFull, walNormal), quick: []setting{walNormal}},
-	{name: "shrinking", run: shrinking, sets: some(deleteFull, setting{Journal: "TRUNCATE", Sync: "FULL"}, walFull, walNormal), quick: []setting{deleteFull},
+	{name: "used log", run: usedLog, sets: some(walFull, walNormal)},
+	{name: "shrinking", run: shrinking, sets: some(deleteFull, truncateFull, deleteFull.normal(), truncateFull.normal(), walFull, walNormal), quick: []setting{deleteFull},
 		known: "a file that is cut in the middle of a block loses the beginning of that block for a moment"},
 	{name: "two processes", run: twoProcesses, sets: some(deleteFull, persistFull, walFull, walNormal)},
 	{name: "two databases", run: twoDatabases, sets: some(deleteFull, walFull, walNormal)},
 	{name: "other files", run: otherFiles, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 	{name: "agent", run: agent, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
 	{name: "new folder", run: newFolder, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
+	{name: "folder of an earlier mount", run: earlierFolder, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
 	{name: "long name", run: longName, sets: only(deleteFull, walFull), quick: []setting{deleteFull}},
 	{name: "new volume", fromInit: true, run: newVolume, sets: only(deleteFull, walFull), quick: []setting{walFull}},
 }
 
 // reopen is what the next start does with a database after a cut: whoever
 // opens it first has it put right, and goes on. A second cut may come at any
-// moment of that.
-var reopen = &workload{name: "cut again", run: useAgain}
+// moment of that. The next start is ten minutes after the first cut, as a server
+// takes some until it has its power back and is up. A program that goes by the
+// times of files has to know then that what it put right itself, before the
+// second cut, isn't the work of another.
+//
+// reopenAtOnce is right after it, as when only the program was killed.
+var (
+	reopen       = &workload{name: "cut again", run: useAgain}
+	reopenAtOnce = &workload{name: "cut again at once", run: useAgain}
+)
 
 // The same with the old program: after the cut somebody went back to the last
 // release, and then the power went once more. What the program under
 // test had kept for itself is out of date and in the way. The old one's own
 // writes were never protected, so a refusal is no fault here.
 //
+// What was safe from a power cut before the first one has to be there after the
+// second. A transaction that was not, but happened to be all on the disk, may be
+// gone again: the old program shows it, but the first thing it writes goes into
+// the block that the transaction ends in. If that can't be read then, nobody can
+// say whether it was the first cut that broke it, and the transaction never
+// came to its end, or the second.
+//
 // goBack is ten minutes after the first cut, as long as it takes at least to
 // install another release. goBackAtOnce is right after it, for a program that
 // goes by the times of files can't tell then who wrote last. What comes of
 // that is reported and nothing more.
 var (
-	goBack       = &workload{name: "cut again, old program", run: useAgain}
-	goBackAtOnce = &workload{name: "cut again, old program at once", run: useAgain}
+	goBack       = &workload{name: "cut again, old program", run: useAsFound}
+	goBackAtOnce = &workload{name: "cut again, old program at once", run: useAsFound}
 )
 
-func useAgain(s *session) {
+// useAsFound is useAgain for the old program, which may have lost something
+// right away without a word: what follows says nothing about the judged one.
+func useAsFound(s *session) { useEach(s, true) }
+
+func useAgain(s *session) { useEach(s, false) }
+
+func useEach(s *session, asFound bool) {
 	for _, d := range s.dbs {
 		if dir := filepath.Dir(d.path); dir != "." { // it may be there or not
 			s.fileStep("make a folder", request{Do: "mkdir", Path: dir})
 		}
 		c := s.open(0, d.path)
 		c.run("first read", "SELECT count(*) FROM sqlite_schema")
+		if asFound {
+			rp, err := c.h.must(request{Do: "dump", Conn: c.name})
+			check(err)
+			if was := d.bounds[len(d.bounds)-1].Content; rp.Text != was {
+				check(fmt.Errorf("the old program finds %s, not %s", rp.Text, was))
+			}
+		}
 		c.tx("small commit", "CREATE TABLE after_the_cut(id INTEGER PRIMARY KEY, v TEXT)", "INSERT INTO after_the_cut(v) VALUES('one')")
 		c.tx("small commit", "INSERT INTO after_the_cut(v) VALUES('two')")
 		c.close()
@@ -192,6 +228,56 @@ func firstLarge(s *session) {
 	c := s.open(0, "t.db", "cache_size=5")
 	c.tx("large first commit", append(slices.Clone(schema), fill(1, rows, size), add("one"))...)
 	c.tx("small commit", change(1, 50))
+	c.close()
+}
+
+// freePages removes most rows and then fills the pages that are free with a
+// transaction that doesn't fit into SQLite's memory. The journal has nothing of
+// such a page, for nothing was in it.
+func freePages(s *session) {
+	rows, size := rowsFor(s.set, 24)
+	c := s.open(0, "t.db", "cache_size=5")
+	c.tx("make tables", append(slices.Clone(schema), fill(1, rows, size))...)
+	c.tx("most rows go", fmt.Sprintf("DELETE FROM a WHERE id>%d", rows/4))
+	s.rest()
+	c.tx("small commit", change(1, 9))
+	c.undone("rollback of a large one", fill(rows+1, rows/2, size))
+	c.tx("large commit", fill(2*rows+1, rows/2, size))
+	c.tx("small commit", change(2, 9), add("end"))
+	c.close()
+}
+
+// killedBackend: a process is killed while it writes a large transaction. What
+// it leaves, a journal or a log with a part of that in it, the next one puts
+// right and goes on with.
+func killedBackend(s *session) {
+	rows, size := rowsFor(s.set, 20)
+	c := s.open(0, "t.db", "cache_size=5")
+	c.tx("make tables", append(slices.Clone(schema), fill(1, rows, size))...)
+	s.rest()
+	for i := range 2 {
+		c.tx("small commit", change(3*i, 50), add("before"))
+		c.killed("a kill in a large one", change(3*i+1, 1))
+		c = s.open(0, "t.db")
+		c.tx("small commit after the kill", change(3*i+2, 50), add("after"))
+		c.tx("small commit after the kill", add("again"))
+	}
+	c.close()
+}
+
+// usedLog goes through the same log over and over: what is left in it from
+// before lies behind each commit, and most often begins in the same block.
+func usedLog(s *session) {
+	c := s.open(0, "t.db", "wal_autocheckpoint=0")
+	c.tx("make tables", append(slices.Clone(schema), fill(1, 60, 100))...)
+	s.rest()
+	for i := range 4 {
+		for k := range 4 - i {
+			c.tx("small commit", change(4*i+k, 9), add(strings.Repeat("x", 700*i)))
+		}
+		c.run("checkpoint", "PRAGMA wal_checkpoint(RESTART)")
+	}
+	c.tx("small commit", add("last"))
 	c.close()
 }
 
@@ -363,6 +449,21 @@ func newFolder(s *session) {
 	s.fileStep("make a folder", request{Do: "mkdir", Path: "new"})
 	s.fileStep("rename the folder", request{Do: "rename", Path: "new", To: "data"})
 	s.fileStep("make a folder", request{Do: "mkdir", Path: "data/deep"})
+	newDatabase(s, "data/deep/t.db")
+}
+
+// earlierFolder is a database in folders that were made just before the volume
+// was unmounted and mounted again, as xbind does when nobody uses it. They
+// aren't on the disk yet, and the program that serves the volume now can't know
+// that.
+func earlierFolder(s *session) {
+	s.rest()
+	s.fileStep("make a folder", request{Do: "mkdir", Path: "data"})
+	s.fileStep("make a folder", request{Do: "mkdir", Path: "data/deep"})
+	if s.prog != nil {
+		s.unmount()
+		s.mount()
+	}
 	newDatabase(s, "data/deep/t.db")
 }
 
