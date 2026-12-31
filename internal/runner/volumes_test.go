@@ -216,13 +216,27 @@ func TestAGuestStartsBesideNobody(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g := newVolRig(t, vmMan, "db")
 			g.up()
-			slowToEnd(g.r.engine, g.r.state("apps/x").cur)
+			// g1 ends once the next version has its volumes, and could start
+			ends, asked := make(chan struct{}), 0
+			first, stop, told := g.r.state("apps/x").cur, g.r.engine.stop, g.vs.told
+			g.r.engine.stop = func(inst *instance, d time.Duration) {
+				if inst == first {
+					<-ends
+				}
+				stop(inst, d)
+			}
+			g.vs.told = func(what string) {
+				told(what)
+				if asked++; asked == 2 { // (asked before it is built, too: nothing serves)
+					close(ends)
+				}
+			}
 			begins(g)
 			waitFor(t, "the stop to begin", func() bool { return g.r.state("apps/x").idle() })
 			if got := g.ensure(); got != "g2" {
 				t.Fatalf("the next request is answered %s", got)
 			}
-			g.expectLog([]string{asks, bld, asks, sp(1), st(2)}, false) // (asked before it is built, too: nothing serves)
+			g.expectLog([]string{asks, bld, asks, sp(1), st(2)}, false)
 			g.end()
 		})
 	}

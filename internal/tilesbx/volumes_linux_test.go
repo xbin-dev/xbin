@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/sandbox/agentcore"
+	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
 )
 
 // mounting is a definition of a sandbox with the tile's two resources mounted.
@@ -94,6 +96,7 @@ func TestAFailedStartLetsItsVolumesGo(t *testing.T) {
 		// (a sandbox that didn't come up is an answer, its state says why)
 		"it can't be launched": {func(fe *fakeEnv) { fe.l.fail = errors.New("fork failed") }, http.StatusOK},
 		"it never answers": {func(fe *fakeEnv) {
+			fe.l.mod = func(o *agentcore.Options) { o.Configure = func(proto.Config) error { return nil } } // it waits for a config
 			fe.m.readyWait = func(r *run) time.Duration { return 0 }
 		}, http.StatusOK},
 		"it is stopped as it starts": {func(fe *fakeEnv) {
