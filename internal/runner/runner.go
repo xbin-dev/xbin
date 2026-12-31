@@ -91,8 +91,8 @@ type instance struct {
 	// its place, and it goes on with what it answers, for ten seconds and
 	// thirty more; or it is about to be stopped.
 	left    atomic.Bool
-	answers answering // the requests it is answering that are lost with it (linger.go)
-	lone    func()    // ends the turn of a start that has the room to itself (together_room.go); nil: it has none
+	answers answering              // the requests it is answering that are lost with it (linger.go)
+	lone    atomic.Pointer[func()] // ends the turn of a start that has the room to itself (together_room.go); nil: it has none. A stop asks for it while the start is still given it
 }
 
 type state struct {

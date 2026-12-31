@@ -614,7 +614,10 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 // may not (notTogether).
 func (r *Runner) awaitTogether(s *state, inst *instance) error {
 	s.mu.Lock()
-	inst.lone, s.tog.lone = s.tog.lone, nil // together_room.go
+	if done := s.tog.lone; done != nil { // together_room.go
+		inst.lone.Store(&done)
+		s.tog.lone = nil
+	}
 	m, others, err := r.arrive(s, up)
 	s.mu.Unlock()
 	if m == nil || r.tog.passes(m) {

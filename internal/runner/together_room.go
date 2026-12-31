@@ -101,7 +101,7 @@ func (s *state) keepLone(done func()) (turnOver func()) {
 
 // letNext ends inst's turn, if it has one.
 func (inst *instance) letNext() {
-	if inst.lone != nil {
-		inst.lone()
+	if done := inst.lone.Load(); done != nil {
+		(*done)()
 	}
 }
