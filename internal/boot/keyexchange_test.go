@@ -110,11 +110,12 @@ func TestOutgoingKeyExchange(t *testing.T) {
 	}
 }
 
-// Nothing of ours names curves, or sets a switch of Go's that takes the hybrid
-// away: such a list stays as it is while the library's moves on.
+// Nothing of ours names curves, or a version of TLS that is the last (only TLS 1.3
+// has the hybrid), or sets a switch of Go's that takes it away: such a list stays
+// as it is while the library's moves on.
 func TestNobodyNamesCurves(t *testing.T) {
 	root := filepath.Join("..", "..")
-	names := regexp.MustCompile(`\bCurvePreferences\b|\btls(secp)?mlkem=|\btlskex=`)
+	names := regexp.MustCompile(`\bCurvePreferences\b|\bMaxVersion\b|\btls(secp)?mlkem=|\btlskex=`)
 	godebug := regexp.MustCompile(`(?m)^godebug\b|^//go:debug\b`)
 	seen := 0
 	for _, dir := range []string{"cmd", "internal", "sdk", "relay", "builtin-tiles", "builtin-templates", "examples", "workspace-template"} {
