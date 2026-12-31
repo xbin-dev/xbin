@@ -68,6 +68,17 @@ describe('the pins of Go', { concurrency: true }, () => {
       assert.equal(!r.failed, ok, `built by ${made}: ${r.out}`);
     }
   });
+  // (nothing else of the online part can be reached here, which it says too)
+  for (const [out, says] of [[go.replace(/\d+$/, (n) => +n + 1), /is out, the pins say/], [go, /is the newest stable release/]]) {
+    test(`go.dev has ${out}`, async (t) => {
+      const dir = mkdtempSync(join(tmpdir(), 'pins-'));
+      t.after(() => rmSync(dir, { recursive: true, force: true }));
+      const list = JSON.stringify([out, '1.26.99'].map((v) => ({ version: `go${v}`, stable: true, files: [{ version: `go${v}` }] })), null, 1);
+      writeFileSync(join(dir, 'curl'), `#!/bin/sh\ncase "$*" in *go.dev/dl/?mode=json*) echo '${list}' ;; *) exit 22 ;; esac\n`, { mode: 0o755 });
+      const r = await run('bash', [join(repo, 'hack/check-pins.sh')], { PATH: `${dir}:${process.env.PATH}` });
+      assert.match(r.out, new RegExp(`Go ${out.replaceAll('.', '\\.')} ${says.source}`));
+    });
+  }
   test('a CI job names a Go of its own', async (t) => {
     const r = await pins(t, '.github/workflows/ci.yml', read('.github/workflows/ci.yml').replace('go-version-file: go.mod', 'go-version: "1.2"'));
     assert.ok(r.failed, r.out);
