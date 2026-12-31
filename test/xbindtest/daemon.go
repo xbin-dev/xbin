@@ -562,8 +562,10 @@ func (d *Daemon) track(pid int) {
 	walk(pid)
 }
 
-// reap waits (10 s) for every process track saw to be gone — the same pid
-// running the same command line — and kills and reports what isn't.
+// reap waits (20 s) for every process track saw to be gone — the same pid
+// running the same command line — and kills and reports what isn't. (A
+// volume's gocryptfs takes ten seconds itself when somebody still holds a file
+// of it: hack/gocryptfs-patches/0009.)
 func (d *Daemon) reap(t testing.TB) {
 	t.Helper()
 	d.mu.Lock()
@@ -579,7 +581,7 @@ func (d *Daemon) reap(t testing.TB) {
 		}
 		return out
 	}
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for len(alive()) > 0 && time.Now().Before(deadline) {
 		time.Sleep(100 * time.Millisecond)
 	}
