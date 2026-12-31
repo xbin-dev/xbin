@@ -359,12 +359,14 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	}
 	_ = gc.Process.Kill()
 	_ = gc.Wait()
+	// it names the files of the volume as they are in here; people look for them on the host
+	said := strings.ReplaceAll(out.String(), holdCipherDir+"/", s.Hold.Volume.Cipher+"/")
 	select {
 	case <-late:
-		return nil, fmt.Errorf("gocryptfs: no answer after %s: %s", fuseMountWait, out)
+		return nil, fmt.Errorf("gocryptfs: no answer after %s: %s", fuseMountWait, said)
 	default:
 	}
-	return nil, fmt.Errorf("gocryptfs: it exited before serving the volume: %s", out)
+	return nil, fmt.Errorf("gocryptfs: it exited before serving the volume: %s", said)
 }
 
 // holdLock is the volume's lock as this init was given it (Spec.LockFD),

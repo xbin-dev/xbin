@@ -80,8 +80,11 @@ func (b *Broker) volumeEvent(e resenc.Event) {
 		msg = "a power cut or a kill stopped a write to a database's log or journal, and the file ends before it; what was synced is there"
 	case "left":
 		msg = "a power cut or a kill stopped a write to a database's log or journal, and the file is left as it is; the database may refuse to open"
+		if path == "" { // of all of them
+			msg = "what a power cut or a kill left half written of its databases stays so until the volume is mounted again; one of them may refuse to open"
+		}
 	case "unprotected":
-		msg = "its databases have no undo log now (a full disk?): a power cut may damage one that is being written"
+		msg = "its databases have no undo log now (a full disk, or the volume's folder is locked by another?): a power cut may damage one that is being written"
 	default: // of a later gocryptfs
 		msg = "its gocryptfs says: " + printable(e.Kind)
 	}

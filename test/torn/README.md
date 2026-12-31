@@ -19,8 +19,9 @@ This program decides whether databases survive that. It
    changes every row, opens it again, reads all of its files to the end as for
    a copy, and after a clean unmount opens it once more with an older program;
 4. **goes on** from some of them: the power goes a second time while the
-   database is being put right, or somebody goes back to the last release in
-   between;
+   database is being put right (ten minutes after the first, for a server is
+   up again only some time after it lost its power, or at once, as after a
+   kill), or somebody goes back to the last release in between;
 5. **says** for each whether the database is right, refused or wrong.
 
 It knows nothing of the program's insides but the format of a volume, so it

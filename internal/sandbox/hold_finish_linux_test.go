@@ -93,3 +93,33 @@ c.close()
 		}
 	}
 }
+
+// A home whose undo log is there and can't be used isn't mounted: databases in it
+// would stay half written. The error names the file as it is on the host, and the
+// next hold tries again.
+func TestHoldStackUndoLogThatCantBeUsed(t *testing.T) {
+	_, gocryptfs := stackEnv(t)
+	if help, _ := exec.Command(gocryptfs, "-hh").CombinedOutput(); !strings.Contains(string(help), "xbin-no-undo") {
+		stackSkip(t, gocryptfs+" keeps no undo log (hack/gocryptfs-patches/0010) — make helpers, or GOCRYPTFS_LOCAL=1 make gocryptfs")
+	}
+	cipher := stackVolume(t, gocryptfs)
+	undo := filepath.Join(cipher, "gocryptfs.xbin-undo")
+	if err := os.Symlink("elsewhere", undo); err != nil { // (nobody opens that, root neither)
+		t.Fatal(err)
+	}
+	hd, err := StartHoldWith(HoldSpec{Volume: &HoldVolume{Cipher: cipher, Bin: gocryptfs, Key: stackKey(t, stackPassword)},
+		Overlays: []HoldOverlay{ownOverlay}}, stackOpts())
+	if err == nil {
+		hd.Close()
+		t.Fatal("it is mounted without its undo log")
+	}
+	if !strings.Contains(err.Error(), "the volume isn't mounted, because its undo log "+undo+" can't be used") {
+		t.Errorf("it says %v", err)
+	}
+	if err := os.Remove(undo); err != nil {
+		t.Fatal(err)
+	}
+	if err := stackStart(t, gocryptfs, cipher, ownOverlay).End(); err != nil {
+		t.Error(err)
+	}
+}

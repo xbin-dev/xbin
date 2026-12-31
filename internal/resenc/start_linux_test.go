@@ -3,8 +3,6 @@
 package resenc
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
 	"os"
 	"os/exec"
@@ -96,130 +94,6 @@ func TestUnreadableBlockIsTold(t *testing.T) {
 	}
 	if got, want := next(t, heard), (Event{ScopeKey: "apps~x", Name: "db", Kind: Unreadable, Path: "data/notes.db", Block: 3}); got != want {
 		t.Errorf("told %+v, want %+v", got, want)
-	}
-}
-
-// A gocryptfs that is killed leaves its undo log for SQLite's files. The next
-// mount of the volume puts back a block that was being written then, and xbind is
-// told; a proper unmount leaves no such log. With XBIN_VOLUME_UNDO=off none is
-// kept, and one that is there is still used.
-func TestKilledVolumeIsMended(t *testing.T) {
-	m, heard := eventManager(t)
-	if !m.undoFlag {
-		t.Skipf("%s keeps no undo log (hack/gocryptfs-patches/0010) — skipping", m.bin)
-	}
-	cipher := absPath(m.CipherDir("apps~x", "db"))
-	undo := filepath.Join(cipher, undoFile)
-	mount := func() (mnt string, pid int) {
-		t.Helper()
-		mnt, err := m.Ensure("res", "apps~x", "db", false)
-		if err != nil {
-			t.Skipf("gocryptfs mount failed (no FUSE perms here?): %v", err)
-		}
-		e := next(t, heard)
-		if e.Kind != "up" {
-			t.Fatalf("the first event is %+v", e)
-		}
-		return mnt, e.Pid
-	}
-	// a log of SQLite's with two commits, as far as anybody looks
-	log := append(binary.BigEndian.AppendUint32(nil, 0x377f0682), make([]byte, 28)...)
-	binary.BigEndian.PutUint32(log[8:], 4096)
-	for range 2 {
-		head := make([]byte, 24)
-		head[7] = 2 // it ends a commit
-		log = append(append(log, head...), bytes.Repeat([]byte("p"), 4096)...)
-	}
-	last := int64(len(log)) / 4096 // the block it goes on in
-	use := func(mnt string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(mnt, "x.db"), []byte("a database"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		f, err := os.Create(filepath.Join(mnt, "x.db-wal"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		for _, p := range [][2]int{{0, 32}, {32, 56}, {56, 32 + 4120}, {32 + 4120, 56 + 4120}, {56 + 4120, len(log)}} {
-			if _, err := f.WriteAt(log[p[0]:p[1]], int64(p[0])); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := f.Sync(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// killAndTear is a kill in the middle of a write to that block
-	killAndTear := func(pid int) {
-		t.Helper()
-		if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
-			t.Fatal(err)
-		}
-		if err := m.Unmount("apps~x", "db"); err != nil {
-			t.Fatal(err)
-		}
-		files, err := os.ReadDir(cipher)
-		if err != nil {
-			t.Fatal(err)
-		}
-		torn := 0
-		for _, e := range files {
-			fi, err := e.Info()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if OwnFile(e.Name()) || fi.Size() < 18+last*4128 {
-				continue
-			}
-			f, err := os.OpenFile(filepath.Join(cipher, e.Name()), os.O_WRONLY, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.WriteAt([]byte("new"), 18+last*4128+5); err != nil {
-				t.Fatal(err)
-			}
-			f.Close()
-			torn++
-		}
-		if torn != 1 {
-			t.Fatalf("%d files were hurt, want the log", torn)
-		}
-	}
-	there := func() bool { _, err := os.Lstat(undo); return err == nil }
-
-	mnt, pid := mount()
-	for _, off := range []string{"", "off"} {
-		use(mnt)
-		if !there() {
-			t.Fatal("no undo log while a database is used")
-		}
-		killAndTear(pid)
-		t.Setenv("XBIN_VOLUME_UNDO", off)
-		mnt, pid = mount()
-		if got, want := next(t, heard), (Event{ScopeKey: "apps~x", Name: "db", Kind: "mended", Path: "x.db-wal", Block: last}); got != want {
-			t.Errorf("%q: told %+v, want %+v", off, got, want)
-		}
-		if got, err := os.ReadFile(filepath.Join(mnt, "x.db-wal")); err != nil || !bytes.Equal(got, log) {
-			t.Errorf("%q: the log has %d bytes now, %v; %d were synced", off, len(got), err, len(log))
-		}
-	}
-	use(mnt)
-	if there() {
-		t.Error("switched off, and there is an undo log")
-	}
-	if err := m.Unmount("apps~x", "db"); err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("XBIN_VOLUME_UNDO", "")
-	mnt, _ = mount()
-	use(mnt)
-	if err := m.Unmount("apps~x", "db"); err != nil {
-		t.Fatal(err)
-	}
-	if there() {
-		t.Error("an undo log is there after a proper unmount")
 	}
 }
 

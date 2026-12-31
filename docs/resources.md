@@ -178,15 +178,15 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   pays anything. `XBIN_VOLUME_UNDO=off` in xbind's environment
   ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
   homes, from xbind's next start.
-- **When a file can't be read.** The program that reads it gets `EIO`. Where
-  the reason is a block that was written only half, or that has changed on the
-  disk since, xbind's log says which tile, resource, file and block it was, once
-  for each file while xbind runs. Admins get one alert for each volume that has
-  such files (kind `unreadable-file` in `GET /alerts`), until one of them
-  dismisses it. Of a person's partition the log and the alert say whose it is
-  and which resource, never a file. (A disk that refuses to read says so in the
-  kernel's log only. And it takes the gocryptfs that comes with xbin: with
-  another in `XBIN_GOCRYPTFS`, or a distribution's, nobody is told.)
+- **When a file can't be read.** The program that reads it gets `EIO`, and
+  xbind's log says which tile, resource, file and block it was, once for each
+  file while xbind runs. It may be a block that was written only half, or that
+  has changed on the disk since, or the disk itself refuses to read. Admins get
+  one alert for each volume that has such files (kind `unreadable-file` in
+  `GET /alerts`), until one of them dismisses it. Of a person's partition the
+  log and the alert say whose it is and which resource, never a file. (It takes
+  the gocryptfs that comes with xbin: with another in `XBIN_GOCRYPTFS`, or a
+  distribution's, nobody is told.)
 
   Look before you restore anything: a database may be whole all the same.
   `PRAGMA integrity_check`, run by the tile's backend, says whether it is; the
@@ -201,17 +201,31 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   the names in it are encrypted with; and `gocryptfs.xbin-undo`, the undo
   log, a megabyte or so at most and encrypted like the files it is for. It is
   there while the volume is mounted and has a database in use, and a proper
-  unmount removes it. In a volume that isn't mounted it says that the last
-  mount was cut short: leave it where it is, for the next mount needs it, and
-  take it along when you copy the folder. All else there is what your code
-  stored, under encrypted names (for a name of more than 175 bytes two files,
+  unmount removes it. All else there is what your code stored, under encrypted
+  names (for a name of more than 175 bytes two files,
   `gocryptfs.longname.…`). A gocryptfs that doesn't know the last one
   passes over it, says `could not decrypt entry "gocryptfs.xbin-undo"`, and
-  its `-fsck` counts it as one corrupt entry (exit status 26). A volume whose
-  making was cut short is finished at the tile's next start. Nobody can read a
-  volume without its `gocryptfs.conf`. If that is gone and the folder isn't
-  empty, nothing in the folder is changed: the tile is held, and xbind's log
-  says which file to bring back from a copy.
+  its `-fsck` counts it as one corrupt entry (exit status 26).
+
+  An undo log in a volume that isn't mounted says that the last mount was cut
+  short. Leave it where it is, for the next mount needs it, and take it along
+  when you copy the folder. If it can't be used then (the disk can't read it,
+  or has no room for what has to be put back), the volume isn't mounted: the
+  tile is held, xbind's log says why, and the next try may work. Move the file
+  away only if none does, and see whether the databases are whole. If somebody
+  else has the folder locked (another gocryptfs; on a network disk for some
+  minutes a server that lost its power), a mount waits three seconds and goes
+  on without an undo log. xbind's log says so, and the first mount that has the
+  lock puts right what is still half written.
+
+  Each folder has its 16 bytes a second time, in the attribute
+  `user.xbin.diriv`: if the file is lost it is written again from there, unless
+  the names in the folder can't be read with them. A copy without attributes is
+  as good. Bring a ciphertext folder back from a copy while the tile is stopped,
+  not under it. A volume whose making was cut short is finished at the tile's
+  next start. Nobody can read a volume without its `gocryptfs.conf`. If that is
+  gone and the folder isn't empty, nothing in the folder is changed: the tile is
+  held, and xbind's log says which file to bring back from a copy.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or
