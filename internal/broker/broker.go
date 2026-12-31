@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -223,6 +224,12 @@ type Broker struct {
 	// when the owner disables/offloads it; plans/lifecycle.md). Wired to
 	// runner.Stop by main.
 	StopBackend func(component string)
+	// PauseBackends, if set, stops every backend of tiles, of each deployment
+	// and each person, and waits until their processes have ended. resume,
+	// never nil, starts again in the background what ran of them. It is for a
+	// change that an old and a new version can't live through side by side
+	// (volumemode.go).
+	PauseBackends func(tiles []string) (resume func())
 	// WakeBackends, if set, starts the always-on backends that can run now
 	// (after an unseal or an enable; runner.WakeAlwaysOn).
 	WakeBackends func()
@@ -874,6 +881,12 @@ func (b *Broker) apiGrantsRevoke(w http.ResponseWriter, r *http.Request) {
 func (b *Broker) grantRestart(g registry.Grant) {
 	b.capChanged(g.From, g.Target)
 	b.sandboxGrantChanged(g) // a res: grant: the tile's running sandbox mounts are re-checked
+	// cap:containers changes how the scope's filesystem resources are mounted,
+	// which no two versions can have side by side: whoever has them stops
+	// first, this tile among them, and starts again with it (volumemode.go).
+	if g.Target == ContainersCap && slices.Contains(b.changeModes(), g.From) {
+		return
+	}
 	if b.OnGrantChange == nil {
 		return
 	}
@@ -887,9 +900,6 @@ func (b *Broker) grantRestart(g registry.Grant) {
 	if strings.HasPrefix(g.Target, "res:") || strings.HasPrefix(g.Target, "gpu:") ||
 		g.Target == NetAdminCap || g.Target == ContainersCap {
 		b.OnGrantChange(g.From)
-	}
-	if g.Target == ContainersCap {
-		b.stopScopeMounts(g.From) // tile sandboxes' binds hold the old view (tilesbx_hooks.go)
 	}
 }
 

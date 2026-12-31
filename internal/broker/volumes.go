@@ -118,7 +118,8 @@ func (b *Broker) startPartition(part string) (pkey string, who *nsPartition, err
 
 // HoldVolumes is the runner's hook (runner.VolumeHooks): version v of
 // deployment dep has every volume it gets for partition part, mounted, until
-// it lets go.
+// it lets go. Whoever has one in the other mode and was told to go
+// (volumemode.go) is waited for whatever wait says.
 func (b *Broker) HoldVolumes(v *registry.Component, dep, part, who string, wait time.Duration) (*runner.VolumeHold, error) {
 	dep = cmp.Or(dep, util.MainDeployment)
 	v = b.viewIn(v, dep)
@@ -179,7 +180,18 @@ func (b *Broker) haveOne(u *volumeUse, who string, wait time.Duration) (*resenc.
 	u.single = b.resSingleTenant(u.rt.Scope, u.typ)
 	v := resenc.Volume{Label: u.k.FSLabel, ScopeKey: u.k.DirKey, Name: u.k.Name, SingleTenant: u.single}
 	admit := func() error { return b.volumeAdmits(u.ns) }
-	h, err := b.resenc.Use(v, who, wait, admit)
+	h, err := b.resenc.Use(v, who, 0, admit)
+	if in := (*resenc.InUseError)(nil); errors.As(err, &in) {
+		if slices.ContainsFunc(in.By, func(by string) bool { return by != who }) {
+			b.changeModes() // (its own earlier version is the runner's to stop)
+		}
+		if b.holders.leave(u.k) {
+			wait = max(wait, leaveWait)
+		}
+		if wait > 0 {
+			h, err = b.resenc.Use(v, who, wait, admit)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -311,9 +323,11 @@ type volumeHolder struct {
 	sandbox bool
 	uses    []volumeUse
 	held    []*resenc.Held
+	leaves  bool // it was told to go (changeModes)
 }
 
-// volumeHolders are the backends and tile sandboxes that have volumes.
+// volumeHolders are the backends and tile sandboxes that have volumes: whom a
+// change of mode concerns (volumemode.go).
 type volumeHolders struct {
 	mu  sync.Mutex
 	all []*volumeHolder
@@ -340,4 +354,32 @@ func (t *volumeHolders) nowLocked() []*volumeHolder {
 		return !slices.ContainsFunc(h.held, func(one *resenc.Held) bool { return !one.Over() })
 	})
 	return t.all
+}
+
+// leaveWait is how long whoever was told to go is waited for.
+const leaveWait = 10 * time.Second
+
+// leave reports whether all those who have k's volume were told to go.
+func (t *volumeHolders) leave(k resKeys) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	some := false
+	for _, h := range t.nowLocked() {
+		if slices.ContainsFunc(h.uses, func(u volumeUse) bool { return !u.bind.Omit && u.k == k }) {
+			if !h.leaves {
+				return false
+			}
+			some = true
+		}
+	}
+	return some
+}
+
+// toGo marks h as told to go; false where it was already.
+func (t *volumeHolders) toGo(h *volumeHolder) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	was := h.leaves
+	h.leaves = true
+	return !was
 }
