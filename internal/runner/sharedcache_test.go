@@ -52,8 +52,8 @@ func TestOneSQLite(t *testing.T) {
 		t.Fatal("sqlite/go.mod.txt requires no modernc.org/sqlite")
 	}
 	for p, words := range map[string][]string{
-		"docs/resources.md":            {"**`modernc.org/sqlite` " + version + "**", "go get modernc.org/sqlite@" + version},
-		"workspace-template/AGENTS.md": {"modernc.org/sqlite " + version, "go get modernc.org/sqlite@" + version},
+		"docs/resources.md":            {"**`modernc.org/sqlite` " + version + "**", "-require=modernc.org/sqlite@" + version},
+		"workspace-template/AGENTS.md": {"modernc.org/sqlite " + version, "-require=modernc.org/sqlite@" + version},
 	} {
 		for _, w := range words {
 			if !strings.Contains(read(p), w) {
