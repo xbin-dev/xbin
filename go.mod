@@ -1,6 +1,6 @@
 module github.com/xbin-dev/xbin
 
-go 1.26.3
+go 1.27.5
 
 require (
 	github.com/coreos/go-oidc/v3 v3.20.0

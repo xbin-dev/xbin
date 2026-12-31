@@ -1,6 +1,6 @@
 module github.com/xbin-dev/xbin/test/torn
 
-go 1.26.3
+go 1.27.5
 
 require (
 	github.com/hanwen/go-fuse/v2 v2.8.0

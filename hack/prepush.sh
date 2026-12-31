@@ -53,6 +53,8 @@
 #                      network, never on docker's bridge, whose new interface
 #                      breaks every running Chromium (hack/check-sh.sh)
 #   PREPUSH_GO_MIN     the oldest Go the tree supports (go + go.mod's go line)
+#   PREPUSH_GO_TILES   the oldest Go the builtin tiles and templates promise a
+#                      builder (go + the highest go line of their go.mod.tile)
 #   PREPUSH_GO_VULN    the Go vulncheck judges the standard library on: the one
 #                      that builds the release (default: the go on PATH)
 #   PREPUSH_PAIRS      reserved CPU pairs (one per two-core step, at most one per
@@ -76,11 +78,13 @@ cd "$repo" || exit 2
 # swift-stubcheck runs native/tools/app-stubcheck/run.sh, the same command),
 # uitest-stubcheck (ci-local-check.sh runs native/tools/uitest-stubcheck/
 # run.sh), and a plain `go test ./...` and `cd sdk && go test ./...` on the
-# oldest Go: test_go126 runs the same packages on it (make test: ./...,
+# oldest Go: test_gomin runs the same packages on it (make test: ./...,
 # ./sdk/..., relay, the MCP example; -count=1, go test's vet on), and
-# kdf_go126 the two packages whose production-KDF test files make test's
+# kdf_gomin the two packages whose production-KDF test files make test's
 # build tag leaves out — the only files the tag selects
-# (hack/check/cheapkdf_test.go). The plain `go test ./...` on a pinned pair
+# (hack/check/cheapkdf_test.go). Where the go on PATH is go.mod's, check and
+# the two-core steps have run both already, and these two say so (on_gomin).
+# The plain `go test ./...` on a pinned pair
 # runs as two halves on two pairs (twocore_go1, twocore_go2), and
 # internal/broker as two more (twocore_broker1, twocore_broker2): each package
 # still on two cores beside at most one other, as `go test -p 2` on two
@@ -110,12 +114,12 @@ twocore_broker2 | pair beside-quiet  | testshare 2 2 ./internal/broker          
 twocore_tiles   | pair beside-quiet  | TILE_TEST_FLAGS=-count=1 hack/tile-check.sh                                                               | the same for the builtin tiles' and the agent template's backends, one process each
 twocore_agentui | pair beside-quiet  | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the builtin templates' pages on two cores, as CI's runners have
 twocore_sdk     | pair beside-quiet  | cd sdk && go test ./... -count=1                                                                          | the sdk on two cores
-test_go126      | beside-quiet heavy | GOTOOLCHAIN="$PREPUSH_GO_MIN" make test TESTFLAGS=-count=1                                                | the unit tests, sdk, relay and MCP example on the oldest Go go.mod allows
-kdf_go126       | beside-quiet       | GOTOOLCHAIN="$PREPUSH_GO_MIN" go test -count=1 ./internal/users/ ./internal/vault/                        | the production Argon2 parameters' known answers, which make test's build leaves out
+test_gomin      | beside-quiet heavy | on_gomin make test TESTFLAGS=-count=1                                                                     | the unit tests, sdk, relay and MCP example on the oldest Go go.mod allows
+kdf_gomin       | beside-quiet       | on_gomin go test -count=1 ./internal/users/ ./internal/vault/                                             | the production Argon2 parameters' known answers, which make test's build leaves out
 check           | beside-quiet heavy | GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1" make check                                                        | the definition of done: every guard (js-test and native-check among them) and the unit tests
 cilocal         | beside-quiet       | need swift && native/ios/scripts/ci-local-check.sh                                                        | the iOS CI's workflows and scripts (its dry tests), the UI tests against the XCUITest stubs
 tileall         | beside-quiet heavy | hack/tile-check.sh                                                                                        | the builtin tiles' and the agent template's backends as a workspace builds them
-tileall_go126   | beside-quiet heavy | GOTOOLCHAIN="$PREPUSH_GO_MIN" hack/tile-check.sh                                                          | the same on the oldest Go
+tileall_gomin   | beside-quiet heavy | GOTOOLCHAIN="$PREPUSH_GO_TILES" hack/tile-check.sh                                                        | the same on the oldest Go their go lines promise a builder (a server may have it)
 cargodeny       | beside-quiet build | hostnet hack/build-xbin-iroh.sh --deny                                                                    | RustSec advisories and licences of the iroh sidecar (the release's gate)
 icondeny        | beside-quiet build | hostnet hack/build-xbin-icon.sh --deny                                                                    | the same for the tile icon renderer (the release's gate)
 iconcheck       | beside-quiet build | hostnet make icon-check                                                                                   | the icon renderer's fmt, clippy and tests; its module rebuilt to the committed bytes
@@ -147,6 +151,12 @@ with_go() {
   shift
   if [ -n "$v" ]; then GOTOOLCHAIN=$v "$@"; else "$@"; fi
 }
+# on_gomin cmd…: cmd on the oldest Go that go.mod allows; nothing where that is
+# the go on PATH, on which the other steps run the same.
+on_gomin() {
+  if [ "$(go env GOVERSION | sed 's/-.*//')" = "$PREPUSH_GO_MIN" ]; then echo "the go on PATH is $PREPUSH_GO_MIN: check and the two-core steps run this"; return 0; fi
+  GOTOOLCHAIN=$PREPUSH_GO_MIN "$@"
+}
 # hostnet cmd…: cmd with $DOCKER behind hack/docker-hostnet.sh (its builds on
 # the host's network: no bridge interface to break a running browser).
 hostnet() {
@@ -167,7 +177,7 @@ testshare() {
   [ -n "$share" ] || { echo "testshare: no tests in $3"; return 1; }
   go test -count=1 -run "^($share)\$" "$3"
 }
-export -f need with_go hostnet pkgshare testshare
+export -f need with_go on_gomin hostnet pkgshare testshare
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
 
@@ -275,8 +285,9 @@ if [ -f "$repo/.dev.mk" ]; then
 fi
 export XBIN_TEST_ROOTFS=${XBIN_TEST_ROOTFS:-$repo/.rootfs}
 export PLAYWRIGHT_DIR=${PLAYWRIGHT_DIR:-}
-gomin=$(sed -n 's/^go[[:space:]][[:space:]]*\([0-9][0-9.]*\).*/\1/p' go.mod | head -1)
-export PREPUSH_GO_MIN=${PREPUSH_GO_MIN:-go$gomin}
+goline() { sed -n 's/^go[[:space:]][[:space:]]*\([0-9][0-9.]*\).*/\1/p' "$@" 2>/dev/null | sort -V | tail -1; }
+export PREPUSH_GO_MIN=${PREPUSH_GO_MIN:-go$(goline go.mod)}
+export PREPUSH_GO_TILES=${PREPUSH_GO_TILES:-go$(goline builtin-tiles/*/go.mod.tile builtin-templates/*/go.mod.tile)}
 export PREPUSH_GO_VULN=${PREPUSH_GO_VULN:-}
 logs=${PREPUSH_LOGS:-${XDG_CACHE_HOME:-$HOME/.cache}/xbin-dev/prepush/${sha:0:9}-$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$logs" || die "cannot make $logs"
@@ -346,7 +357,7 @@ echo "  rootfs     XBIN_TEST_ROOTFS=$XBIN_TEST_ROOTFS"
 echo "  harness    HARNESS_PORTS=${HARNESS_PORTS:-(its default)} HARNESS_ROOT=${HARNESS_ROOT:-(its default)}"
 echo "  browser    PLAYWRIGHT_DIR=${PLAYWRIGHT_DIR:-(unset)}"
 echo "  docker     DOCKER=${DOCKER:-docker}${DOCKER_CONFIG:+ DOCKER_CONFIG=$DOCKER_CONFIG}, its builds on the host's network (hack/docker-hostnet.sh)"
-echo "  go         $(GOTOOLCHAIN=${GOTOOLCHAIN:-local} go env GOVERSION 2>/dev/null || echo '(no go)'); oldest supported $PREPUSH_GO_MIN; vulncheck on ${PREPUSH_GO_VULN:-the go on PATH}"
+echo "  go         $(GOTOOLCHAIN=${GOTOOLCHAIN:-local} go env GOVERSION 2>/dev/null || echo '(no go)'); oldest supported $PREPUSH_GO_MIN, the tiles' $PREPUSH_GO_TILES; vulncheck on ${PREPUSH_GO_VULN:-the go on PATH}"
 
 # --- the run
 res="$logs/results.txt"

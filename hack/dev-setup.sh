@@ -93,10 +93,10 @@ WSL=0; grep -qi microsoft /proc/version 2>/dev/null && WSL=1
 USER_NAME=${XBIN_DEV_USER:-$(id -un)}
 
 # The versions CI uses (kept in one place: the workflow and go.mod).
-ci_go=$(sed -n 's/^ *go-version: *"\{0,1\}\([0-9.]*\)"\{0,1\}.*/\1/p' "$repo/.github/workflows/ci.yml" | head -n 1)
 ci_node=$(sed -n 's/^ *node-version: *"\{0,1\}\([0-9]*\)"\{0,1\}.*/\1/p' "$repo/.github/workflows/ci.yml" | head -n 1)
 ci_prev=$(sed -n 's/^ *prev=\(v[0-9.]*\).*/\1/p' "$repo/.github/workflows/ci.yml" | head -n 1)
 mod_go=$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$repo/go.mod")
+ci_go=${mod_go%.*} # (CI installs go.mod's)
 swift_want=$(sed -n 's/^want=\${XBIN_SWIFT_VERSION:-\([0-9.]*\)}.*/\1/p' "$repo/native/ios/scripts/ci-linux-swift.sh")
 SWIFTLY_BIN=${SWIFTLY_BIN_DIR:-${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/bin}
 

@@ -228,8 +228,8 @@ REPO_URL="${XBIN_REPO_URL:-https://github.com/xbin-dev/xbin}"
 REF="${XBIN_REF:-master}"
 SUBID_START="${XBIN_SUBID_START:-100000}"
 SUBID_COUNT="${XBIN_SUBID_COUNT:-65536}"
-GO_VERSION="${XBIN_GO_VERSION:-1.26.3}"   # go.mod requires >= this
-GO_MIN="1.26.3"
+GO_VERSION="${XBIN_GO_VERSION:-1.27.5}"   # go.mod requires >= this
+GO_MIN="1.27.5"
 
 # Optional: skip building by pointing at prebuilt artifacts.
 XBIN_SRC="${XBIN_SRC:-}"                 # existing repo checkout

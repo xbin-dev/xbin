@@ -146,12 +146,15 @@ commit the checkout holds, as a graph. The set is one table in the script
 (`hack/prepush.sh --list` prints it): each step's name, what it needs, its
 command and what it is there to catch —
 
-- `check` (`make check`, every test run again), `test_go126` (`make test`
+- `check` (`make check`, every test run again), `test_gomin` (`make test`
   on the oldest Go go.mod allows: `./...`, the sdk, relay and MCP example)
-  and `kdf_go126` (`internal/users` and `internal/vault` plain on that Go:
+  and `kdf_gomin` (`internal/users` and `internal/vault` plain on that Go:
   the production Argon2's known answers, the two files the unit tests'
-  cheap-KDF tag leaves out — the only ones it selects);
-- `tileall`, `tileall_go126` (`hack/tile-check.sh` on both Go versions);
+  cheap-KDF tag leaves out — the only ones it selects). Both do nothing where
+  the Go on PATH is that one: `check` and the two-core steps are the same;
+- `tileall`, `tileall_gomin` (`hack/tile-check.sh`, and again on the oldest Go
+  that the builtin tiles' go lines promise a builder: a server's own Go can
+  be that old);
 - `integration` and `harness` (`hack/ui-harness/run.sh --all`);
 - the two-core pass: `twocore_go1`/`twocore_go2` (plain `go test` of the
   main module's packages in two round-robin halves),
@@ -172,8 +175,8 @@ Not separate steps, being duplicates: `make js-test` and `make
 native-check` (guards of `make check`), `native/tools/app-stubcheck/run.sh`
 (`make swift-stubcheck` runs the same command), `native/tools/
 uitest-stubcheck/run.sh` (`ci-local-check.sh` runs it), and a plain `go
-test ./...` and `cd sdk && go test ./...` on the oldest Go (`test_go126`
-runs the same 131 packages with go test's vet on, `kdf_go126` the two test
+test ./...` and `cd sdk && go test ./...` on the oldest Go (`test_gomin`
+runs the same 131 packages with go test's vet on, `kdf_gomin` the two test
 files its tag drops). A step whose tool is missing fails (`need swift`, the
 rootfs) rather than skipping quietly, as `make swift-test` and
 `ci-local-check.sh` would.
@@ -226,6 +229,7 @@ running again what failed with nothing changed is a retry. The machine's
 facts come from the environment, else `.dev.mk`: `XBIN_TEST_ROOTFS`,
 `PLAYWRIGHT_DIR`, `HARNESS_PORTS`/`HARNESS_ROOT`, `XBIN_SCRATCH`,
 `DOCKER`/`DOCKER_CONFIG`, `PREPUSH_GO_MIN` (go.mod's go line),
+`PREPUSH_GO_TILES` (the highest go line of the builtins' `go.mod.tile`),
 `PREPUSH_GO_VULN` (the Go that builds the release), `PREPUSH_LOGS`; it
 prints them before it starts. Bash 5.1 or later, Linux, util-linux.
 `hack/prepush.test.mjs` (`make js-test`) drives it with fake steps.
@@ -2760,12 +2764,14 @@ Offline (`make pins-offline`, part of `make check`):
   which `hack/emoji-font.py` cuts from OpenMoji's to the list, in a Python venv
   thrown away after; the same input gives the same bytes): the emoji version is one the
   systems in use can draw, not the newest.
-- Go versions agree: `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`)
-  are equal; `ci.yml`'s `go-version` is go.mod's major.minor (gofmt output
-  differs across minors); the rootfs-baked toolchain
-  (`docker/rootfs.Dockerfile` `GO_VERSION`) satisfies every shipped `go`
-  directive (sdk, builtin tiles' `go.mod.tile`, examples), because terminals
-  build tiles with it.
+- Go versions agree: `go.mod`, `go.work`, the relay's and the test modules'
+  `go.mod` and `deploy/install.sh` (`XBIN_GO_VERSION`) are equal; CI installs
+  go.mod's (`go-version-file`: gofmt output and vet differ across versions);
+  the rootfs-baked toolchain (`docker/rootfs.Dockerfile` `GO_VERSION`)
+  satisfies every shipped `go` directive (sdk, builtin tiles' `go.mod.tile`,
+  examples), because terminals build tiles with it, and is no newer than the
+  installer's `GO_MIN`, because hosts build what terminals made; gocryptfs's
+  builder image has none older than go.mod's.
 - The alpine pins in `hack/build-*.sh` and `deploy/install.sh` agree.
 - gocryptfs's build inputs (it holds the keys of people's homes, D254):
   `hack/build-gocryptfs.sh` pins gocryptfs and go-fuse each by Go module
@@ -2778,7 +2784,8 @@ Offline (`make pins-offline`, part of `make check`):
   reports against the pins before it patches and compiles.
 
 Online (`make pins`, run by every release): EOL dates of the pinned Alpine
-and Ubuntu releases against endoflife.date, and a HEAD request for every
+and Ubuntu releases against endoflife.date, a warning when go.dev has a newer
+stable Go than the pins (below), and a HEAD request for every
 tarball a build or a tile setup script downloads (Alpine APKINDEX, the Go
 toolchains, the traefik release the builtin tile fetches, and the VM
 sandboxes' Firecracker release, guest kernel tarball and the Firecracker

@@ -76,8 +76,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # ≥ v0.56.0) — and stay at most the host Go xbind's installer guarantees
 # (deploy/install.sh GO_MIN): `go mod init` here writes this version as the
 # new tile's go line, and xbind builds tiles with the host's Go
-# (hack/check-pins.sh checks both).
-ARG GO_VERSION=1.26.3
+# (hack/check-pins.sh checks both). A server installed from a bundle has none
+# of its own: there this one is the host's (deploy/xbin.service, PATH).
+ARG GO_VERSION=1.27.5
 RUN a="$(dpkg --print-architecture)" \
     && curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${a}.tar.gz" | tar -C /usr/local -xz
 

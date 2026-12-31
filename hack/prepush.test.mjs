@@ -306,12 +306,12 @@ test('the real table: the whole pre-push set, the duplicates gone', { skip }, ()
   assert.equal(p.status, 0, p.stderr);
   const names = p.stdout.split('\n').slice(1).filter((l) => /^[a-z]/.test(l)).map((l) => l.split(/\s+/)[0]);
   assert.deepEqual(names.sort(), ['agentui', 'appcheck', 'cargodeny', 'check', 'cilocal', 'harness', 'iconcheck', 'icondeny',
-    'integration', 'kdf_go126', 'swiftstub', 'swifttest', 'test_go126', 'tileall', 'tileall_go126', 'twocore_agentui',
+    'integration', 'kdf_gomin', 'swiftstub', 'swifttest', 'test_gomin', 'tileall', 'tileall_gomin', 'twocore_agentui',
     'twocore_broker1', 'twocore_broker2', 'twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'vulncheck']);
   const row = (s) => p.stdout.split('\n').find((l) => l.startsWith(`${s} `));
   assert.match(row('integration'), /^\S+\s+quiet\s/);
   for (const s of ['twocore_go1', 'twocore_go2', 'twocore_broker1', 'twocore_broker2', 'twocore_sdk', 'twocore_tiles', 'twocore_agentui']) assert.match(row(s), /^\S+\s+pair beside-quiet\s/);
-  for (const s of ['check', 'test_go126', 'tileall', 'tileall_go126', 'agentui', 'swifttest', 'appcheck', 'vulncheck']) assert.match(row(s), /^\S+\s+beside-quiet heavy\s/);
+  for (const s of ['check', 'test_gomin', 'tileall', 'tileall_gomin', 'agentui', 'swifttest', 'appcheck', 'vulncheck']) assert.match(row(s), /^\S+\s+beside-quiet heavy\s/);
   assert.match(row('harness'), /^\S+\s+quiet heavy\s/);
   for (const s of ['cargodeny', 'icondeny', 'iconcheck', 'swiftstub']) assert.match(row(s), /^\S+\s+beside-quiet build\s/);
 });
