@@ -172,12 +172,22 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   page_size=4096; VACUUM;` makes them larger). With `synchronous=OFF`, or
   `journal_mode=MEMORY` or `OFF`, a power cut can break a database anywhere.
 - **What that costs.** With `journal_mode=WAL` and `synchronous=FULL` one more
-  sync for each commit, a short one; with `NORMAL` none until the next
-  checkpoint. With a rollback journal and `FULL` none, unless a transaction is
-  larger than SQLite's cache; with `NORMAL` one for each commit. No other file
-  pays anything. `XBIN_VOLUME_UNDO=off` in xbind's environment
+  sync for each commit, so a commit takes about twice as long; databases in one
+  volume that commit at the same time share it. With `NORMAL` it costs none
+  until the next checkpoint, only some processor time. With a rollback journal
+  and `FULL` none, unless a transaction is larger than SQLite's cache; with
+  `NORMAL` one for each commit. No other file pays anything. For many small
+  commits a second `journal_mode=WAL` with `synchronous=NORMAL` is by far the
+  fastest, here as anywhere. `XBIN_VOLUME_UNDO=off` in xbind's environment
   ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
   homes, from xbind's next start.
+- **On a full disk** a write fails ("no space left on device", SQLite's
+  "database or disk is full"), and what was there before stays as it was. Where
+  the file system has no room even to put that back (btrfs), gocryptfs keeps it
+  in memory and does it within seconds of there being room; until then nothing
+  more can be written to that file. xbind's log says so. Make room before you
+  stop xbind then: a database is put right from the undo log at the next mount,
+  but in any other file the block that waited can't be read any more.
 - **When a file can't be read.** The program that reads it gets `EIO`, and
   xbind's log says which tile, resource, file and block it was, once for each
   file while xbind runs. It may be a block that was written only half, or that
@@ -208,10 +218,11 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   its `-fsck` counts it as one corrupt entry (exit status 26).
 
   An undo log in a volume that isn't mounted says that the last mount was cut
-  short. Leave it where it is, for the next mount needs it, and take it along
-  when you copy the folder. If it can't be used then (the disk can't read it,
-  or has no room for what has to be put back), the volume isn't mounted: the
-  tile is held, xbind's log says why, and the next try may work. Move the file
+  short, or that the disk was full at its end. Leave it where it is, for the
+  next mount needs it, and take it along when you copy the folder. If it can't
+  be used then (the disk can't read it, or has no room for what has to be put
+  back), the volume isn't mounted: the tile is held, xbind's log says why, and
+  the next try may work. Move the file
   away only if none does, and see whether the databases are whole. If somebody
   else has the folder locked (another gocryptfs; on a network disk for some
   minutes a server that lost its power), a mount waits three seconds and goes
