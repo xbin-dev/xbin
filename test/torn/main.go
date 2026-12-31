@@ -168,10 +168,7 @@ func main() {
 	for _, f := range faults {
 		fmt.Printf("Without any cut: %s\n", f)
 	}
-	if over > 0 {
-		fmt.Printf("%d kinds of steps make more syncs than promised: NO in the table above\n", over)
-	}
-	if why := meets(*want, rs, faults); why != "" {
+	if why := meets(*want, rs, faults, over); why != "" {
 		fmt.Printf("NOT as expected (%s): %s\n", *want, why)
 		os.Exit(1)
 	}
@@ -265,8 +262,9 @@ func total(rs []*result) (t tally) {
 }
 
 // meets says in what way the results aren't what was expected. faults is what
-// went wrong without any cut.
-func meets(want string, rs []*result, faults []string) string {
+// went wrong without any cut, over how many kinds of steps made more syncs than
+// promised.
+func meets(want string, rs []*result, faults []string, over int) string {
 	var large, small tally
 	for _, r := range rs {
 		t := r.tally()
@@ -304,6 +302,7 @@ func meets(want string, rs []*result, faults []string) string {
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused > 0, "%d states with pages of 4,096 bytes and more are refused", large.refused)
 		say(len(faults) > 0, "files are lost without any cut")
+		say(over > 0, "%d kinds of steps make more syncs than promised (NO in the table of syncs)", over)
 	case "today":
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused+small.refused == 0, "no state is refused: either this program is a safe one (-expect safe) or this judge is blind")

@@ -11,10 +11,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -157,6 +160,13 @@ func (r *recorder) adopt() ([]op, error) {
 		}
 		o.file = r.born(st.Ino)
 		made = append(made, o)
+		xattrs, err := xattrsOf(p)
+		if err != nil {
+			return err
+		}
+		for _, k := range slices.Sorted(maps.Keys(xattrs)) {
+			made = append(made, op{kind: opXattr, file: o.file, name: k, data: []byte(xattrs[k])})
+		}
 		if o.kind == opCreate && st.Size > 0 {
 			b, err := os.ReadFile(p)
 			if err != nil {
@@ -167,6 +177,31 @@ func (r *recorder) adopt() ([]op, error) {
 		return nil
 	})
 	return made, err
+}
+
+// xattrsOf is the attributes of a file or folder that a program may set.
+func xattrsOf(path string) (map[string]string, error) {
+	names := make([]byte, 64<<10)
+	n, err := unix.Llistxattr(path, names)
+	if errors.Is(err, unix.EOPNOTSUPP) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, &os.PathError{Op: "list the attributes of", Path: path, Err: err}
+	}
+	xs := map[string]string{}
+	for _, k := range strings.Split(string(names[:n]), "\x00") {
+		if !strings.HasPrefix(k, "user.") {
+			continue
+		}
+		v := make([]byte, 64<<10)
+		n, err := unix.Lgetxattr(path, k, v)
+		if err != nil {
+			return nil, &os.PathError{Op: "read the attribute " + k + " of", Path: path, Err: err}
+		}
+		xs[k] = string(v[:n])
+	}
+	return xs, nil
 }
 
 // serve mounts the recording file system at dir; stop takes it away again.

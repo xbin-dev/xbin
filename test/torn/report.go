@@ -242,23 +242,37 @@ func syncText(n map[string]int) string {
 	return strings.Join(s, ", ")
 }
 
-// promised is how many syncs more than the old program one step of w may take.
-func promised(w *workload, s setting, step string) int {
+// promised is how many syncs more than the old program a safe one may take for
+// all steps of a kind together. old is those of the old program. (The undo log
+// itself is made at the first step that needs it, and removed at the end:
+// bySyncs.)
+func promised(w *workload, s setting, old *kindOfStep) (n int) {
 	switch {
 	case w.name == "new folder", w.name == "long name":
-		return 4 // the key file of each new folder or long name, and the folder it is in
-	case step == "mount":
-		return 2 // that of a new volume
-	case w.name == "shrinking" && (step == "shrinking commit" || step == "VACUUM"):
-		return 1 // the end of the journal, before the database gets its new one
-	case s.Journal != "WAL":
-		return 0
-	case step == "checkpoint", step == "close", step == "unmount":
-		return 2
-	case s.Sync == "NORMAL" && step == "small commit":
-		return 0
+		n = 4 * old.times // the key file of each new folder or long name, and the folder it is in
+	case old.what == "mount":
+		n = 2 // that of a new volume
+	case w.name == "shrinking" && (old.what == "shrinking commit" || old.what == "VACUUM"):
+		n = old.times // the end of the journal, before the database gets its new one
 	}
-	return 1
+	journal, log := old.sum["journal"], old.sum["log"]
+	switch {
+	case s.Journal == "WAL" && s.Sync == "NORMAL":
+		n += 2 * log // one for each sync of the log, and one each time it begins, which is one of them
+	case s.Journal == "WAL":
+		n += max(0, 2*log-old.times) // the same; here each commit is one of them
+		if strings.HasSuffix(old.what, "after the kill") {
+			n += old.times // each second one: nobody had the log open, so nothing is known of it any more
+		}
+	case w.spills:
+		n += journal // SQLite's memory is full: as often as it syncs the journal then,
+		if strings.HasPrefix(old.what, "rollback") || strings.HasPrefix(old.what, "a kill") {
+			n += 2 // and once more where it has just begun with the next part
+		}
+	case s.Sync == "NORMAL":
+		n += min(old.times, journal) // before the journal counts
+	}
+	return n
 }
 
 // kindOfStep is all steps of a recording that are called the same.
@@ -266,7 +280,7 @@ type kindOfStep struct {
 	what  string
 	usual map[string]int // the most common count, the first of them where several are
 	times int
-	sum   int // of all their syncs
+	sum   map[string]int // of all of them
 }
 
 func kindsOf(steps []stepSyncs) (kinds []*kindOfStep) {
@@ -275,12 +289,14 @@ func kindsOf(steps []stepSyncs) (kinds []*kindOfStep) {
 	for _, s := range steps {
 		k := by[s.what]
 		if k == nil {
-			k = &kindOfStep{what: s.what, usual: s.count}
+			k = &kindOfStep{what: s.what, usual: s.count, sum: map[string]int{}}
 			by[s.what], counts[s.what] = k, map[string]int{}
 			kinds = append(kinds, k)
 		}
 		k.times++
-		k.sum += sumOf(s.count)
+		for part, n := range s.count {
+			k.sum[part] += n
+		}
 		c := counts[s.what]
 		if c[syncText(s.count)]++; c[syncText(s.count)] > c[syncText(k.usual)] {
 			k.usual = s.count
@@ -310,7 +326,14 @@ func bySyncs(w io.Writer, rs []*result, old map[string][]stepSyncs) (over int) {
 			for _, k := range kindsOf(old[r.String()]) {
 				before[k.what] = k
 			}
+			made := false // the undo log is there
 			for _, k := range kindsOf(r.steps) {
+				own := 0
+				if made && k.what == "unmount" {
+					own = 1 // its folder, when it is gone
+				} else if !made && k.sum["program"] > 0 {
+					made, own = true, 2 // the file and its folder
+				}
 				n := sumOf(k.usual)
 				if n == 0 && !strings.Contains(k.what, "commit") {
 					continue
@@ -318,7 +341,7 @@ func bySyncs(w io.Writer, rs []*result, old map[string][]stepSyncs) (over int) {
 				j, y := r.set.cells()
 				row := left(r.w.name, j, y) + fmt.Sprintf("%-32s\t%-44s\t%d\t", k.what, syncText(k.usual), n)
 				if b := before[k.what]; b != nil {
-					more := k.sum > b.sum+k.times*promised(r.w, r.set, k.what)
+					more := sumOf(k.sum) > sumOf(b.sum)+promised(r.w, r.set, b)+own
 					row += fmt.Sprintf("%d\t%s\t", sumOf(b.usual), map[bool]string{false: "yes", true: "NO"}[more])
 					if more {
 						over++

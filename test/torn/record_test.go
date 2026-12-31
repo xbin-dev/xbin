@@ -174,6 +174,29 @@ func TestRecorder(t *testing.T) {
 	}
 }
 
+// TestAdoptedAttributes: a program may keep something in the attributes of a
+// folder, and what a cut left of a volume has to have them.
+func TestAdoptedAttributes(t *testing.T) {
+	store := t.TempDir()
+	if err := unix.Mkdir(filepath.Join(store, "d"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Setxattr(filepath.Join(store, "d"), "user.key", []byte("k\x00ey"), 0); err != nil {
+		t.Skip("no attributes here: ", err)
+	}
+	rec, err := newRecorder(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, err := rec.adopt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(ops); n != 2 || ops[1].kind != opXattr || ops[1].file != ops[0].file || ops[1].name != "user.key" || string(ops[1].data) != "k\x00ey" {
+		t.Errorf("a folder with an attribute is adopted as %+v", ops)
+	}
+}
+
 // TestSyncOfEverything: the kernel doesn't tell a FUSE file system about
 // syncfs, so a program that is recorded has to be asked. It is no matter which
 // of its threads calls.

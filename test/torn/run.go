@@ -175,7 +175,11 @@ func (o *options) again2(r *result) (out []*result, err error) {
 			if at < 0 {
 				return nil, fmt.Errorf("%v: a right state holds what nobody knows", r.task)
 			}
-			db, err := d.at(at)
+			may, seen := r.states[i].allow[n], true
+			if c.w == goBack || c.w == goBackAtOnce {
+				may, seen = span{min(at, r.states[i].safe[n]), at}, false // see goBack
+			}
+			db, err := d.at(at, may, seen)
 			if err != nil {
 				return nil, err
 			}

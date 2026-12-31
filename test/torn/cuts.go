@@ -110,6 +110,7 @@ type state struct {
 	files       []stateFile
 	first, last int    // the moments at which it may have gone
 	allow       []span // for each database
+	safe        []int  // and the last of its bounds that no power cut could have taken
 	how         string
 	kind        string // of the cut: class.kind
 	half        bool   // a write was cut in the middle: only a kill of the program does that to it
@@ -433,7 +434,10 @@ func (c *cutter) add(d *disk, w one) {
 		s.first, s.last = d.at-1, d.at-1
 	}
 	for i := range c.r.dbs {
-		s.allow = append(s.allow, c.r.allowed(i, s.first, lacks[i], c.synced(d, i)))
+		s.allow = append(s.allow, c.r.allowed(i, s.first, lacks[i], c.synced(d.ops, d.at, i)))
+		cut := lacks[i]
+		cut.all = -1 // also where everything is there, as after a kill
+		s.safe = append(s.safe, c.r.allowed(i, s.first, cut, c.answered(d, i)).Lo)
 	}
 	next := "the end"
 	if s.first < len(c.r.ops) {
@@ -453,6 +457,7 @@ func (c *cutter) add(d *disk, w one) {
 	}
 	old.first, old.last = min(old.first, s.first), max(old.last, s.last)
 	for i := range old.allow {
+		old.safe[i] = max(old.safe[i], s.safe[i])
 		old.allow[i].Lo = max(old.allow[i].Lo, s.allow[i].Lo)
 		old.allow[i].Hi = min(old.allow[i].Hi, s.allow[i].Hi)
 	}
@@ -484,10 +489,10 @@ func (d *disk) with(o op) *disk {
 	return &e
 }
 
-// synced is the last completed sync of the log of database i.
-func (c *cutter) synced(d *disk, i int) int {
-	for at := d.at - 1; at >= 0; at-- {
-		switch o := &d.ops[at]; o.kind {
+// synced is the last completed sync of the log of database i before call at.
+func (c *cutter) synced(ops []op, at, i int) int {
+	for at--; at >= 0; at-- {
+		switch o := &ops[at]; o.kind {
 		case opSync:
 			if r := c.roles[o.file]; r.db == i && r.part == "log" {
 				return at
@@ -497,6 +502,21 @@ func (c *cutter) synced(d *disk, i int) int {
 		}
 	}
 	return -1
+}
+
+// answered is the last sync of the log of database i that was answered too: what
+// the program does right after it, in a file of its own, belongs to it.
+func (c *cutter) answered(d *disk, i int) int {
+	own := func(n int) bool { return c.roles[d.ops[n].file].part == "program" || d.ops[n].kind == opSyncDir }
+	at := c.synced(d.ops, d.at, i)
+	busy := at >= 0 && d.at < len(d.ops) && own(d.at)
+	for n := at + 1; busy && n < d.at; n++ {
+		busy = own(n)
+	}
+	if busy {
+		return c.synced(d.ops, at, i)
+	}
+	return at
 }
 
 // allowed says what database i may hold after a cut at the moment at, in a

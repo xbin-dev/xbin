@@ -60,6 +60,9 @@ const (
 	withNames
 	// atCheckpoint: the log is synced by the next checkpoint only.
 	atCheckpoint
+	// onlySeen: it may be there after a power cut, and nothing promised that
+	// (database.at).
+	onlySeen
 )
 
 // shaky: SQLite alone doesn't survive every power cut with this setting. The
@@ -105,8 +108,10 @@ type database struct {
 	upTo   []int // for each bound, how much of said makes it
 }
 
-// at is the database as it was at bound n, for a session that begins there.
-func (d *database) at(n int) (*database, error) {
+// at is the database as it was at bound n, for a session that begins there: with
+// what a power cut left. This cut allowed all of may. seen: once the session has
+// its volume, n must be there. Until then, or for ever, any of may.
+func (d *database) at(n int, may span, seen bool) (*database, error) {
 	shadow, err := openSQL(":memory:")
 	if err != nil {
 		return nil, err
@@ -117,9 +122,25 @@ func (d *database) at(n int) (*database, error) {
 			return nil, fmt.Errorf("the shadow once more: %s: %w", q, err)
 		}
 	}
-	b := bound{Content: d.bounds[n].Content, What: "as it was found after the first cut", begin: -1, end: -1}
-	return &database{path: d.path, set: d.set, shadow: shadow, bounds: []bound{b}, upTo: []int{0}}, nil
+	from := &database{path: d.path, set: d.set, shadow: shadow}
+	add := func(i int, what string, sure sureness) {
+		from.bounds = append(from.bounds, bound{Content: d.bounds[i].Content, What: what, begin: -1, end: -1, sure: sure})
+		from.upTo = append(from.upTo, 0)
+	}
+	for i := may.Lo; i <= may.Hi; i++ {
+		if i != n {
+			add(i, "as it could have been after the first cut", onlySeen)
+		}
+	}
+	if seen {
+		add(n, foundFirst, atOnce)
+	} else {
+		add(n, foundFirst, onlySeen)
+	}
+	return from, nil
 }
+
+const foundFirst = "as it was found after the first cut"
 
 type session struct {
 	set   setting
@@ -174,6 +195,7 @@ func (s *session) rest() { s.rests = append(s.rests, s.rec.mark()) }
 type conn struct {
 	s    *session
 	h    *helper
+	proc int
 	name string
 	n    int // which database
 	db   *database
@@ -195,7 +217,7 @@ func (s *session) open(proc int, path string, more ...string) *conn {
 		n = len(s.dbs)
 		s.dbs = append(s.dbs, &database{path: path, set: s.set, shadow: shadow, bounds: []bound{{Content: empty, What: "nothing"}}, upTo: []int{0}})
 	}
-	c := &conn{s: s, h: s.proc(proc), name: fmt.Sprintf("c%d", len(s.stmts)), n: n, db: s.dbs[n]}
+	c := &conn{s: s, h: s.proc(proc), proc: proc, name: fmt.Sprintf("c%d", len(s.stmts)), n: n, db: s.dbs[n]}
 	s.step("open", n, func() {
 		_, err := c.h.must(request{Do: "open", Conn: c.name, Path: filepath.Join(s.view, path)})
 		check(err)
@@ -266,6 +288,19 @@ func (c *conn) transaction(what string, keep bool, qs []string) {
 		} else {
 			both("ROLLBACK")
 		}
+	})
+}
+
+// killed is a transaction in the middle of which its process is killed. The
+// shadow never hears of it.
+func (c *conn) killed(what string, qs ...string) {
+	c.s.step(what, c.n, func() {
+		c.do("BEGIN IMMEDIATE")
+		for _, q := range qs {
+			c.do(q)
+		}
+		c.h.kill()
+		delete(c.s.procs, c.proc)
 	})
 }
 
@@ -376,6 +411,9 @@ func record(p *program, kind helperKind, w *workload, set setting, dir string, f
 			s.mnt, err = p.mount(seen, view, s.rec)
 			check(err)
 		})
+		for _, d := range s.dbs { // nobody has seen anything before
+			d.bounds[len(d.bounds)-1].end = s.rec.mark()
+		}
 	}
 	w.run(s)
 	for _, h := range s.procs {

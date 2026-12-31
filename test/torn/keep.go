@@ -69,6 +69,9 @@ func readState(at string) (files []stateFile, k *kept, err error) {
 		if !fi.Mode().IsRegular() && !e.IsDir() {
 			return fmt.Errorf("%s: neither a file nor a folder", p)
 		}
+		if f.xattr, err = xattrsOf(p); err != nil {
+			return err
+		}
 		if fi.Mode().IsRegular() {
 			// it may be 0400: only for its owner to read, who we are
 			b, err := os.ReadFile(p)
