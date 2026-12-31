@@ -112,6 +112,7 @@ type nsTable struct {
 	begun map[nsID]int    // how many acts that change it have begun so far (actsOn)
 	gates map[nsID]*sync.RWMutex
 	uses  map[nsID]map[*nsUse]bool // the requests and backups at work on it (cutoff.go)
+	kv    map[string]*sync.RWMutex // kvGate, by resKeys.quotaKey
 }
 
 var nsTables sync.Map // workspace root → *nsTable
@@ -120,7 +121,7 @@ func (b *Broker) nsTab() *nsTable {
 	if t, ok := nsTables.Load(b.Reg.Root); ok {
 		return t.(*nsTable)
 	}
-	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, uses: map[nsID]map[*nsUse]bool{}})
+	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, uses: map[nsID]map[*nsUse]bool{}, kv: map[string]*sync.RWMutex{}})
 	return t.(*nsTable)
 }
 
@@ -133,6 +134,19 @@ func (t *nsTable) gate(id nsID) *sync.RWMutex {
 		t.gates[id] = &sync.RWMutex{}
 	}
 	return t.gates[id]
+}
+
+// kvGate is held shared while a value of k's namespace is written, for the write
+// itself and not while its client sends it. An online seed has it alone, for a
+// moment: it needs all of the kv resources as they are at one time.
+func (b *Broker) kvGate(k resKeys) *sync.RWMutex {
+	t := b.nsTab()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.kv[k.quotaKey()] == nil {
+		t.kv[k.quotaKey()] = &sync.RWMutex{}
+	}
+	return t.kv[k.quotaKey()]
 }
 
 // holdNS holds id for act, for the act's whole run: requests answer 503

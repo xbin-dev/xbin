@@ -37,22 +37,15 @@ import (
 // through.
 var actWait = 10 * time.Second
 
-// Two acts that cut nobody off. A sweep doesn't even wait: it comes again, and
-// the loop that reads saves stands still while it runs. An online seed takes
-// nothing from the primary's people, not for a copy that can be asked for again.
-const (
-	aSweep       = "the removal of data that nobody claims"
-	anOnlineSeed = "an online seed"
-)
+// aSweep is the act of a sweep. It waits for nobody and cuts nobody off: it
+// comes again, and the loop that reads saves stands still while it runs.
+const aSweep = "the removal of data that nobody claims"
 
 // patience is how long act waits for who is in its way, and whether he is cut
 // off then.
 func patience(act string) (wait time.Duration, cuts bool) {
-	switch act {
-	case aSweep:
+	if act == aSweep {
 		return 0, false
-	case anOnlineSeed:
-		return 6 * actWait, false
 	}
 	return actWait, true
 }

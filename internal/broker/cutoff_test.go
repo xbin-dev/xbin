@@ -154,9 +154,11 @@ func TestARefusedActCutsNobodyOff(t *testing.T) {
 }
 
 // An online seed only copies: it cuts off nobody who writes to the primary's
-// data, and holds up none of the others while it waits.
+// data, waits for no client that sends nothing more, and holds up none of the
+// others while it runs.
 func TestAnOnlineSeedCutsNobodyOff(t *testing.T) {
 	f := newActFx(t)
+	seedRun = func(context.Context, confine.Cmd) (confine.Result, error) { return confine.Result{}, nil }
 	c := begins(t, f.dataServer(calMain), stalledClients["a kv upload"])
 	comes(t, "the upload", func() bool { return f.b.usesOf(nsOf(fxCalendar, "main")) == 1 })
 	facts, err := f.b.SeedDeploymentData(deployPerson(t, f.b, fxAdmin), seedReq(fxCalendar, "dev"), allow, f.stop)
@@ -165,7 +167,7 @@ func TestAnOnlineSeedCutsNobodyOff(t *testing.T) {
 	}
 	for running := true; running; {
 		if code, body := nsKV(t, f.b, "PUT", calMain, "res:apps/calendar/events/k", "v"); code != http.StatusOK {
-			t.Fatalf("a write beside a seed that waits: %d %s", code, body)
+			t.Fatalf("a write beside a seed: %d %s", code, body)
 		}
 		select {
 		case <-facts.Done:
@@ -173,7 +175,7 @@ func TestAnOnlineSeedCutsNobodyOff(t *testing.T) {
 		default:
 		}
 	}
-	if m := f.meta(fxCalendar, "dev"); m.State != nsPartial || !strings.Contains(m.Error, "somebody is still writing to the data of apps/calendar, so nothing was changed") {
+	if m := f.meta(fxCalendar, "dev"); m.State != nsSeeded {
 		t.Errorf("the seed: %+v", m)
 	}
 	if _, err := io.WriteString(c, strings.Repeat("x", 1000-len("the beginning"))); err != nil {

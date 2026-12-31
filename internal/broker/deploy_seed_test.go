@@ -216,18 +216,6 @@ func (f *seedFx) kvWrites() int64 {
 	return s.TxStats.GetWrite()
 }
 
-// gatedPut stores a kv value as the kv API does, past scope's write gate in
-// dep: it waits while an act holds the gate.
-func (f *seedFx) gatedPut(scope, dep, name, key, val string) bool {
-	release, ok := f.b.nsWriting(httptest.NewRecorder(), scope, dep)
-	if !ok {
-		return false
-	}
-	defer release()
-	f.putKV(scope, dep, name, key, val)
-	return true
-}
-
 // covers D127i T8 T9 — seeding is a tile manager's act in a person's own
 // session, carrying the copy-data confirmation (08-data §8.1; 11-contract
 // §1.8): terminal and agent tokens (a manager's own included), the tile's
@@ -603,17 +591,20 @@ func TestSeedWithDivergentDeclarations(t *testing.T) {
 	})
 }
 
-// covers D127i 08-data §8.2 §8.3 — kv is copied consistently under the
-// primary's write gate: with writers adding to two buckets in turn through
-// the gate while the seed runs (and read transactions of 7 keys), dev gets
+// covers D127i 08-data §8.2 §8.3 — kv is copied consistently while nothing is
+// written to it (kvGate): with writers adding to two buckets in turn through
+// the API while the seed runs (and read transactions of 7 keys), dev gets
 // both buckets at one moment — log's keys a prefix of events', at most one
-// behind — and the writers resume once the gate lifts.
+// behind — and the writers resume once it is through.
 func TestSeedKVConsistentUnderWrites(t *testing.T) {
 	f := newSeedFx(t)
 	b := f.b
 	two := `{"resources":{"events":{"type":"kv"},"log":{"type":"kv"}}}`
 	nsWrite(t, b.Reg.Root, map[string]string{"apps/calendar/scope.json": two})
 	f.plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, two)})
+	if err := b.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
 	prev := seedReadKeys
 	seedReadKeys = 7
 	t.Cleanup(func() { seedReadKeys = prev })
@@ -633,7 +624,10 @@ func TestSeedKVConsistentUnderWrites(t *testing.T) {
 			default:
 			}
 			key := fmt.Sprintf("k%05d", i)
-			if !f.gatedPut(fxCalendar, util.MainDeployment, "events", key, "x") || !f.gatedPut(fxCalendar, util.MainDeployment, "log", key, "x") {
+			put := func(res string) bool {
+				return codeOf(nsKV(t, b, "PUT", auth.Principal{Owner: true}, "res:apps/calendar/"+res+"/"+key, "x")) == http.StatusOK
+			}
+			if !put("events") || !put("log") {
 				done <- -1
 				return
 			}

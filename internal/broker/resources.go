@@ -296,6 +296,9 @@ func (b *Broker) apiKVPut(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	g := b.kvGate(k)
+	g.RLock()
+	defer g.RUnlock()
 	err = db.Update(func(tx *bolt.Tx) error {
 		bk, err := tx.CreateBucketIfNotExists([]byte(k.Bucket))
 		if err != nil {
@@ -318,6 +321,9 @@ func (b *Broker) apiKVDelete(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	db, err := b.kvDB(k, false)
 	if err == nil && db != nil { // a namespace nothing wrote to has nothing to delete
+		g := b.kvGate(k)
+		g.RLock()
+		defer g.RUnlock()
 		err = db.Update(func(tx *bolt.Tx) error {
 			if bk := tx.Bucket([]byte(k.Bucket)); bk != nil {
 				return bk.Delete([]byte(key))

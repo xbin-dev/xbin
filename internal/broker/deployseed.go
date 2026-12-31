@@ -509,13 +509,14 @@ func (b *Broker) publishSeed(pl *seedPlan) {
 
 // ---- kv: in process, never plaintext on disk ----
 
-// seedKV copies the kv resources (§8.3). Under the primary's write gate its
-// raw pairs, still encrypted, are spooled into a bbolt file in the target's
-// namespace root in bounded read transactions: all the scope's buckets at
-// one moment. Then each value is decoded under the primary's label and
+// seedKV copies the kv resources (§8.3). While nothing is written to the
+// primary's its raw pairs, still encrypted, are spooled into a bbolt file in the
+// target's namespace root in bounded read transactions: all the scope's buckets
+// at one moment. Then each value is decoded under the primary's label and
 // encoded under the target's, written in bounded transactions, and read
 // back: key counts match and every value round-trips. Any decode error
-// fails the seed. online takes the gate here; a stopped seed holds it.
+// fails the seed. A stopped seed has the write gate, under which nobody writes;
+// online this holds up the writes themselves (kvGate) and waits for no upload.
 func (b *Broker) seedKV(pl *seedPlan, kvs []seedRes, online bool, sizes map[string]int64) error {
 	if len(kvs) == 0 {
 		return nil
@@ -537,11 +538,9 @@ func (b *Broker) seedKV(pl *seedPlan, kvs []seedRes, online bool, sizes map[stri
 	counts := make([]int, len(kvs))
 	if err := func() error {
 		if online {
-			release, err := b.gates(anOnlineSeed, pl.src)
-			if err != nil {
-				return err
-			}
-			defer release()
+			g := b.kvGate(kvs[0].from)
+			g.Lock()
+			defer g.Unlock()
 		}
 		for i, r := range kvs {
 			db, err := b.kvDB(r.from, false)
