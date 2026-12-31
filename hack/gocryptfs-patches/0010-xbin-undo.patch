@@ -22,7 +22,8 @@ commit there. No other file costs anything.
     any more. So the first block there that can't be read ends the file, and
     only the old bytes of the block a write begins in are kept.
   - A journal begins as an empty file each time, with a new ID, so that
-    nothing of the last one can be taken for a part of it.
+    nothing of the last one can be taken for a part of it. For those who have
+    it open it stays as long as it was (0006, xbin_length.go).
   - The log is there while a volume is mounted that has such files, and has a
     megabyte at most. A clean end takes it away; for that a mount with
     -xbin-fuse-fd, which is never unmounted, ends on SIGUSR2.
@@ -94,7 +95,7 @@ index 1050b05..d05ee68 100644
  	// (xbin_events.go). NewRootNode sets one that tells nobody.
  	Events *Events
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 602b6ee..7545c69 100644
+index 79adba4..3381dad 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -53,6 +53,8 @@ type File struct {
@@ -106,7 +107,7 @@ index 602b6ee..7545c69 100644
  }
  
  // NewFile returns a new go-fuse File instance based on an already-open file
-@@ -324,6 +326,8 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -325,6 +327,8 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	}
  	// Encrypt all blocks
  	ciphertext := f.rootNode.contentEnc.EncryptBlocks(toEncrypt, blocks[0].BlockNo, f.fileTableEntry.ID)
@@ -115,7 +116,7 @@ index 602b6ee..7545c69 100644
  	// Preallocate so we cannot run out of space in the middle of the write.
  	// This prevents partially written (=corrupt) blocks.
  	var err error
-@@ -356,8 +360,10 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -357,8 +361,10 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	if err != nil {
  		tlog.Warn.Printf("ino%d fh%d: doWrite: WriteAt off=%d len=%d failed: %v",
  			f.qIno.Ino, f.intFd(), cOff, len(ciphertext), err)
@@ -126,7 +127,7 @@ index 602b6ee..7545c69 100644
  	return uint32(len(data)), 0
  }
  
-@@ -390,6 +396,9 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
+@@ -391,6 +397,9 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
  	f.fileTableEntry.ContentLock.Lock()
  	defer f.fileTableEntry.ContentLock.Unlock()
  	tlog.Debug.Printf("ino%d: FUSE Write: offset=%d length=%d", f.qIno.Ino, off, len(data))
@@ -136,7 +137,7 @@ index 602b6ee..7545c69 100644
  	// If the write creates a file hole, we have to zero-pad the last block.
  	// But if the write directly follows an earlier write, it cannot create a
  	// hole, and we can save one Stat() call.
-@@ -416,7 +425,16 @@ func (f *File) fsyncFd() syscall.Errno {
+@@ -417,7 +426,16 @@ func (f *File) fsyncFd() syscall.Errno {
  	if f.released {
  		return syscall.EBADF
  	}
@@ -154,7 +155,7 @@ index 602b6ee..7545c69 100644
  }
  
  // Release - FUSE call, close file
-@@ -426,9 +444,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
+@@ -427,9 +445,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
  		log.Panicf("ino%d fh%d: double release", f.qIno.Ino, f.intFd())
  	}
  	f.released = true
@@ -214,10 +215,10 @@ index 765aa7b..221c9c9 100644
  			return
  		}
 diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
-index f8207b9..8872309 100644
+index e4abf26..14d8626 100644
 --- a/internal/fusefrontend/node.go
 +++ b/internal/fusefrontend/node.go
-@@ -178,6 +178,7 @@ func (n *Node) Unlink(ctx context.Context, name string) (errno syscall.Errno) {
+@@ -180,6 +180,7 @@ func (n *Node) Unlink(ctx context.Context, name string) (errno syscall.Errno) {
  	}
  
  	// Delete content
@@ -225,7 +226,7 @@ index f8207b9..8872309 100644
  	err := syscallcompat.Unlinkat(dirfd, cName, 0)
  	if err != nil {
  		return fs.ToErrno(err)
-@@ -410,6 +411,7 @@ func (n *Node) Link(ctx context.Context, target fs.InodeEmbedder, name string, o
+@@ -415,6 +416,7 @@ func (n *Node) Link(ctx context.Context, target fs.InodeEmbedder, name string, o
  	// Handle long file name (except in PlaintextNames mode)
  	rn := n.rootNode()
  	var err error
@@ -233,7 +234,7 @@ index f8207b9..8872309 100644
  	if !rn.args.PlaintextNames && nametransform.IsLongContent(cName) {
  		err = rn.writeLongNameAt(dirfd, cName, name)
  		if err != nil {
-@@ -576,6 +578,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
+@@ -582,6 +584,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
  	}
  	// Actual rename
  	tlog.Debug.Printf("Renameat %d/%s -> %d/%s\n", dirfd, cName, dirfd2, cName2)
@@ -286,7 +287,7 @@ index 0c00d0e..cd5df1d 100644
  // event is one line. The path of a folder ends with a slash. Block -1 is the
 diff --git a/internal/fusefrontend/xbin_undo.go b/internal/fusefrontend/xbin_undo.go
 new file mode 100644
-index 0000000..da408b9
+index 0000000..dcad562
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo.go
 @@ -0,0 +1,763 @@
@@ -614,7 +615,7 @@ index 0000000..da408b9
 +			return false
 +		}
 +	}
-+	return f.truncate(0) == 0 && ends
++	return f.keepLength() && f.truncate(0) == 0 && ends
 +}
 +
 +// isJournalHead: b begins as a journal does before its magic number is there,
@@ -2862,10 +2863,10 @@ index 0000000..351cd98
 +}
 diff --git a/internal/fusefrontend/xbin_undo_test.go b/internal/fusefrontend/xbin_undo_test.go
 new file mode 100644
-index 0000000..c364b46
+index 0000000..95b41e5
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_test.go
-@@ -0,0 +1,768 @@
+@@ -0,0 +1,822 @@
 +package fusefrontend
 +
 +import (
@@ -3017,7 +3018,7 @@ index 0000000..c364b46
 +		is     []byte
 +		data   []byte
 +		off    int64
-+		length int  // afterwards
++		length int  // afterwards, on the disk
 +		new    bool // it has another ID
 +	}{
 +		{"its end", "x-journal", journal(5, 4096), make([]byte, 28), 0, 0, true},
@@ -3046,11 +3047,15 @@ index 0000000..c364b46
 +		write(t, f, c.data, c.off)
 +		want := slices.Clone(c.is)
 +		copy(want[c.off:], c.data)
-+		if c.new {
-+			want = c.data[:c.length]
++		if c.new { // what is gone is zeros for those who have it open
++			want = make([]byte, len(want))
++			copy(want, c.data)
 +		}
 +		if got, errno := read(f, 20000, 0); errno != 0 || !bytes.Equal(got, want) {
 +			t.Errorf("%s: the file reads as %d bytes, %v, want %d", c.what, len(got), errno, len(want))
++		}
++		if got := onDisk(t, n); got != c.length {
++			t.Errorf("%s: there are %d bytes on the disk, want %d", c.what, got, c.length)
 +		}
 +		write(t, f, []byte("more"), 100)
 +		now, err := os.ReadFile(cipherPath(t, n))
@@ -3058,6 +3063,56 @@ index 0000000..c364b46
 +		if other := !bytes.Equal(was[:18], now[:18]); other != c.new {
 +			t.Errorf("%s: another ID %v, want %v", c.what, other, c.new)
 +		}
++	}
++}
++
++// SQLite uses one journal for all its transactions (PERSIST, or an exclusive
++// lock). It gets longer with them and never shorter for those who look, as on
++// any disk, whatever is left of it here (xbin_length.go).
++func TestXbinAJournalThatIsKeptGetsNoShorter(t *testing.T) {
++	rn := undoVolume(t, t.TempDir(), Args{})
++	j := newJournal(t, rn, "x", 4096)
++	longest := 0
++	j.step = func() {
++		now := told(t, rn, "x-journal", j.n, j.f)
++		if now < longest {
++			t.Fatalf("a journal that was %d bytes long is told to have %d", longest, now)
++		}
++		longest = now
++	}
++	check := func(when string, disk int) {
++		t.Helper()
++		if got := onDisk(t, j.n); got != disk {
++			t.Errorf("%s: %d bytes are on the disk, want %d", when, got, disk)
++		}
++		want := make([]byte, longest)
++		copy(want, j.is)
++		if got, errno := read(j.f, longest+1, 0); errno != 0 || !bytes.Equal(got, want) {
++			t.Errorf("%s: it reads as %d bytes, %v; want the %d that are there, and zeros up to %d", when, len(got), errno, len(j.is), longest)
++		}
++	}
++	most := 0
++	for _, pages := range []int{1, 9, 2, 5} {
++		j.part(pages)
++		check("a transaction", len(j.is))
++		j.count(true)
++		j.part(1)
++		j.count(false)
++		check("its second part", len(j.is))
++		if len(j.is) > most {
++			most = len(j.is)
++		}
++		j.end()
++		check("its end", 0)
++		if longest != most {
++			t.Errorf("the longest one had %d bytes, and it is told to have %d", most, longest)
++		}
++	}
++	if errno := setSize(j.n, j.f, 1000); errno != 0 {
++		t.Fatal(errno)
++	}
++	if got := told(t, rn, "x-journal", j.n, j.f); got != 1000 {
++		t.Errorf("SQLite has cut it to 1,000 bytes (journal_size_limit), and it is told to have %d", got)
 +	}
 +}
 +
@@ -3635,10 +3690,10 @@ index 0000000..c364b46
 +
 +func inoOf(st *syscall.Stat_t) inoKey { return inomap.QInoFromStat(st) }
 diff --git a/internal/openfiletable/open_file_table.go b/internal/openfiletable/open_file_table.go
-index 420d070..7d85d14 100644
+index 30a3045..46663e9 100644
 --- a/internal/openfiletable/open_file_table.go
 +++ b/internal/openfiletable/open_file_table.go
-@@ -66,8 +66,9 @@ func Register(qi inomap.QIno) *Entry {
+@@ -111,8 +111,9 @@ func Register(qi inomap.QIno) *Entry {
  }
  
  // Unregister decrements the reference count for "qi" and deletes the entry from
@@ -3650,7 +3705,7 @@ index 420d070..7d85d14 100644
  	t.Lock()
  	defer t.Unlock()
  
-@@ -75,7 +76,9 @@ func Unregister(qi inomap.QIno) {
+@@ -120,7 +121,9 @@ func Unregister(qi inomap.QIno) {
  	e.refCount--
  	if e.refCount == 0 {
  		delete(t.entries, qi)
