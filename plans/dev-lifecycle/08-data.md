@@ -835,6 +835,8 @@ route's body, so adding the field costs nothing.
     to reach `data/vault/` resolves inside the sandbox and finds nothing.
 - **filesystem in single-tenant mode** (scopes with a `cap:containers` tile,
   `resenc_wire.go:55-65`; D43): **stopped only.**
+  - Nobody has either volume meanwhile (`resenc.Manager.Exclude`): the
+    primary's gocryptfs has ended, and with it every write it held back.
   - Copy the primary's cipher directory into the target's, with `cp -a
     --reflink=auto` in confine. Cipher directories are xbind-only data
     (`resenc.go:283`).
@@ -901,14 +903,14 @@ is not primary is a tile manager's act in a human session. A dry run creates
 nothing (§3.7).
 
 1. Hold `(S, d)` (§8.2 step 2).
-2. For each file-backed resource:
-   - `resenc.Manager.Unmount` (`resenc.go:243-253`, which has no caller today);
-   - check that the mount is gone. If it is still mounted (for example
-     `EBUSY`), **abort** and report. Never `RemoveAll` a mounted directory:
-     that deletes through the FUSE mount, partially;
-   - `os.RemoveAll` the cipher directory and the mount directory. This is not a
-     tool run on sandbox data: cipher directories are xbind-only, and
-     `RemoveAll` doesn't follow symlinks.
+2. Stop who uses it, take its write gate, then have all of its file-backed
+   resources' volumes for the reset (`resenc.Manager.Exclude`;
+   `internal/broker/volumeacts.go`): nobody has one and none is mounted. While
+   somebody still has one, **abort**, name them, and touch nothing. Never
+   `RemoveAll` a mounted directory: that deletes through the FUSE mount,
+   partially. Then `os.RemoveAll` the cipher directories and the mount
+   directories. This is not a tool run on sandbox data: cipher directories are
+   xbind-only, and `RemoveAll` doesn't follow symlinks.
 3. **kv:** close and delete the namespace's `kv.db`. If the target is `main`'s
    (reset while `main` isn't primary), `DeleteBucket` each of `S`'s kv buckets
    in `data/kv.db` instead.
@@ -959,9 +961,9 @@ namespaces only.
   claimant set, reading each namespace's `ns.json`. People's partitions
   (plans/partitions) are swept with them: some files for each person.
 - **Orphans:**
-  - A non-`main` namespace with no claimant is unmounted and marked `orphaned`
-    (with the time) in `ns.json`. It is listed in the admin console and
-    `bx doctor`.
+  - A non-`main` namespace with no claimant is marked `orphaned` (with the
+    time) in `ns.json`; its volumes stay with who has them. It is listed in the
+    admin console and `bx doctor`.
   - It is deleted after **14 days**, unless a claimant reappears. The grace
     period covers `scope.json` vanishing for a while (§6.6).
   - Admins can delete an orphan at once.
@@ -1215,7 +1217,8 @@ The data of a tile that doesn't root its scope is in no archive, as today
   - Restoring into a non-`main` namespace **always** replaces, which is the
     reset-from-archive use. For each resource in the archive that isn't lossy,
     it empties the resource first, then writes: kv deletes the namespace file;
-    files unmount, `RemoveAll`, then take a fresh volume through
+    the file-backed ones go together, once nobody has a volume of them, and
+    each is made anew through
     `restoreFileDest` (`internal/broker/backup.go:311-320`). Lossy resources
     merge into their kept volume.
   - Restoring `main` through `POST /restore` keeps today's merge. Switching it
@@ -1407,7 +1410,7 @@ Input to `15-test-plan.md`:
 | single-tenant seed | refused online; after re-wrap the target opens only under its own label |
 | divergent declarations | `TestSeedWithDivergentDeclarations`: shared resources copied, target-only empty, primary-only and type-mismatched skipped and listed |
 | seed authority | `TestSeedManagerOnly` (terminal and agent tokens refused for a manager; an element holding `xbin:users` refused); `TestSharedScopeSeedNeedsEveryTile` |
-| reset | an unmount failure aborts; nothing is removed while mounted; `TestSharedScopeResetNeedsEveryTile` |
+| reset | somebody who has a volume aborts it and is named; nothing is removed while mounted; `TestSharedScopeResetNeedsEveryTile` |
 | multi-tile scopes | refcounted deletion; `TestJoinSeededNamespaceManagerOnly` (`seeded`, `restored` and `partial`); reassignment refused; member creation refused while `P(S) ≠ main` |
 | GC | a `scope.json` removed for a while deletes nothing inside the grace period |
 | offload, restore | non-`main` non-lossy ciphertext removed, lossy kept; `main`'s offload byte-identical to today's; nothing removed when any PUT fails; replace for non-`main`, today's merge for `main` |
