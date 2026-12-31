@@ -281,8 +281,9 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	if g.work != nil {
 		_, needs = g.work.Reads()
 	}
+	spare := r.spares(c, entry, g)
 	if anew {
-		if err := r.awaitShared(needs); err != nil {
+		if err := r.awaitShared(needs, spare); err != nil {
 			return err
 		}
 	}
@@ -303,11 +304,20 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	}
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
-	leave, err := buildRoom(r.builds.ctx().Done(), anew && (g.caches.library == "" || len(needs) > 0 && !g.caches.sources)) // heavy: what no cache has yet
+	modules, library := g.caches.compiles(needs)
+	heavy := anew && (modules || library)
+	leave, err := buildRoom(r.builds.ctx().Done(), heavy)
 	if err != nil {
 		return err
 	}
 	defer leave()
+	mem := int64(libraryMem)
+	if modules {
+		mem = modulesMem
+	}
+	if heavy && r.forWantOfMemory(c, mem, spare) {
+		return nil
+	}
 	for {
 		out, err := r.goBuildOnce(c, entry, g, began)
 		switch {

@@ -101,7 +101,16 @@ type shared struct {
 
 	making sync.Mutex           // one at a time makes them: the background, or a build that waits for them
 	hurry  bool                 // a build waits (awaitShared); under making, as what follows
+	spare  func() bool          // …and has a program to go on with
 	failed map[string]time.Time // what couldn't be made at the last try, and when that was
+}
+
+// memFree is the memory that can still be had. 0: nobody knows.
+func (s *shared) memFree() int64 {
+	if s.MemFree == nil {
+		return 0
+	}
+	return s.MemFree()
 }
 
 // askShared has made what is missing of the shared caches for a build whose
@@ -259,9 +268,10 @@ var sharedWait = 5 * time.Minute
 // are tiles need more memory than a small server has: builds were killed for
 // it, and those tiles stayed down. So the first makes it for all, with all
 // processors, and the others wait. What can't be made, or takes too long, each
-// compiles for itself, as they did before there were any. errStopping: xbind
-// stops meanwhile.
-func (r *Runner) awaitShared(needs []string) error {
+// compiles for itself, as they did before there were any, or goes on with the
+// program that it has where spare says so and memory is what is missing
+// (forWantOfMemory). errStopping: xbind stops meanwhile.
+func (r *Runner) awaitShared(needs []string, spare func() bool) error {
 	s := &r.builds.shared
 	if s.ctx == nil {
 		return nil
@@ -273,14 +283,14 @@ func (r *Runner) awaitShared(needs []string) error {
 		}
 		leave, err := buildRoom(s.ctx.Done(), true)
 		if err == nil {
-			s.hurry = true
+			s.hurry, s.spare = true, spare
 			err = r.makeParts(s.ctx, func(requires []string, _ bool) bool { return namesSQLite(needs, requires) })
-			s.hurry = false
+			s.hurry, s.spare = false, nil
 			leave()
 		}
 		s.making.Unlock()
 		if err != nil && s.ctx.Err() == nil {
-			slog.Info("go build: a tile compiles for itself what all could have", "why", err)
+			slog.Info("go build: a tile does without what all could have", "why", err)
 			break
 		}
 	}
@@ -346,7 +356,7 @@ func (r *Runner) makeParts(ctx context.Context, wanted func(requires []string, s
 
 	library := filepath.Base(r.sharedLibrary(id))
 	if !realDir(r.sharedLibrary(id)) {
-		if err := r.makeOne(ctx, library, 600<<20, func(temp string) error { return r.makeLibrary(ctx, temp) }); err != nil {
+		if err := r.makeOne(ctx, library, libraryMem, func(temp string) error { return r.makeLibrary(ctx, temp) }); err != nil {
 			return fmt.Errorf("compiling Go's library once for all tiles: %w", err)
 		}
 	}
@@ -365,7 +375,7 @@ func (r *Runner) makeParts(ctx context.Context, wanted func(requires []string, s
 			if !wanted(s.requires, true) {
 				continue
 			}
-			if err := r.makeOne(ctx, filepath.Join(s.name, built), 1<<30, func(temp string) error { return r.makePackages(ctx, temp, id, s) }); err != nil {
+			if err := r.makeOne(ctx, filepath.Join(s.name, built), modulesMem, func(temp string) error { return r.makePackages(ctx, temp, id, s) }); err != nil {
 				missing = errors.Join(missing, fmt.Errorf("compiling %s once for all tiles: %w", s.name, err))
 				continue
 			}
@@ -383,18 +393,20 @@ const sharedNew = ".new-"
 const sharedDisk = 3 << 30
 
 // makeOne makes the shared cache name: fill does so in a new directory, temp,
-// which then takes the name. mem is the memory that must be there to be had,
-// but for one that builds wait for: each would take as much for itself, and
-// as much of the drive.
+// which then takes the name. mem is the memory that it takes. The background
+// waits until there is half as much again; a build that waits for it doesn't,
+// unless it can do without: it would take as much for itself, and as much of the
+// drive.
 func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(temp string) error) error {
 	s := &r.builds.shared
 	if at, ok := s.failed[name]; ok && s.hurry && time.Since(at) < sharedAgain {
 		return errors.New("it couldn't be made a while ago")
 	}
-	if s.MemFree != nil && !s.hurry {
-		if free := s.MemFree(); free > 0 && free < mem {
-			return fmt.Errorf("%d MB of memory are free, it waits for %d", free>>20, mem>>20)
-		}
+	if !s.hurry {
+		mem += mem / 2
+	}
+	if free := s.memFree(); free > 0 && free < mem && (!s.hurry || s.spare()) {
+		return fmt.Errorf("%d MB of memory are free, it waits for %d", free>>20, mem>>20)
 	}
 	dir := r.sharedDir()
 	var fs unix.Statfs_t

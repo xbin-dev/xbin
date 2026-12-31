@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -162,4 +163,48 @@ func TestAnotherGoDoesNotBuildATile(t *testing.T) {
 		t.Fatal(err)
 	}
 	fails("with a program of this Go", false)
+}
+
+// After an update of Go a small server hasn't the memory to compile everything
+// anew: a tile that has a program of the Go before goes on with that, and nothing
+// is compiled for it. One that has none is built whatever is free, and the first
+// is too once there is enough.
+func TestAnotherGoAndTooLittleMemory(t *testing.T) {
+	s := newGoSpace(t)
+	files := map[string]string{"go.mod": "module x\n\ngo 1.24\n", "backend/main.go": "package main\n\nfunc main() { println(\"as it was\") }\n"}
+	s.tile("apps/then", files)
+	files["backend/main.go"] = "package main\n\nfunc main() { println(\"built\") }\n"
+	s.tile("apps/old", files)
+	s.tile("apps/new", files)
+	s.start("")
+	then, _ := s.build("apps/then", true)
+	putIn(t, s.root, ".xbin/log/README", "")
+	s.anotherGoMade(then, "apps/old")
+
+	s.start(s.bx)
+	free := int64(0)
+	s.r.SetSharedGo(SharedGo{Bx: s.bx, MemFree: func() int64 { return free }})
+	s.r.builds.shared.what = []string{"runtime"}
+	s.r.StartSharedGo(time.Hour)
+	defer s.r.StopBuilds()
+	for _, c := range []struct {
+		tile string
+		free int64
+		says string
+	}{{"apps/old", 100, "as it was"}, {"apps/new", 100, "built"}, {"apps/old", 1000, "built"}} {
+		free = c.free << 20
+		tile, _ := s.r.Reg.Component(c.tile)
+		bin, err := s.r.build(tile)
+		if err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		mustRun(t, bin, c.says)
+		if there := pathExists(s.r.sharedLibrary(s.id())); there != (c.says == "built") {
+			t.Errorf("%+v: Go's library was compiled: %v", c, there)
+		}
+	}
+	log := filepath.Join(s.root, ".xbin", "log", util.CompKey("apps/old")+".log")
+	if b, err := os.ReadFile(log); err != nil || strings.Count(string(b), "until a start finds the memory to build it") != 1 || !strings.Contains(string(b), "100 MB of memory are free") {
+		t.Errorf("its log: %q %v", b, err)
+	}
 }

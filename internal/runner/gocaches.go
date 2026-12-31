@@ -72,6 +72,12 @@ type cacheUse struct {
 	sources bool
 }
 
+// compiles says what a build that begins with an empty cache of its own has to
+// compile and nobody has yet: some of the modules that it needs, Go's library.
+func (u cacheUse) compiles(needs []string) (modules, library bool) {
+	return len(needs) > 0 && !(u.sources && u.sqlite.packages != ""), u.library == ""
+}
+
 // modulesAt is where the build sees its modules.
 func (g goBuild) modulesAt() string {
 	if g.caches.constant {

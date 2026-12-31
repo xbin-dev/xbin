@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/deps"
@@ -89,11 +90,53 @@ func (r *Runner) orAsItWas(c *registry.Component, entry string, g goBuild, err e
 	}
 	said, _, _ := strings.Cut(strings.TrimSpace(be.Output), "\n\n")
 	slog.Warn("go build: a tile doesn't build with this Go; until its code changes it goes on with the program that it has", "component", c.Path, "go", now, "its program's", was, "said", said[:min(len(said), 500)])
-	if f, err := os.OpenFile(filepath.Join(r.Root, filepath.FromSlash(deploymentLog(c.Path, r.viewDeployment(c)))), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		fmt.Fprintf(f, "--- this tile doesn't build with %s; until its code changes it goes on as %s built it %s ---\n%s\n", now, was, r.now().UTC().Format("2006-01-02T15:04:05Z07:00"), said)
-		f.Close()
-	}
+	r.sayAsItWas(c, fmt.Sprintf("this tile doesn't build with %s; until its code changes it goes on as %s built it", now, was), said)
 	return nil
+}
+
+// sayAsItWas says in the tile's own log what it goes on with, and why.
+func (r *Runner) sayAsItWas(c *registry.Component, what, why string) {
+	f, err := os.OpenFile(filepath.Join(r.Root, filepath.FromSlash(deploymentLog(c.Path, r.viewDeployment(c)))), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "--- %s %s ---\n%s\n", what, r.now().UTC().Format("2006-01-02T15:04:05Z07:00"), why)
+}
+
+// What a build takes of the memory that has these to compile: Go's library,
+// whose largest package takes 290 MB; modules, of which SQLite's largest takes
+// 620 (sharedMem) to 770.
+const (
+	libraryMem = 400 << 20
+	modulesMem = 700 << 20
+)
+
+// forWantOfMemory reports whether c goes on with the program of its last build
+// because g, which takes mem, would take the memory from everything else on the
+// server: a small one stands still for as long as that lasts, and its other tiles
+// with it. spare says that the tile has such a program.
+func (r *Runner) forWantOfMemory(c *registry.Component, mem int64, spare func() bool) bool {
+	free := r.builds.shared.memFree()
+	if free == 0 || free >= mem || !spare() {
+		return false
+	}
+	why := fmt.Sprintf("%d MB of memory are free, and building it anew takes %d", free>>20, mem>>20)
+	slog.Warn("go build: too little memory to build a tile with this Go; it goes on with the program that it has, and is built at a start that finds enough", "component", c.Path, "why", why)
+	r.sayAsItWas(c, "this tile goes on with the program that an older Go made, until a start finds the memory to build it", why)
+	return true
+}
+
+// spares reports, for forWantOfMemory, whether the last build of c's work tree
+// left a program that another Go made and that is what its code says.
+func (r *Runner) spares(c *registry.Component, entry string, g goBuild) func() bool {
+	return sync.OnceValue(func() bool {
+		if c.Sealed || g.dirFrom != "" {
+			return false
+		}
+		_, _, main, ok := r.anotherGo(c.Path)
+		return ok && r.olderThanProgram(c, entry, main, g)
+	})
 }
 
 // olderThanProgram reports whether the program of c's last build, one of the
@@ -111,7 +154,10 @@ func (r *Runner) olderThanProgram(c *registry.Component, entry, main string, g g
 	if g.gowork, err = writeBuildWork(filepath.Dir(filepath.Dir(g.gowork)), deps.WithoutGodebug(g.work.GoWork), r.Root); err != nil {
 		return false
 	}
-	cmd, _, err := r.goBuildCmd(c, entry, g)
+	cmd, dirs, err := r.goBuildCmd(c, entry, g)
+	for _, d := range dirs {
+		err = errors.Join(err, os.MkdirAll(d, 0o755))
+	}
 	if err != nil {
 		return false
 	}

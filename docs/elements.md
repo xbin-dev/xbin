@@ -2485,7 +2485,9 @@ Lifecycle facts that matter when writing backends:
   log says so and why. Once its code changes, the build fails with the
   compiler's words, and a line that says which Go the last build was made
   with; a newer version of the module that they name is the usual remedy
-  (`go get <module>@latest`). What each Go changed:
+  (`go get <module>@latest`). A server that is short of memory lets a tile
+  whose modules would have to be compiled go on in the same way, until a start
+  finds enough. What each Go changed:
   [changes/2026-12-31-go-1-27.md](/docs/changes/2026-12-31-go-1-27.md).
 - **People see it build** (D196): while a backend is built and then while
   it starts (spawned, not yet healthy), the shell's window for the tile

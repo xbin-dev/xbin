@@ -442,10 +442,30 @@ func TestSharedCacheNeedsRoom(t *testing.T) {
 	}
 	free := int64(100 << 20)
 	r.SetSharedGo(SharedGo{MemFree: func() int64 { return free }})
-	made := func(string) error { t.Error("it was made"); return nil }
-	if err := r.makeOne(t.Context(), "library-1", 600<<20, made); err == nil || !strings.Contains(err.Error(), "100 MB of memory are free, it waits for 600") {
-		t.Errorf("short of memory: %v", err)
+	made := func(string) error { return os.ErrExist }
+	for _, c := range []struct {
+		free           int64 // MB
+		hurry, program bool  // a build waits for it, whose tile has one to go on with
+		want           string
+	}{
+		{100, false, false, "100 MB of memory are free, it waits for 600"},
+		{500, false, false, "500 MB of memory are free, it waits for 600"},
+		{600, false, false, ""},
+		{100, true, false, ""}, // it would take as much for itself
+		{100, true, true, "100 MB of memory are free, it waits for 400"},
+		{500, true, true, ""},
+	} {
+		free = c.free << 20
+		r.builds.shared.hurry, r.builds.shared.spare = c.hurry, func() bool { return c.program }
+		if err := r.makeOne(t.Context(), "library-1", 400<<20, made); c.want == "" && err != os.ErrExist || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			if err != nil && strings.Contains(err.Error(), "free on the drive") {
+				t.Skip(err)
+			}
+			t.Errorf("%+v: %v", c, err)
+		}
+		r.builds.shared.failed = nil
 	}
+	r.builds.shared.hurry = false
 	free = 0 // unknown
 	fails := func(temp string) error {
 		putIn(t, filepath.Join(r.sharedDir(), temp), "x", "")

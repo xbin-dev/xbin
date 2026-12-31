@@ -43,6 +43,9 @@ func afterAnUpdate(t *testing.T, filled func(name string) error) *Runner {
 	return r
 }
 
+// noProgram: the tile that is built has none to go on with.
+func noProgram() bool { return false }
+
 // After an update of Go every tile that starts would compile Go's library.
 // One of them has it made for all, once, whatever memory is free, and no other
 // build goes on before it is there. SQLite's part is waited for by the tiles
@@ -77,7 +80,7 @@ func TestBuildsWaitForTheSharedCaches(t *testing.T) {
 			w.Add(1)
 		}
 		go func() {
-			if err := r.awaitShared(needs); err != nil || r.lacks(needs) {
+			if err := r.awaitShared(needs, noProgram); err != nil || r.lacks(needs) {
 				t.Errorf("a build that needs %d modules goes on without what it lacks", len(needs))
 			}
 			for _, w := range done {
@@ -105,7 +108,7 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	var all sync.WaitGroup
 	for range 8 {
 		all.Add(1)
-		go func() { defer all.Done(); _ = r.awaitShared(nil) }()
+		go func() { defer all.Done(); _ = r.awaitShared(nil, noProgram) }()
 	}
 	all.Wait()
 	if n := tries.Load(); n != 1 {
@@ -117,7 +120,7 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	sharedWait = time.Millisecond
 	tries.Store(0)
 	r.builds.shared.making.Lock() // (another is at it, and takes its time)
-	_ = r.awaitShared(nil)
+	_ = r.awaitShared(nil, noProgram)
 	r.builds.shared.making.Unlock()
 
 	sharedWait = time.Hour
@@ -126,7 +129,7 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	if !r.lacks(nil) {
 		t.Fatal("the premise: there is no library")
 	}
-	_ = r.awaitShared(nil)
+	_ = r.awaitShared(nil, noProgram)
 	if tries.Load() != 0 {
 		t.Error("it was tried again")
 	}
@@ -154,7 +157,7 @@ func TestTheSharedCachesAreFreeOnceMade(t *testing.T) {
 	})
 	dir, _ = filepath.EvalSymlinks(r.sharedDir())
 	for _, needs := range [][]string{nil, deps.RequireLines([]byte(sqliteMod))} {
-		if err := r.awaitShared(needs); err != nil || r.lacks(needs) {
+		if err := r.awaitShared(needs, noProgram); err != nil || r.lacks(needs) {
 			t.Errorf("a build that needs %d modules goes on without what it lacks: %v", len(needs), err)
 		}
 	}
@@ -181,7 +184,7 @@ func TestNoBuildOutlivesXbind(t *testing.T) {
 	const each = 8
 	ends := make(chan error, 3*each)
 	for range each {
-		go func() { ends <- r.awaitShared(nil) }() // one makes the library, the others wait for it
+		go func() { ends <- r.awaitShared(nil, noProgram) }() // one makes the library, the others wait for it
 	}
 	<-began
 	for i := range each {
@@ -274,6 +277,28 @@ func TestLibraryParts(t *testing.T) {
 	for _, p := range []string{"net/http", "encoding/json", "crypto/tls", "html/template", "database/sql", "os/exec", "log/slog", "image/png", "regexp"} {
 		if !slices.Contains(has, p) {
 			t.Errorf("%s isn't among them", p)
+		}
+	}
+}
+
+// What a build has to compile itself, which says what room it takes: SQLite as
+// well where only its sources are there for all.
+func TestWhatABuildCompiles(t *testing.T) {
+	there := sharedSQLite{name: "sqlite-1", packages: "/s/go-build-1"}
+	for _, c := range []struct {
+		use              cacheUse
+		needs            []string
+		modules, library bool
+	}{
+		{cacheUse{}, nil, false, true},
+		{cacheUse{library: "/l"}, nil, false, false},
+		{cacheUse{library: "/l"}, []string{"example.com/y v1"}, true, false},
+		{cacheUse{library: "/l", sqlite: there}, []string{"a", "b"}, true, false}, // more than SQLite's
+		{cacheUse{library: "/l", sqlite: there, sources: true}, []string{"a"}, false, false},
+		{cacheUse{library: "/l", sqlite: sharedSQLite{name: "sqlite-1"}, sources: true}, []string{"a"}, true, false},
+	} {
+		if modules, library := c.use.compiles(c.needs); modules != c.modules || library != c.library {
+			t.Errorf("%+v: modules %v, Go's library %v", c, modules, library)
 		}
 	}
 }
