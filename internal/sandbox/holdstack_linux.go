@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,10 @@ const (
 // stretching it buys nothing (resenc's volumeScryptN, for the same
 // reason).
 const volumeScryptN = "10"
+
+// volumeProcs is how many processors gocryptfs runs on at most (resenc's
+// volumeProcs, which says why).
+const volumeProcs = 16
 
 // holdStack builds a stack's world, pivots into it and brings the stack up:
 // gocryptfs on the volume, then the spec's overlays. For the run that
@@ -233,13 +238,16 @@ func confineHelpers() error {
 // confineHelpers): the binary is an open file (the host's tree is gone),
 // run through /proc/self/fd; files become fds 3, 4, … in it. Its
 // environment is empty — xbind's own may hold the vault's passphrase
-// (auto-unseal) — but for the four processors every volume's has
-// (internal/resenc, environ).
+// (auto-unseal) — but for the number of processors, on a server with more
+// than every volume's gets (internal/resenc, volumeProcs).
 func gocryptfsCmd(bin *os.File, files []*os.File, args ...string) *exec.Cmd {
 	gc := exec.Command("/proc/self/fd/3", args...)
 	gc.Args[0] = "gocryptfs"
 	gc.ExtraFiles = append([]*os.File{bin}, files...)
-	gc.Env = []string{"PATH=/", "GOMAXPROCS=4"}
+	gc.Env = []string{"PATH=/"}
+	if runtime.GOMAXPROCS(0) > volumeProcs {
+		gc.Env = append(gc.Env, "GOMAXPROCS="+strconv.Itoa(volumeProcs))
+	}
 	gc.Dir = "/"
 	gc.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return gc

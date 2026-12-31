@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -1451,8 +1452,8 @@ func TestHoldStackKeyHoldersAreNotDumpable(t *testing.T) {
 }
 
 // A home's gocryptfs holds no more than it needs, as a volume's: no pages of
-// 2 MB, whatever the system gives everybody, four processors, and buffers for
-// requests of 128 KiB, which is what the mount asks for.
+// 2 MB, whatever the system gives everybody, sixteen processors, and buffers
+// for requests of 128 KiB, which is what the mount asks for.
 func TestHoldStackGocryptfsHoldsLittle(t *testing.T) {
 	rootfs, gocryptfs := stackEnv(t)
 	if _, err := exec.LookPath("nsenter"); err != nil {
@@ -1469,8 +1470,12 @@ func TestHoldStackGocryptfsHoldsLittle(t *testing.T) {
 		}
 		return string(b)
 	}
-	if env := strings.Split(strings.TrimSuffix(read("environ"), "\x00"), "\x00"); !slices.Equal(env, []string{"PATH=/", "GOMAXPROCS=4"}) {
-		t.Errorf("its environment is %q", env)
+	want := []string{"PATH=/"}
+	if runtime.GOMAXPROCS(0) > 16 {
+		want = append(want, "GOMAXPROCS=16")
+	}
+	if env := strings.Split(strings.TrimSuffix(read("environ"), "\x00"), "\x00"); !slices.Equal(env, want) {
+		t.Errorf("its environment is %q, want %q", env, want)
 	}
 	if _, kb, _ := strings.Cut(read("smaps_rollup"), "\nAnonHugePages:"); !strings.HasPrefix(strings.TrimSpace(kb), "0 kB") {
 		t.Errorf("it holds huge pages: %.20s", strings.TrimSpace(kb))

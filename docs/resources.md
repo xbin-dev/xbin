@@ -178,18 +178,23 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   pays anything. `XBIN_VOLUME_UNDO=off` in xbind's environment
   ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
   homes, from xbind's next start.
-- **When a file can't be read.** The program that reads it gets `EIO`.
-  xbind's log says which tile, resource, file and block it was, and admins
-  get an alert (kind `unreadable-file` in `GET /alerts`): once for each file
-  while xbind runs, until one of them dismisses it. Look before you restore
-  anything: a database may be whole all the same (`sqlite3 <file> 'PRAGMA
-  integrity_check'` in the tile's terminal says whether it is). With
-  `journal_mode=WAL` the page that can't be read may be in the log too, and
-  the next checkpoint writes it anew; until then a plain copy of the file
-  fails (`PRAGMA wal_checkpoint(TRUNCATE)` makes one at once). If the database
-  isn't whole, a backup brings the file back; nothing else does. Of a person's
-  partition the log and the alert say whose it is and which resource, never a
-  file.
+- **When a file can't be read.** The program that reads it gets `EIO`. Where
+  the reason is a block that was written only half, or that has changed on the
+  disk since, xbind's log says which tile, resource, file and block it was, once
+  for each file while xbind runs. Admins get one alert for each volume that has
+  such files (kind `unreadable-file` in `GET /alerts`), until one of them
+  dismisses it. Of a person's partition the log and the alert say whose it is
+  and which resource, never a file. (A disk that refuses to read says so in the
+  kernel's log only. And it takes the gocryptfs that comes with xbin: with
+  another in `XBIN_GOCRYPTFS`, or a distribution's, nobody is told.)
+
+  Look before you restore anything: a database may be whole all the same.
+  `PRAGMA integrity_check`, run by the tile's backend, says whether it is; the
+  tile's terminal doesn't see its database. With `journal_mode=WAL` the page
+  that can't be read may be in the log too, and the next checkpoint writes it
+  anew; until then a plain copy of the file fails (`PRAGMA
+  wal_checkpoint(TRUNCATE)` makes one at once). If the database isn't whole, a
+  backup brings the file back; nothing else does.
 - **What is gocryptfs's own in a volume's ciphertext folder**
   (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the volume's
   key, wrapped by the vault's; `gocryptfs.diriv`, in each folder, 16 bytes
@@ -199,13 +204,14 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   unmount removes it. In a volume that isn't mounted it says that the last
   mount was cut short: leave it where it is, for the next mount needs it, and
   take it along when you copy the folder. All else there is what your code
-  stored, under encrypted names. A gocryptfs that doesn't know the last one
+  stored, under encrypted names (for a name of more than 175 bytes two files,
+  `gocryptfs.longname.…`). A gocryptfs that doesn't know the last one
   passes over it, says `could not decrypt entry "gocryptfs.xbin-undo"`, and
   its `-fsck` counts it as one corrupt entry (exit status 26). A volume whose
-  making was cut short, with a key missing or half written and nothing else
-  in the folder, is made anew at the tile's next start. With anything else in
-  it and no `gocryptfs.conf` nothing is touched, and the tile is held and
-  says why.
+  making was cut short is finished at the tile's next start. Nobody can read a
+  volume without its `gocryptfs.conf`. If that is gone and the folder isn't
+  empty, nothing in the folder is changed: the tile is held, and xbind's log
+  says which file to bring back from a copy.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or

@@ -8,6 +8,7 @@ package resenc
 import (
 	"log/slog"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +16,10 @@ import (
 
 // served is a volume to be served, and how.
 type served struct {
-	scopeKey, name string // which one: for what its gocryptfs says of its files (events.go)
+	// which one: for what its gocryptfs says of its files (events.go). None
+	// for a view that one caller of xbind's reads (MountView): he sees himself
+	// what can't be read, and a new tile may be where the deleted one was.
+	scopeKey, name string
 	cipher, mount  string // absolute: the gocryptfs is found by its command line (daemonsOn)
 	singleTenant   bool   // see Ensure
 	readOnly       bool
@@ -49,7 +53,7 @@ func (m *Manager) start(v served, pw string) error {
 		hand("-xbin-stop-fd", r)
 	}
 	var events *os.File
-	if m.eventFlag {
+	if m.eventFlag && v.name != "" {
 		r, w, err := os.Pipe()
 		if err != nil {
 			slog.Warn("resource encryption: nothing will be heard of the files of a volume that can't be read", "cipher", v.cipher, "err", err)
@@ -77,15 +81,22 @@ const singleTenantFlag = "-xbin-single-tenant"
 // there is a gocryptfs, and its logger, for each volume. Only what is meant
 // for gocryptfs stays.
 //
-// Four processors are enough for a volume and more only cost memory, for Go
-// keeps something for each. The volume of a tile that runs containers keeps
-// what the server has: large files go through it.
+// On a server with more processors than volumeProcs it is told to run on that
+// many. The volume of a tile that runs containers keeps what the server has:
+// large files go through it.
 func environ(args []string) []string {
 	env := slices.DeleteFunc(os.Environ(), func(e string) bool {
 		return strings.HasPrefix(e, "XBIN_") && !strings.HasPrefix(e, "XBIN_GOCRYPTFS_")
 	})
-	if !slices.Contains(args, singleTenantFlag) {
-		env = append(env, "GOMAXPROCS=4")
+	if runtime.GOMAXPROCS(0) > volumeProcs && !slices.Contains(args, singleTenantFlag) {
+		env = append(env, "GOMAXPROCS="+strconv.Itoa(volumeProcs))
 	}
 	return env
 }
+
+// volumeProcs is how many processors a volume's gocryptfs runs on at most. Go
+// keeps some memory for each: a small volume's gocryptfs holds 10.6 MB with
+// 192, 5.5 with 16 and 4.6 with 4. But with 4 a volume that eight or more
+// programs use at once is half as fast. (A home that 32 use takes 1.4 times as
+// long.)
+const volumeProcs = 16
