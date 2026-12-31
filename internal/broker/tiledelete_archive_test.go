@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	bolt "go.etcd.io/bbolt"
+
 	"github.com/xbin-dev/xbin/internal/agefile"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/confine"
@@ -241,6 +243,37 @@ func TestReadErrors(t *testing.T) {
 	}
 	if readErrors(errors.New("tar: ./d: Cannot open: Input/output error")) || readErrors(nil) {
 		t.Error("an error that isn't tar's end")
+	}
+}
+
+// A kv value that doesn't decrypt is left out of a deleted tile's archive, and
+// the last entry names it.
+func TestTheArchiveLeavesOutWhatDoesNotDecrypt(t *testing.T) {
+	f := newWipeFx(t)
+	must(t, f.b.barrier.Init("pass"))
+	db, err := f.b.scopeKV(delTile, "main", true)
+	must(t, err)
+	must(t, db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte("res:"+delTile+"/db")).Put([]byte("a/b"), append([]byte{kvTagEnc}, "not a ciphertext"...))
+	}))
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	id := out["id"].(string)
+	f.heldOnly(id)
+	adm := session(f.admin(), "s.admin")
+	_, link := f.archiveLink(adm, id, `{}`)
+	w := f.fetch(adm, link["url"].(string))
+	if w.Code != http.StatusOK {
+		t.Fatalf("the download: %d %s", w.Code, w.Body)
+	}
+	names, files := untar(t, w.Body)
+	if last := names[len(names)-1]; last != unreadableEntry || !strings.Contains(files[last], "  data/kv/db/a%2Fb\n") {
+		t.Errorf("the last entry, %s: %s", last, files[last])
+	}
+	if _, there := files["data/kv/db/a%2Fb"]; there || files["data/kv/db/k"] != "sealed value of res:"+delTile+"/db" {
+		t.Errorf("the archive has %v", names)
 	}
 }
 

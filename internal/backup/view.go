@@ -36,12 +36,13 @@ type Unreadable struct {
 }
 
 // LostPart is a run of blocks that are zeros in the archive because they
-// couldn't be read, or a folder that couldn't be listed: what was in it isn't
-// in the archive.
+// couldn't be read, or something that isn't in it at all: a folder that
+// couldn't be listed, with what was in it, a file that couldn't be opened, a kv
+// value that doesn't decrypt.
 type LostPart struct {
-	Name   string `json:"name"`             // the member they are in; a folder's name ends with a slash
+	Name   string `json:"name"`             // the member; a folder's name ends with a slash, a kv value's is KVPrefix<resource>/<key>
 	Block  int64  `json:"block"`            // the first one, counted from 0
-	Blocks int64  `json:"blocks,omitempty"` // 0: a folder, or a file that couldn't be opened
+	Blocks int64  `json:"blocks,omitempty"` // 0: it isn't there at all
 }
 
 // add notes n blocks of name from block on: with the last part, if they
@@ -60,7 +61,13 @@ func (u *Unreadable) add(name string, block, n int64) {
 	u.Parts = append(u.Parts, LostPart{Name: name, Block: block, Blocks: n})
 }
 
-// Unreadable is what View couldn't read so far.
+// Lacks notes that name, which couldn't be read, isn't in the archive.
+func (u *Unreadable) Lacks(name string) { u.add(name, 0, 0) }
+
+// Lacks is Unreadable's, of this archive.
+func (w *Writer) Lacks(name string) { w.lost.Lacks(name) }
+
+// Unreadable is what couldn't be read so far (View, Lacks).
 func (w *Writer) Unreadable() Unreadable { return w.lost }
 
 // View writes the files beneath top, the open top folder of an encrypted

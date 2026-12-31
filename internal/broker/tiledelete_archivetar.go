@@ -43,6 +43,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 	"github.com/xbin-dev/xbin/internal/util"
+	"github.com/xbin-dev/xbin/internal/vault"
 )
 
 // archiveSource is one part of an archive: a held tree (confined tar), a
@@ -180,9 +181,10 @@ func archiveReadme(rec *tiledelete.Record, part string, src []archiveSource, by 
 		case s.kind == "shut":
 		case s.kind == "volume":
 			say(path.Dir(strings.TrimSuffix(s.prefix, "/"))+"/<name>/", "each filesystem or sqlite resource's files, decrypted")
-			say(unreadableEntry, "the last entry, there if a part of those files can't be read: which")
+			say(unreadableEntry, "the last entry, there if something of that can't be read: what")
 		case s.kind == "kv":
 			say(s.prefix+"<resource>/<key>", "each kv value, decrypted, a file per key, named by the key path-escaped (RFC 3986)")
+			say(unreadableEntry, "the last entry, there if something of that can't be read: what")
 		case strings.HasPrefix(s.prefix, "term/"):
 			say("term/", words["term/"])
 		case strings.HasPrefix(s.prefix, "partition/"):
@@ -267,14 +269,14 @@ func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete
 		case "volume":
 			err = b.tarVolume(ctx, tw, s, there, &lost)
 		case "kv":
-			err = b.kvHeld(tw, s, rec.Tile, now)
+			err = b.kvHeld(tw, s, rec.Tile, now, &lost)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.prefix, err)
 		}
 	}
 	if len(lost.Parts) > 0 {
-		slog.Warn("tile archive: a part of its volumes can't be read; it is zeros in the archive, or isn't in it", "tile", rec.Tile, "id", rec.ID, "parts", len(lost.Parts)+lost.More)
+		slog.Warn("tile archive: a part of its data can't be read; it is zeros in the archive, or isn't in it", "tile", rec.Tile, "id", rec.ID, "parts", len(lost.Parts)+lost.More)
 		if err := put(unreadableEntry, []byte(unreadableText(lost))); err != nil {
 			return err
 		}
@@ -518,8 +520,9 @@ func damagedAgain(ctx context.Context, tw *tar.Writer, s archiveSource, there fu
 // kvHeld puts each value of a held kv file (xbind's own bbolt, its values
 // sealed under labels of the vault's key) at <prefix><resource>/<key>,
 // decrypted: one value in memory at a time. Its buckets are the tile's
-// scope's resources, res:<scope>/<resource>; any other is left out.
-func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.Time) error {
+// scope's resources, res:<scope>/<resource>; any other is left out. A value that
+// doesn't decrypt is left out, too, and noted in lost.
+func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.Time, lost *backup.Unreadable) error {
 	f, err := fsutil.OpenNoSymlinks(b.Reg.Root, s.rel) // reached with no link on the way; bbolt opens the path
 	if err != nil {
 		return err
@@ -546,11 +549,15 @@ func (b *Broker) kvHeld(tw *tar.Writer, s archiveSource, scope string, now time.
 				if v == nil {
 					return nil // a nested bucket: none in a kv resource
 				}
-				val, err := b.decodeKV(s.label+bucket, v)
-				if err != nil {
-					return fmt.Errorf("%s: a value doesn't open: %w", bucket, err)
-				}
 				name := s.prefix + res + "/" + url.PathEscape(string(k))
+				val, err := b.decodeKV(s.label+bucket, v)
+				if errors.Is(err, vault.ErrSealed) {
+					return fmt.Errorf("%s: %w", bucket, err)
+				}
+				if err != nil {
+					lost.Lacks(name)
+					return nil
+				}
 				if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(val)), ModTime: now, Typeflag: tar.TypeReg, Format: tar.FormatPAX}); err != nil {
 					return err
 				}

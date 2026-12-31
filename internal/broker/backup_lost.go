@@ -3,16 +3,17 @@ package broker
 // backup_lost.go: what a backup couldn't do or read, told and remembered.
 //
 //   - A block of a file that can't be read is zeros in the archive (internal/
-//     backup, view.go). The log says so, the backup's answer, and an alert for
-//     the admins until an archive under the same key has everything.
+//     backup, view.go), and a kv value that doesn't decrypt isn't in it. The log
+//     says so, the backup's answer, and an alert for the admins until an archive
+//     under the same key has everything.
 //   - Retention keeps the newest archive that has everything beyond its count,
 //     while all those within it lack something: it may be the last place where
 //     that is (pruneKey). Which ones lack something is in the tile's
 //     data/backup-refs/<CompKey>.json.
 //   - A scheduled backup that failed is an alert until one works.
 //
-// What is in a person's volume is theirs: of their archive the resource is
-// named, never a file.
+// What a person's partition holds is theirs: of their archive the resource is
+// named, never a file or a key.
 
 import (
 	"fmt"
@@ -108,7 +109,7 @@ func (b *Broker) noteArchived(provider string, s archiveSeal, key, v string, los
 		return
 	}
 	words := lostWords(lost, s.kind == backup.KindPartition)
-	slog.Warn("backup: a part of a volume can't be read; it is zeros in the archive, or isn't in it", "of", s.of, "what", words, "version", v)
+	slog.Warn("backup: a part of the data can't be read; it is zeros in the archive, or isn't in it", "of", s.of, "what", words, "version", v)
 	b.backupAlerts.set(about, &backupAlert{key: key, lacks: s.of + ": " + words, Alert: Alert{Level: "warn", Kind: alertBackupLacks, Tile: s.tile,
 		Message: "The last backup of " + s.of + " isn't whole. This can't be read: " + words + ". The newest whole one is kept."}})
 	if archiveVersion.MatchString(v) {
@@ -159,9 +160,11 @@ func few(names []string, more int) string {
 func lostWords(u backup.Unreadable, person bool) string {
 	var out []string
 	for _, p := range u.Parts {
-		_, name, _ := strings.Cut(strings.TrimPrefix(p.Name, backup.DataPrefix), "/") // <type>/<resource>/<path>
+		typ, name, _ := strings.Cut(strings.TrimPrefix(p.Name, backup.DataPrefix), "/") // <type>/<resource>/<path>
 		w := partWords(p, name)
 		switch res, _, _ := strings.Cut(name, "/"); {
+		case person && typ == "kv":
+			w = "a value in " + res
 		case person && strings.HasSuffix(name, "/"):
 			w = "a folder in " + res
 		case person:

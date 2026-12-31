@@ -11,15 +11,15 @@ upload was cut short could keep the piece as a version.
 
 Now every volume is mounted before anything is sent. One that can't be mounted
 fails the backup and is named: `<tile>'s <resource> can't be mounted to be
-archived: …`. The same goes for a kv value that doesn't decrypt, and for the
-archives of deployments and of people's partitions. A stored version has all
-of the tile's data.
+archived: …`. The same goes for the archives of deployments and of people's
+partitions. A stored version has all of the tile's data.
 
 What can't be *read* doesn't fail a backup. A power failure can leave a block
 of a file (4,096 bytes) that doesn't decrypt any more. It is zeros in the
 archive, and the backup's answer (`unreadable`), an alert and the restore say
 which file and block it was. Up to v0.3.111 one such block failed every backup
-of its tile.
+of its tile. A kv value that doesn't decrypt is left out and named in the same
+way; the archive used to end at it, without a word.
 
 A scheduled backup that fails is an alert to admins now (it was a line in the
 log), and so is one that lacks something.

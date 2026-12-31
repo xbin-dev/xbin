@@ -87,6 +87,7 @@ const (
 	SourcePrefix = "source/"
 	DataPrefix   = "data/"
 	KVName       = "data/kv.json"
+	KVPrefix     = "data/kv/" // no member: names a value that isn't in KVName (LostPart)
 	SQLitePrefix = "data/sqlite/"
 	BlobPrefix   = "data/blob/"
 	FSPrefix     = "data/fs/" // filesystem resources (a rw directory)

@@ -101,20 +101,23 @@ POST   /backup                     admin. body {component} — build a self-
                                    its version is deleted there. 409 while
                                    the data is being reset, restored or
                                    seeded.
-                                   What can't be read of a volume (a block
-                                   of 4,096 bytes that doesn't decrypt, as
+                                   What can't be read (a block of 4,096
+                                   bytes of a file that doesn't decrypt, as
                                    a power failure leaves it; a folder that
-                                   can't be listed) doesn't fail the backup:
-                                   the block is zeros in its file, and the
-                                   answer gains unreadable: ["<tile>:
-                                   <resource>/<file>, block <n>", …], one
-                                   for each archive it is about, of a
-                                   person's partition the resource alone.
+                                   can't be listed; a kv value that doesn't
+                                   decrypt) doesn't fail the backup: the
+                                   block is zeros in its file, the rest is
+                                   left out, and the answer gains
+                                   unreadable: ["<tile>: <resource>/<file>,
+                                   block <n>", "<tile>: <resource>/<key>",
+                                   …], one for each archive it is about, of
+                                   a person's partition the resource alone.
                                    The archive says it in its last member,
                                    data/unreadable.json {unreadable:
-                                   [{name, block, blocks}], more?} (name: the
-                                   member; one that ends with / is a folder
-                                   whose content is missing). An alert
+                                   [{name, block, blocks?}], more?} (name:
+                                   the member; one that ends with / is a
+                                   folder whose content is missing;
+                                   data/kv/<resource>/<key> a kv value). An alert
                                    (backup-incomplete) stands until an
                                    archive of the same data is whole
 GET    /backups?component=…         admin. the archiver's version list passed

@@ -193,14 +193,15 @@ takes it. When a scheduled backup fails, admins see an alert until one works
 
 **A damaged block doesn't end the backups.** A power failure can leave a block
 of a file (4,096 bytes) that doesn't decrypt any more, and a folder that can't
-be listed. The archive goes on, with zeros in that block's place, and says
-what it lacks: the backup's answer (`unreadable`), an alert
-(`backup-incomplete`: file and block, for a person's partition the resource
-alone), the archive itself (its last member, `data/unreadable.json`) and later
-the restore. While all the backups that retention keeps lack something, it
-also keeps the newest one that has everything. Take the file from there (`bx
-restore <tile> --file data/sqlite/db/db.sqlite --version <v>`), put it in the
-damaged one's place, and the next backup is whole.
+be listed. The archive goes on, with zeros in that block's place (and without
+a kv value that doesn't decrypt), and says what it lacks: the backup's answer
+(`unreadable`), an alert (`backup-incomplete`: file and block, for a person's
+partition the resource alone), the archive itself (its last member,
+`data/unreadable.json`) and later the restore. While all the backups that
+retention keeps lack something, it also keeps the newest one that has
+everything. Take the file from there (`bx restore <tile> --file
+data/sqlite/db/db.sqlite --version <v>`), put it in the damaged one's place,
+and the next backup is whole.
 
 ## Sealed archives
 

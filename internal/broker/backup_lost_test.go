@@ -179,27 +179,45 @@ func TestLostWords(t *testing.T) {
 			t.Errorf("%v, a person's: %q, want %q", c.parts, got, c.persons)
 		}
 	}
+	if got := lostWords(backup.Unreadable{Parts: []backup.LostPart{part("data/kv/events/letters/", 0, 0)}}, true); got != "a value in events" {
+		t.Errorf("a person's kv value: %q", got)
+	}
 	if long := lostWords(lostBlock("data/fs/f/"+strings.Repeat("x", 500)+"/the end"), false); len(long) > 230 || !strings.HasSuffix(long, "/the end, block 17") {
 		t.Errorf("a long name: %q", long)
 	}
 }
 
-// A kv value that doesn't decode fails the backup. It ended main's dump: the
-// backup said ok, and the archive held what sorts before it.
-func TestAnUndecodableValueFailsTheBackup(t *testing.T) {
+// A kv value that doesn't decrypt is left out, and told. It ended main's dump:
+// the backup said ok, and the archive held what sorts before it. A deployment's
+// backup failed for good. While the vault is sealed no value decrypts, which is
+// an error of the whole.
+func TestAnUndecodableValueIsLeftOut(t *testing.T) {
 	f := newActFx(t)
-	k := f.key("main", "events")
-	f.putKV(fxCalendar, util.MainDeployment, "events", "a", "fine")
-	f.putKV(fxCalendar, util.MainDeployment, "events", "z", "fine too")
-	if err := f.b.kv.db.Update(func(tx *bolt.Tx) error {
-		return tx.Bucket([]byte(k.Bucket)).Put([]byte("bad"), append([]byte{kvTagEnc}, "not a ciphertext"...))
-	}); err != nil {
-		t.Fatal(err)
+	for _, dep := range []string{util.MainDeployment, "dev"} {
+		k := f.key(dep, "events")
+		f.putKV(fxCalendar, dep, "events", "a", "fine")
+		f.putKV(fxCalendar, dep, "events", "z", "fine too")
+		db, err := f.b.kvDB(k, true)
+		must(t, err)
+		must(t, db.Update(func(tx *bolt.Tx) error {
+			return tx.Bucket([]byte(k.Bucket)).Put([]byte("bad"), append([]byte{kvTagEnc}, "not a ciphertext"...))
+		}))
+		out, err := f.b.BackupDeploymentData(fxCalendar, dep, false)
+		key, whose := archiveKey(fxCalendar, dep), deploymentOf(fxCalendar, dep)
+		if dep == util.MainDeployment {
+			key, whose = dataArchiveKey(fxCalendar), fxCalendar
+		}
+		if err != nil || !slices.Equal(out.Unreadable, []string{whose + ": events/bad"}) {
+			t.Errorf("%s: the backup answers %+v %v", dep, out, err)
+		}
+		_, ms := f.arch.latest(t, key)
+		if got := dataMembers(ms)[backup.KVName]; !strings.Contains(got, `"events":{"a":"ZmluZQ==","z":"ZmluZSB0b28="}`) {
+			t.Errorf("%s: the archive has %s", dep, got)
+		}
 	}
-	_, err := f.b.doBackup(fxCalendar)
-	if err == nil || !strings.Contains(err.Error(), `apps/calendar's events: the value of "bad" doesn't decode: `) {
-		_, ms := f.arch.latest(t, dataArchiveKey(fxCalendar))
-		t.Errorf("the backup says %v, and holds %s", err, ms[len(ms)-1].body)
+	f.b.barrier.Seal()
+	if _, err := f.b.dumpKV(f.key("dev", "events"), func(key string) { t.Errorf("sealed: %s is left out", key) }); err == nil {
+		t.Error("sealed: no error")
 	}
 }
 

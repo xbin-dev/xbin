@@ -93,7 +93,7 @@ func getKV(t *testing.T, b *Broker) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kv, err := b.dumpKV(rk)
+	kv, err := b.dumpKV(rk, func(key string) { t.Errorf("%s doesn't decrypt", key) })
 	if err != nil {
 		t.Fatal(err)
 	}

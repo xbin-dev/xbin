@@ -108,8 +108,9 @@ decrypt (4,096 bytes, typically cut short by a power failure) is zeros in
 it, and the last entry, `UNREADABLE.txt`, says which: the file, the block. A
 folder that can't be listed is named there too, and what was in it is
 missing. Such a file is in the tar twice; unpacking leaves the second one,
-which has everything that can be read. A volume whose key is gone (its
-`gocryptfs.conf`) isn't in the archive: `README.txt` names it.
+which has everything that can be read. A kv value that doesn't decrypt is
+named there and isn't in the archive. A volume whose key is gone (its
+`gocryptfs.conf`) isn't either: `README.txt` names it.
 
 Decrypted data needs the vault unsealed (409 otherwise). The tar is made
 by confined tools from the held tree (a throwaway sandbox that sees only

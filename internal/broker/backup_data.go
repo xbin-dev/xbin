@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/vault"
 )
 
 // archiveData is what an archive holds of namespace id: the resources declared
@@ -141,7 +143,7 @@ func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 		if d.id.pkey != "" {
 			defer b.usePartitionKV(k.NS)() // the idle close leaves it meanwhile
 		}
-		if kv[name], err = b.dumpKV(k); err != nil {
+		if kv[name], err = b.dumpKV(k, func(key string) { bw.Lacks(backup.KVPrefix + name + "/" + key) }); err != nil {
 			return fmt.Errorf("%s: %w", b.volumeWords(k.volume()), err)
 		}
 	}
@@ -153,9 +155,10 @@ func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 }
 
 // dumpKV reads every key of one kv resource's bucket into {key:
-// base64(value)}. A value that doesn't decode is an error: it ended main's
-// dump before, and the archive lacked it and every key after it without a word.
-func (b *Broker) dumpKV(k resKeys) (map[string]string, error) {
+// base64(value)}. A value that doesn't decrypt is left out, and lost is told its
+// key. (It ended main's dump: the archive lacked every key after it, too, and
+// said nothing. For the others it was the end of the backup.)
+func (b *Broker) dumpKV(k resKeys, lost func(key string)) (map[string]string, error) {
 	out := map[string]string{}
 	db, err := b.kvDB(k, false)
 	if err != nil {
@@ -167,14 +170,14 @@ func (b *Broker) dumpKV(k resKeys) (map[string]string, error) {
 			return nil
 		}
 		return bk.ForEach(func(key, v []byte) error {
-			pv, err := b.decodeKV(k.KVLabel, append([]byte(nil), v...))
-			if err != nil {
-				if _, _, _, person := partitionNS(k.NS); person {
-					return fmt.Errorf("a value doesn't decode: %w", err) // which one is theirs to know
-				}
-				return fmt.Errorf("the value of %q doesn't decode: %w", key, err)
+			switch pv, err := b.decodeKV(k.KVLabel, append([]byte(nil), v...)); {
+			case errors.Is(err, vault.ErrSealed):
+				return err // they all are, for now
+			case err != nil:
+				lost(string(key))
+			default:
+				out[string(key)] = base64.StdEncoding.EncodeToString(pv)
 			}
-			out[string(key)] = base64.StdEncoding.EncodeToString(pv)
 			return nil
 		})
 	})
