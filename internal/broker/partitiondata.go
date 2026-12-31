@@ -24,6 +24,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vault"
 )
@@ -167,8 +168,8 @@ func kvHasKey(db *bolt.DB, prefix []byte) (bool, error) {
 }
 
 // volumesHold reports whether any volume under dir (one ciphertext
-// directory per resource) holds a file beyond the gocryptfs.conf and
-// gocryptfs.diriv an initialized, empty volume has. A missing dir holds
+// directory per resource) holds a file beyond gocryptfs's own, which an
+// initialized, empty volume has too (resenc.OwnFile). A missing dir holds
 // nothing.
 func volumesHold(dir string) (bool, error) {
 	entries, err := os.ReadDir(dir) // walk-ok: data/resources-enc is xbind's; gocryptfs writes it
@@ -187,7 +188,7 @@ func volumesHold(dir string) (bool, error) {
 			return true, err
 		}
 		for _, f := range files {
-			if n := f.Name(); n != "gocryptfs.conf" && n != "gocryptfs.diriv" {
+			if !resenc.OwnFile(f.Name()) {
 				return true, nil
 			}
 		}

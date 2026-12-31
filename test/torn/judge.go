@@ -146,8 +146,12 @@ func put(files []stateFile, dir string) error {
 		p := filepath.Join(dir, f.path)
 		switch old, again := links[f.num]; {
 		case f.folder:
-			if err := os.Mkdir(p, 0o700); err != nil {
-				return err
+			err := os.Mkdir(p, 0o700)
+			for k, v := range f.xattr {
+				err = errors.Join(err, unix.Setxattr(p, k, []byte(v), 0))
+			}
+			if err != nil {
+				return fmt.Errorf("%s: %w", p, err)
 			}
 			continue
 		case f.target != "":

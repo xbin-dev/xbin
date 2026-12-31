@@ -63,10 +63,12 @@ type gocryptfs struct {
 	bin  string // "" = there is none
 
 	// what the binary understands, read once from its long help: our
-	// patched build has -xbin-single-tenant and -xbin-stop-fd, a stock or
-	// distro gocryptfs neither
-	helpOnce       sync.Once
-	single, stopFD bool
+	// patched build has -xbin-single-tenant, -xbin-stop-fd and
+	// -xbin-event-fd, a stock or distro gocryptfs none of them
+	helpOnce               sync.Once
+	single, stopFD, events bool
+
+	heard func(Event) // what a volume's gocryptfs says of its files goes here (events.go)
 }
 
 func (g *gocryptfs) probe() {
@@ -77,6 +79,7 @@ func (g *gocryptfs) probe() {
 		out, _ := exec.Command(g.bin, "-hh").CombinedOutput() // exec-ok: gocryptfs's own help, no workspace input
 		g.single = strings.Contains(string(out), "xbin-single-tenant")
 		g.stopFD = strings.Contains(string(out), "xbin-stop-fd")
+		g.events = strings.Contains(string(out), "xbin-event-fd")
 	})
 }
 
@@ -89,6 +92,9 @@ func (g *gocryptfs) Mount(v View) (Server, error) {
 	}
 	if !v.ReadOnly {
 		if err := os.MkdirAll(v.Cipher, 0o700); err != nil {
+			return nil, err
+		}
+		if err := clearUnmade(v.Cipher); err != nil {
 			return nil, err
 		}
 	}
@@ -125,30 +131,6 @@ func (g *gocryptfs) make(v View, end time.Time) error {
 	return nil
 }
 
-// start mounts v's view, by end: gocryptfs forks the daemon that will serve
-// it, waits until the view is mounted, and ends. The answer is the number of
-// the process that was started; the daemon has one shortly after it
-// (daemonAfter).
-func (g *gocryptfs) start(v View, end time.Time) (first int, err error) {
-	args := []string{"-q", "-passfile", "/dev/stdin"}
-	if v.ReadOnly {
-		args = append(args, "-ro")
-	}
-	if v.SingleTenant {
-		args = append(args, "-xbin-single-tenant")
-	}
-	var extra []*os.File
-	if g.stopFD {
-		// the stop signal is not the view's end (stopFD): xbind ends it
-		r, err := stopFD()
-		if err != nil {
-			return 0, err
-		}
-		args, extra = append(args, "-xbin-stop-fd", "3"), []*os.File{r}
-	}
-	return g.run(end, v.Password, extra, append(args, v.Cipher, v.Dir)...)
-}
-
 // errTooLong: gocryptfs was ended because it took longer than mountLimit.
 var errTooLong = errors.New("gocryptfs didn't answer in time and was ended")
 
@@ -164,7 +146,7 @@ func (g *gocryptfs) run(end time.Time, pw string, extra []*os.File, args ...stri
 	}
 	defer out.Close()
 	cmd.Stdout, cmd.Stderr = out, out
-	cmd.ExtraFiles = extra
+	cmd.ExtraFiles, cmd.Env = extra, environ(args)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // a group of its own, which the daemon leaves once it is mounted
 	if err := cmd.Start(); err != nil {
 		return 0, err

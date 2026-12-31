@@ -122,6 +122,8 @@ type Broker struct {
 	partRun       partitionRunSlot // the runner's side of people's partitions (partitionwire.go)
 	pbind         personalBindSlot // people's personal binds (personalbind.go, PD-54)
 
+	lostFiles unreadableFiles // files of encrypted volumes that can't be read (volumeevents.go)
+
 	// edgeTallies: (tile, deployment, edge) → *edgeTally, refused and clamped calls (edgepolicy.go).
 	edgeTallies sync.Map
 
@@ -516,6 +518,7 @@ func (b *Broker) Register(srv *server.Server) {
 	// …and the one that names the inbox's page, for a shell without its chip (D347; server.InboxPageDismissRoute)
 	b.inboxPage = srv
 	srv.RegisterAPI("POST /notifications/page/dismiss", b.apiInboxPageDismiss)
+	srv.RegisterAPI("POST /unreadable-files/dismiss", b.apiUnreadableDismiss)
 	b.registerAgentLevels(srv) // what a person's agent may do in each tile, as approved (agentlevel.go)
 	srv.AgentWorld, srv.HolderNotify, srv.PeopleChanged = b, b.NotifyHolder, b.usersEvent
 	b.obs = &obs.Plane{Root: b.Reg.Root, Hub: b.Hub, IsAdmin: b.IsAdmin, PrefsKey: b.Reg.PrefsKey,

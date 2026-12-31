@@ -84,8 +84,9 @@ gigabyte of memory, the full one up to ten.
 What is expected (`-expect`): of a **safe** program that no state with pages
 of 4,096 bytes and more is refused, broken or wrong, and none with smaller
 pages wrong or broken. Of **today**'s that some are refused, or this judge is
-blind. `auto`, the default, takes a program for safe when it has
-`-xbin-event-fd`. The exit code is 1 when it isn't as expected.
+blind. `auto`, the default, takes a program for safe when it keeps an undo
+log for SQLite's files (it has `-xbin-no-undo`). The exit code is 1 when it
+isn't as expected.
 
 Two things are known. When a file gets shorter, gocryptfs cuts off the last
 block and writes its beginning anew, and what was in it is gone for that

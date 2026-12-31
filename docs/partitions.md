@@ -1117,6 +1117,9 @@ Each person's partition is **its own backend process**, in its own sandbox:
   namespaces, and waits for the process to exit. The next start mounts
   the volume again (~0.05 s), and xbind never runs a second gocryptfs on a
   volume while an earlier one still serves it: it ends that one first.
+  When a file in one can't be read, admins are told whose partition and
+  which resource it is, not which file
+  ([resources.md](resources.md) §Encryption at rest).
 - **What it gets.** `XBIN_PARTITION=user:<id>` (the global instance gets
   `global`; an unpartitioned tile gets nothing new), the same
   `XBIN_COMPONENT`, `XBIN_RES_*` paths and code as every other instance,

@@ -448,8 +448,12 @@ func (b *Broker) apiAlerts(w http.ResponseWriter, r *http.Request) {
 		if b.AdminAlerts != nil {
 			out = append(out, b.AdminAlerts()...) // the Go build versions alert (D166)
 		}
-	} else if b.AdminShellAlerts != nil && b.AdminShell(p) {
-		out = append(out, b.AdminShellAlerts()...) // the LLM connector's, in an admin's shell (D226)
+		out = append(out, b.lostFiles.alerts()...) // files of encrypted volumes that can't be read (volumeevents.go)
+	} else if b.AdminShell(p) {
+		if b.AdminShellAlerts != nil {
+			out = append(out, b.AdminShellAlerts()...) // the LLM connector's, in an admin's shell (D226)
+		}
+		out = append(out, b.lostFiles.alerts()...)
 	}
 	out = append(out, b.agentLevelAlerts(p)...) // a tile's manifest asks to let agents do more: its managers decide (agentlevel.go)
 	out = append(out, b.importAlertRows(p)...)  // an imported tile's update waits for its managers, failed, or can't be checked (importnotify.go)

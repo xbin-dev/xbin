@@ -67,6 +67,9 @@ type Manager struct {
 	available bool // there is a gocryptfs
 	now       func() time.Time
 	step      func(at string)
+	// OnEvent, if set, is told what a volume's gocryptfs says of its files
+	// (events.go). Set before the first volume is used.
+	OnEvent func(Event)
 
 	mu       sync.Mutex
 	turn     *sync.Cond         // on mu: something changed that somebody may wait for (await)
@@ -88,8 +91,14 @@ type Manager struct {
 // is none; derive is the barrier's DeriveKey, which refuses while the vault
 // is sealed.
 func New(root, bin string, derive func(string) ([]byte, error)) *Manager {
-	m := NewOn(root, &gocryptfs{root: root, bin: bin}, derive)
+	g := &gocryptfs{root: root, bin: bin}
+	m := NewOn(root, g, derive)
 	m.available = bin != ""
+	g.heard = func(e Event) {
+		if m.OnEvent != nil {
+			m.OnEvent(e)
+		}
+	}
 	return m
 }
 

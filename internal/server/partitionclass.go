@@ -506,6 +506,7 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /go-build-versions":                 GlobalOnlyRefused,
 	"POST /go-build-versions/check":          GlobalOnlyRefused,
 	"POST /go-build-versions/dismiss":        GlobalOnlyRefused,
+	"POST /unreadable-files/dismiss":         GlobalOnlyRefused,
 	"GET /kernel-use":                        GlobalOnlyRefused,
 	"POST /kernel-use/dismiss":               GlobalOnlyRefused,
 	"GET /push/config":                       GlobalOnlyRefused,

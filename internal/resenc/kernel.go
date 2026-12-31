@@ -12,6 +12,7 @@ import (
 // View is a volume to mount: its ciphertext, decrypted, at a folder.
 type View struct {
 	ScopeKey, Name string // which volume it is
+	Alone          bool   // it is one caller's alone (view.go): nobody else is told of its files
 
 	Cipher, Dir  string // absolute
 	Password     string

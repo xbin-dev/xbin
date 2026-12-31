@@ -21,6 +21,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1446,6 +1448,40 @@ func TestHoldStackKeyHoldersAreNotDumpable(t *testing.T) {
 				t.Errorf("%s: reading /proc/%d/%s failed another way: %s", name, pid, file, out)
 			}
 		}
+	}
+}
+
+// A home's gocryptfs holds no more than it needs, as a volume's: no pages of
+// 2 MB, whatever the system gives everybody, sixteen processors, and buffers
+// for requests of 128 KiB, which is what the mount asks for.
+func TestHoldStackGocryptfsHoldsLittle(t *testing.T) {
+	rootfs, gocryptfs := stackEnv(t)
+	if _, err := exec.LookPath("nsenter"); err != nil {
+		stackSkip(t, "no nsenter on this host (util-linux)")
+	}
+	hd := stackStart(t, gocryptfs, stackVolume(t, gocryptfs), ownOverlay)
+	out := stackRun(t, rootfs, hd, "own", `cd ~ && head -c 16000000 /dev/zero > big && cat big | wc -c`)
+	wantAll(t, "a file of 16 MB", out, "16000000")
+	gc := stackGocryptfsPid(t, hd)
+	read := func(file string) string { // it isn't dumpable: as root of its user namespace
+		b, err := exec.Command("nsenter", "-t", fmt.Sprint(hd.Pid()), "-U", "--preserve-credentials", "cat", fmt.Sprintf("/proc/%d/%s", gc, file)).Output()
+		if err != nil {
+			t.Fatalf("read gocryptfs's %s: %v", file, err)
+		}
+		return string(b)
+	}
+	want := []string{"PATH=/"}
+	if runtime.GOMAXPROCS(0) > 16 {
+		want = append(want, "GOMAXPROCS=16")
+	}
+	if env := strings.Split(strings.TrimSuffix(read("environ"), "\x00"), "\x00"); !slices.Equal(env, want) {
+		t.Errorf("its environment is %q, want %q", env, want)
+	}
+	if _, kb, _ := strings.Cut(read("smaps_rollup"), "\nAnonHugePages:"); !strings.HasPrefix(strings.TrimSpace(kb), "0 kB") {
+		t.Errorf("it holds huge pages: %.20s", strings.TrimSpace(kb))
+	}
+	if m := read("mountinfo"); !strings.Contains(m, ",max_read=131072") {
+		t.Errorf("the volume is mounted for larger reads:\n%s", m)
 	}
 }
 

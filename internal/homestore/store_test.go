@@ -1941,6 +1941,7 @@ func TestSweep(t *testing.T) {
 	mustWrite(t, filepath.Join(probe, volumeDir, "aaaa", "bbbb"), "an encrypted name")
 	unfinished := filepath.Join(enc, newPrefix+bob.volume()+"-7654321")
 	volume(unfinished)
+	mustWrite(t, filepath.Join(unfinished, volumeDir, volumeConf+".tmp"), "{") // gocryptfs -init was ended while it wrote the key
 	mustWrite(t, filepath.Join(unfinished, newMarker), "new")
 	mustWrite(t, filepath.Join(unfinished, stateName), stateJSON(bob, StateEncrypted))
 	// what only LOOKS like it

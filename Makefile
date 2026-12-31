@@ -290,11 +290,11 @@ homes-check:
 		$(if $(or $(XBIN_FUSE_OVERLAYFS),$(wildcard $(FUSE_OVERLAYFS))),XBIN_FUSE_OVERLAYFS=$(or $(XBIN_FUSE_OVERLAYFS),$(FUSE_OVERLAYFS))) \
 		go test -tags=integration -count=1 -run '^(TestEncHomeLive|TestEncHomeSwitchLive)' ./internal/term/
 
-# The gocryptfs patches' own test (TestAsUserKeepsUndumpable: gocryptfs
-# stays non-dumpable across its changes of ids), REQUIRED to run and pass:
-# the patched tree is built from the pinned sources with this machine's go
-# and the build fails if the test fails or cannot run
-# (hack/build-gocryptfs.sh). The binary lands in bin/gocryptfs-patch-test/
+# The gocryptfs patches' own tests (TestXbin…, which every build of it runs,
+# and TestAsUserKeepsUndumpable: gocryptfs stays non-dumpable across its
+# changes of ids), REQUIRED to run and pass: the patched tree is built from
+# the pinned sources with this machine's go and the build fails if a test
+# fails or cannot run (hack/build-gocryptfs.sh). The binary lands in bin/gocryptfs-patch-test/
 # (bin/ is ignored) and is nobody's to use. Needs a user namespace with a
 # uid range, and the module proxy.
 gocryptfs-patch-test:

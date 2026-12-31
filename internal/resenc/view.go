@@ -17,12 +17,27 @@ import (
 // cipher — a held volume, xbind's own — at mount (made here; xbind's own, in
 // the holding area, where no sandbox looks), with resID's key, which is
 // <scopeKey>/<name> of the volume it was. done takes it down again.
+//
+// Where gocryptfs left its undo log the volume wasn't unmounted properly, and
+// only a mount that may write puts right what was being written then: it is
+// mounted that way first, for a moment.
 func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err error) {
 	if _, err := os.Lstat(filepath.Join(cipher, confFile)); err != nil && m.available {
 		return nil, fmt.Errorf("%s holds no volume key: %w", cipher, err)
 	}
 	at := strings.LastIndexByte(resID, '/')
-	return m.mountAlone(Volume{Label: resID, ScopeKey: resID[:max(at, 0)], Name: resID[at+1:], readOnly: true}, absPath(cipher), absPath(mount))
+	v := Volume{Label: resID, ScopeKey: resID[:max(at, 0)], Name: resID[at+1:]}
+	if _, err := os.Lstat(filepath.Join(cipher, undoFile)); err == nil && m.available {
+		done, err := m.mountAlone(v, absPath(cipher), absPath(mount))
+		if err == nil {
+			err = done()
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	v.readOnly = true
+	return m.mountAlone(v, absPath(cipher), absPath(mount))
 }
 
 // Probe mounts an empty volume of xbind's own for a moment, beside the tiles'

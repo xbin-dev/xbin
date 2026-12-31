@@ -7,14 +7,26 @@
 # ciphertext (plans/vault-data.md).
 #
 # Two pinned sources are patched before building:
-#   - gocryptfs + hack/gocryptfs-patches/, applied in name order: the xbin
-#     single-tenant mode (-xbin-single-tenant), which container-store
-#     resources need (docs/resources.md), serving an inherited FUSE fd
-#     as root (-xbin-fuse-fd), which encrypted homes need
-#     (plans/homes/encrypted-homes.md, D254), and a mount that outlives the
-#     service manager's stop signal and ends with its starter
-#     (-xbin-stop-fd), which keeps a tile's encrypted volume up while its
-#     backends save at a stop (D274);
+#   - gocryptfs + hack/gocryptfs-patches/, applied in name order; each says at
+#     its top what it does and why:
+#       0001  the single-tenant mode (-xbin-single-tenant), which
+#             container-store resources need (docs/resources.md)
+#       0002  serving an inherited FUSE fd as root (-xbin-fuse-fd), which
+#             encrypted homes need (plans/homes/encrypted-homes.md, D254)
+#       0003  a mount that outlives the service manager's stop signal and ends
+#             with its starter (-xbin-stop-fd): a tile's volume stays up while
+#             its backends save at a stop (D274)
+#       0004  a file cut by its name is cut under its lock: without it files
+#             were lost
+#       0005  a sync covers what a file is found by, and what a power cut or a
+#             kill left half made is finished
+#       0006  what of SQLite's files reads as empty when it can't be read, for
+#             SQLite puts it right then
+#       0007  less memory for a mount that does nothing, and a fault of Go's
+#             for which a volume answered nobody for a minute
+#       0008  whoever starts a mount is told of files that can't be read
+#             (-xbin-event-fd)
+#       0009  a mount ends when all that follows its unmount is done
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
@@ -54,9 +66,11 @@
 #     checks. The go that compiles is then this machine's, not the image's:
 #     a release's binary comes from the docker build.
 #
-# The patch's own test (internal/syscallcompat: TestAsUserKeepsUndumpable —
-# gocryptfs stays non-dumpable across its changes of ids) is run by the
-# inner build before anything is compiled into a binary. It needs root and
+# The patches' own tests are run by the inner build before anything is
+# compiled into a binary. Each is named TestXbin…; they call the front end
+# without a mount, so they need neither FUSE nor root, and one that fails
+# fails the build. One more, TestAsUserKeepsUndumpable (internal/syscallcompat:
+# gocryptfs stays non-dumpable across its changes of ids), needs root and
 # a second uid: the image's build is root; on a host it runs in a user
 # namespace with a uid range where that can be had, and is otherwise
 # reported as NOT RUN (GOCRYPTFS_PATCH_TEST=require makes that a failure).
@@ -99,18 +113,19 @@ GOFUSE_PINS=$(pins github.com/hanwen/go-fuse/v2 "$GOFUSE_VERSION")
 BUILDER_IMAGE="docker.io/library/golang:1.26.11-alpine3.24"
 BUILDER_DIGEST="sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab"
 BUILDER="${GOCRYPTFS_BUILDER:-$BUILDER_IMAGE${BUILDER_DIGEST:+@$BUILDER_DIGEST}}"
-# The patch's own test: run (the default: a run that could not be made is
-# said), require (it must pass), skip.
+# The patches' own tests: run (the default: the one that could not be run is
+# said), require (that one must pass too), skip.
 PATCH_TEST="${GOCRYPTFS_PATCH_TEST:-run}"
 [ -n "${GOCRYPTFS_REQUIRE_PINNED:-}" ] && PATCH_TEST=require
 
 # check_built: the modes are not optional — container-store resources are
 # held without the first (internal/resenc probes for it at mount time), no
-# home is encrypted without the second (internal/homestore's probe), and
-# without the third a tile's volume ends at the stop signal (D274).
+# home is encrypted without the second (internal/homestore's probe),
+# without the third a tile's volume ends at the stop signal (D274), and
+# without the fourth nobody hears of a file that can't be read.
 check_built() {
     "$DEST/gocryptfs" --version | head -1
-    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd; do
+    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd xbin-event-fd; do
         "$DEST/gocryptfs" -hh 2>&1 | grep -q -- "$mode" || {
             echo "error: built gocryptfs lacks -$mode (patch not applied?)" >&2
             exit 1
@@ -197,10 +212,25 @@ for p in "$GOFUSE_PATCHES"/*.patch; do
 done
 cd "$WORK/src"
 go mod edit -replace "github.com/hanwen/go-fuse/v2=$WORK/go-fuse"
-# The patch's own test, before a binary is made of it: gocryptfs stays
-# non-dumpable when it takes on a caller's ids. It needs root and a second
-# uid — the image's build has both; a host gets them from a user namespace
-# with a uid range, where it can.
+# The patches' own tests, before a binary is made of them: those named
+# TestXbin…, which need nothing but the sources (gocryptfs's own beside them
+# start a binary that isn't there yet, so these are picked by name)…
+if [ "${PATCH_TEST:-run}" != skip ]; then
+    t=$(GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0 TMPDIR="$WORK" go test -count=1 -tags without_openssl \
+        -run '^TestXbin' -v . ./internal/... 2>&1) || { printf '%s\n' "$t"; echo "error: a test of the patches failed" >&2; exit 1; }
+    n=$(printf '%s\n' "$t" | grep -c '^--- PASS: TestXbin') || true
+    not=$(printf '%s\n' "$t" | grep '^ *--- SKIP: TestXbin') || true
+    if [ "$n" = 0 ] || { [ -n "$not" ] && [ "${PATCH_TEST:-run}" = require ]; }; then
+        printf '%s\n' "$t"
+        echo "error: the patches' tests did not all run ($n passed)" >&2
+        exit 1
+    fi
+    [ -z "$not" ] || echo "warning: tests of the patches were NOT RUN here (a file system without user attributes?): $not" >&2
+    echo ">> the patches' tests: $n passed"
+fi
+# … and this one: gocryptfs stays non-dumpable when it takes on a caller's
+# ids. It needs root and a second uid — the image's build has both; a host
+# gets them from a user namespace with a uid range, where it can.
 patch_test() {
     GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0 "$@" go test -count=1 -tags without_openssl \
         -run '^TestAsUserKeepsUndumpable$' -v ./internal/syscallcompat/ 2>&1

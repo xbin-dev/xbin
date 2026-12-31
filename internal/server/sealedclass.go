@@ -750,6 +750,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /agent/harnesses/{id}/update":   {Class: SealedNoTile},
 	"POST /agent/harnesses/{id}/use":      {Class: SealedNoTile},
 	"POST /agent/harnesses/alert/dismiss": {Class: SealedNoTile},
+	"POST /unreadable-files/dismiss":      {Class: SealedNoTile},
 	"GET /agent/jobs":                     {Class: SealedRefused, Query: []string{"tile"}, What: "it runs no tile agent, so no scheduled job"},
 	"POST /agent/jobs":                    {Class: SealedRefused, Body: []string{"tile"}, What: "it runs no tile agent, so no scheduled job"},
 	"GET /agent/jobs/{id}":                {Class: SealedNoTile},

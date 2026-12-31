@@ -40,6 +40,7 @@ import (
 func (b *Broker) initResEnc() {
 	bin := resenc.Resolve()
 	b.resenc = resenc.New(b.Reg.Root, bin, b.barrier.DeriveKey)
+	b.resenc.OnEvent = b.volumeEvent // volumeevents.go
 	b.resenc.RecoverStale()
 	b.resenc.WatchIdle() // until Close: who has a volume says so (volumes.go)
 	if bin == "" {

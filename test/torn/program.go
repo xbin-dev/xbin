@@ -41,6 +41,7 @@ type program struct {
 	version string
 	stopFD  bool // -xbin-stop-fd: it ends when its starter does
 	eventFD bool // -xbin-event-fd: it says what it found unreadable or mended
+	undo    bool // it keeps an undo log for SQLite's files: -xbin-no-undo would switch that off
 	stop    *os.File
 	passwd  string   // a file with the password
 	more    []string // options for its mounts
@@ -58,6 +59,7 @@ func look(bin, dir string, tenant bool) (*program, error) {
 	p := &program{bin: bin, version: firstLine(out), passwd: filepath.Join(dir, "password")}
 	p.stopFD = bytes.Contains(out, []byte("xbin-stop-fd"))
 	p.eventFD = bytes.Contains(out, []byte("xbin-event-fd"))
+	p.undo = bytes.Contains(out, []byte("xbin-no-undo"))
 	if tenant {
 		if !bytes.Contains(out, []byte(singleTenant[1:])) {
 			return nil, fmt.Errorf("%s has no %s", bin, singleTenant)
@@ -94,10 +96,10 @@ func firstLine(b []byte) string {
 // keeps its processor, and the thread that would take it away sleeps for up to
 // 60 seconds then (runtime: reentersyscall looks at sched.gcwaiting before it
 // is _Gsyscall, stopTheWorldWithSema looks once, and sysmon sleeps while
-// gcwaiting is set). That is nothing this test is about. gocryptfs still
-// collects by itself right after a mount, so it happens once in some ten
-// thousand states; an answer that comes just after the minute counts
-// (helper.isStuck).
+// gcwaiting is set). That is nothing this test is about. gocryptfs collects by
+// itself right after a mount all the same, so it still happens once in some ten
+// thousand states with one that has nothing due soon (up to v0.3.111); an
+// answer that comes just after the minute counts (helper.isStuck).
 func environ() []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=/", "GOMAXPROCS=2", "GOTRACEBACK=all", "GOGC=off", "GOMEMLIMIT=256MiB"}
 }

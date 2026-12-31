@@ -404,8 +404,9 @@ beyond that:
   NOT TESTED in that run.
 - `make gocryptfs-patch-test` builds the patched gocryptfs from its
   pinned sources with this machine's go and requires the patches' own
-  test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
-  namespace with a uid range and the module proxy.
+  tests to RUN and pass: those named `TestXbin…`, which every build runs,
+  and `TestAsUserKeepsUndumpable`, which needs a user namespace with a uid
+  range. It needs the module proxy.
 
 ### `make torn`: encrypted databases after a power cut
 
@@ -436,6 +437,31 @@ report mean and what it doesn't cover is in its `README.md`.
   copied in `test/torn/program.go`; a change to it belongs there too.
 - `make torn TORN='-full -keep DIR'` keeps bad states and prints, for each,
   the line that judges it again.
+
+### Changing gocryptfs: its patches as commits
+
+Each patch in `hack/gocryptfs-patches/` is one subject with its tests
+(`xbin_*_test.go`, named `TestXbin…`) and says at its top what it does and
+why. To change or add one, work in a git tree of them:
+
+- Commit the pinned source as it is (`go mod download -json
+  github.com/rfjakob/gocryptfs/v2@<version>` prints its folder), then each
+  patch by itself, in name order (`go run hack/applypatch/main.go -p 1 -d
+  <tree> < <patch>`), with the patch's top as the commit's message. Do the
+  same with go-fuse beside it, and let a `go.work` above both `use` the one
+  and `replace` the other, so that `go.mod` stays as it is.
+- Change the commit the subject belongs to (`git commit --fixup`, `git
+  rebase -i --autosquash`). Each has to build, and pass its tests, without
+  those after it: `go test -tags without_openssl -run '^TestXbin' .
+  ./internal/...`.
+- Write the commits out again: `From:` and `Subject: [PATCH] <the first
+  line>`, an empty line, the rest of the message, `---`, `git diff
+  <commit>^ <commit>`.
+
+Then `make gocryptfs-patch-test`, `make homes-check`, `make torn
+TORN=-full`, and `make integration ONLY='^isolated/TestStop'`: only the tests
+of xbind's stop see a gocryptfs that doesn't end when it should. A new flag
+goes into `check_built` of `hack/build-gocryptfs.sh`.
 
 ### The gocryptfs build is pinned, and a release fails without its pins
 
@@ -2913,8 +2939,9 @@ vm-assets` targets still work too; `GOCRYPTFS_LOCAL=1 make gocryptfs`
 builds gocryptfs with this machine's go instead of docker — the pinned
 modules, each checked against the hash in `hack/build-gocryptfs.sh`, and
 the same patches; a release's binary still comes from the docker build).
-Either build refuses a gocryptfs that lacks one of xbin's three modes
-(`-xbin-single-tenant`, `-xbin-fuse-fd`, `-xbin-stop-fd`:
+Either build runs the patches' own tests first and refuses a gocryptfs
+that lacks one of xbin's four modes (`-xbin-single-tenant`,
+`-xbin-fuse-fd`, `-xbin-stop-fd`, `-xbin-event-fd`:
 `hack/gocryptfs-patches/`, applied in name order). A published key with no URL configured
 fails with what to set.
 
