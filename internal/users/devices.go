@@ -25,6 +25,10 @@ type Device struct {
 	// PublicKey is the device key as SPKI DER, base64url without padding —
 	// exactly what the app sent at enrollment (validated there as P-256).
 	PublicKey string `json:"publicKey"`
+	// MLDSA65 is the SHA-256 of the device's second, post-quantum key
+	// (auth.SecondKey), base64url: the one its last login that had one was
+	// signed with. "" none yet.
+	MLDSA65 string `json:"mldsa65,omitempty"`
 	// Origin is the server origin the device signs into every login
 	// challenge (scheme://host[:port]), fixed at enrollment — the origin of
 	// the enrollment URL the app was given (docs/auth.md §Device login).
@@ -217,9 +221,10 @@ func (s *Store) RemoveDevices(id, keep string) ([]string, error) {
 	return removed, s.persistLocked()
 }
 
-// TouchDevice stamps a successful device login (time + client IP). Like
-// TouchLogin, a failure only logs upstream — it never blocks a login.
-func (s *Store) TouchDevice(deviceID, ip string) error {
+// TouchDevice stamps a successful device login: time, client IP and the
+// second key's digest (Device.MLDSA65). Like TouchLogin, a failure only logs
+// upstream — it never blocks a login.
+func (s *Store) TouchDevice(deviceID, ip, mldsa65 string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, u := range s.byID {
@@ -229,7 +234,7 @@ func (s *Store) TouchDevice(deviceID, ip string) error {
 			}
 			nu := *u
 			nu.Devices = append([]Device(nil), u.Devices...)
-			nu.Devices[i].LastUsed, nu.Devices[i].LastIP = timeNow(), ip
+			nu.Devices[i].LastUsed, nu.Devices[i].LastIP, nu.Devices[i].MLDSA65 = timeNow(), ip, mldsa65
 			s.byID[nu.ID] = &nu
 			return s.persistLocked()
 		}

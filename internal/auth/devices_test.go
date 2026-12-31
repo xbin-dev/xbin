@@ -3,13 +3,17 @@ package auth
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"math/big"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -70,6 +74,58 @@ func TestDeviceLoginVector(t *testing.T) {
 	raw := append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...)
 	if VerifyDeviceSignature(vecPubKey, vecOrigin, vecDevice, vecNonce, base64.RawURLEncoding.EncodeToString(raw)) {
 		t.Fatal("a raw r||s signature must not verify")
+	}
+}
+
+// The second key's part of the same vector, in the app's copy of it alone
+// (its signature is 4,412 characters): a deterministic signature, which any
+// implementation verifies and Go makes again from the seed.
+func TestDeviceLoginSecondKeyVector(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "native", "ios", "Packages", "XbinCore", "Tests", "XbinCoreTests", "Resources", "device-login-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Origin, DeviceID, Nonce, Message string
+		MLDSA65                          struct{ SeedHex, PublicKey, Signature, Digest string }
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	seed, _ := hex.DecodeString(v.MLDSA65.SeedHex)
+	k, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := k.SignDeterministic(DeviceLoginMessage(v.Origin, v.DeviceID, v.Nonce), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := SecondKey{PublicKey: base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes()), Signature: base64.RawURLEncoding.EncodeToString(sig)}
+	digest, err := second.Verify(vecOrigin, vecDevice, vecNonce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.MLDSA65.PublicKey != second.PublicKey || v.MLDSA65.Signature != second.Signature || v.MLDSA65.Digest != digest {
+		b, _ := json.MarshalIndent(map[string]string{"seedHex": v.MLDSA65.SeedHex, "publicKey": second.PublicKey, "signature": second.Signature, "digest": digest}, "  ", "  ")
+		t.Fatalf("the vector's mldsa65 should be %s", b)
+	}
+	for name, c := range map[string][3]string{
+		"origin": {vecOrigin + "/", vecDevice, vecNonce},
+		"device": {vecOrigin, "dev-ffffffffffffffffffffffff", vecNonce},
+		"nonce":  {vecOrigin, vecDevice, vecNonce[:len(vecNonce)-1] + "B"},
+	} {
+		if _, err := second.Verify(c[0], c[1], c[2]); err == nil {
+			t.Errorf("another %s: verified", name)
+		}
+	}
+	for name, k := range map[string]SecondKey{
+		"no key": {Signature: second.Signature}, "no signature": {PublicKey: second.PublicKey},
+		"a P-256 key": {PublicKey: vecPubKey, Signature: vecSig}, "a P-256 signature": {PublicKey: second.PublicKey, Signature: vecSig},
+	} {
+		if _, err := k.Verify(vecOrigin, vecDevice, vecNonce); err == nil {
+			t.Errorf("%s: verified", name)
+		}
 	}
 }
 

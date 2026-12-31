@@ -3,6 +3,7 @@ package broker
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -125,6 +126,74 @@ func (d testDevice) challenge(t *testing.T, h http.Handler) string {
 
 func (d testDevice) login(h http.Handler, nonce, sig string) (int, map[string]any) {
 	return caller{}.do(h, "POST", "/login/device", `{"deviceId":"`+d.id+`","nonce":"`+nonce+`","signature":"`+sig+`"}`)
+}
+
+// second is a login's ML-DSA-65 half as the app sends it.
+func (d testDevice) second(t *testing.T, k *mldsa.PrivateKey, nonce string) string {
+	t.Helper()
+	sig, err := k.Sign(nil, auth.DeviceLoginMessage(d.origin, d.id, nonce), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(auth.SecondKey{PublicKey: base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes()), Signature: base64.RawURLEncoding.EncodeToString(sig)})
+	return string(b)
+}
+
+func (d testDevice) loginBoth(h http.Handler, nonce, sig, second string) (int, map[string]any) {
+	return caller{}.do(h, "POST", "/login/device", `{"deviceId":"`+d.id+`","nonce":"`+nonce+`","signature":"`+sig+`","mldsa65":`+second+`}`)
+}
+
+// The second key: a device brings it with a login and is known by it from
+// then on, and whatever becomes of it the P-256 key lets the device in. It
+// never does so by itself.
+func TestDeviceLoginSecondKey(t *testing.T) {
+	h, srv, b := deviceStack(t)
+	dev := enroll(t, h, caller{cookie: srv.Auth.NewSession("ann", "")})
+	newKey := func() (*mldsa.PrivateKey, string) {
+		k, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(k.PublicKey().Bytes())
+		return k, base64.RawURLEncoding.EncodeToString(sum[:])
+	}
+	k1, d1 := newKey()
+	k2, d2 := newKey()
+	for _, c := range []struct {
+		name   string
+		second func(nonce string) string
+		keeps  string
+	}{
+		{"an app from before it", nil, ""},
+		{"both", func(n string) string { return dev.second(t, k1, n) }, d1},
+		{"the P-256 key alone, the app put back or the key lost", nil, d1},
+		{"a signature of another login", func(string) string { return dev.second(t, k1, "another") }, d1},
+		{"no key at all", func(string) string { return `{"publicKey":"AAAA","signature":"!"}` }, d1},
+		{"a new second key", func(n string) string { return dev.second(t, k2, n) }, d2},
+	} {
+		nonce := dev.challenge(t, h)
+		second := "null"
+		if c.second != nil {
+			second = c.second(nonce)
+		}
+		code, out := dev.loginBoth(h, nonce, dev.sign(t, dev.origin, nonce), second)
+		if code != http.StatusOK {
+			t.Fatalf("%s: the phone can't sign in: %d %v", c.name, code, out)
+		}
+		if got := b.Users.Devices("ann")[0].MLDSA65; got != c.keeps {
+			t.Fatalf("%s: keeps %q, want %q", c.name, got, c.keeps)
+		}
+		_, list := caller{bearer: out["token"].(string)}.do(h, "GET", "/api/xbin/devices", "")
+		row := list["devices"].([]any)[0].(map[string]any)
+		if row["mldsa65"] == true != (c.keeps != "") || strings.Contains(jsonOf(list), d1) {
+			t.Fatalf("%s: listed %v", c.name, row)
+		}
+	}
+	nonce := dev.challenge(t, h)
+	foreign, _ := newTestKey(t)
+	if code, _ := dev.loginBoth(h, nonce, testDevice{key: foreign, id: dev.id}.sign(t, dev.origin, nonce), dev.second(t, k2, nonce)); code != http.StatusUnauthorized {
+		t.Fatalf("the second key let a device in without the first: %d", code)
+	}
 }
 
 // The whole device flow over HTTP (plans/native.md §5): enrollment from a

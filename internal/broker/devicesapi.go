@@ -32,13 +32,14 @@ type deviceView struct {
 	LastIP   string `json:"lastIP,omitempty"`
 	Current  bool   `json:"current,omitempty"` // the device behind the calling session
 	Tunnel   bool   `json:"tunnel,omitempty"`  // paired with the app tunnel (D204)
+	MLDSA65  bool   `json:"mldsa65,omitempty"` // signs with its post-quantum key, too
 }
 
 func deviceViews(ds []users.Device, current string) []deviceView {
 	out := make([]deviceView, 0, len(ds))
 	for _, d := range ds {
 		out = append(out, deviceView{ID: d.ID, Name: d.Name, Platform: d.Platform, Origin: d.Origin,
-			Created: d.Created, LastUsed: d.LastUsed, LastIP: d.LastIP, Current: current != "" && d.ID == current, Tunnel: d.TunnelKey != ""})
+			Created: d.Created, LastUsed: d.LastUsed, LastIP: d.LastIP, Current: current != "" && d.ID == current, Tunnel: d.TunnelKey != "", MLDSA65: d.MLDSA65 != ""})
 	}
 	return out
 }

@@ -348,14 +348,18 @@ func (s *Server) handleDeviceChallenge(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{"nonce": nonce, "expires": exp.Unix()})
 }
 
-// handleDeviceLogin — POST /login/device {deviceId, nonce, signature} →
-// the token response. The nonce is spent first, whatever happens next.
+// handleDeviceLogin — POST /login/device {deviceId, nonce, signature,
+// mldsa65?} → the token response. The nonce is spent first, whatever
+// happens next.
 func (s *Server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 	ip := s.ClientIP(r)
 	if s.throttled(w, ip) {
 		return
 	}
-	var body struct{ DeviceID, Nonce, Signature string }
+	var body struct {
+		DeviceID, Nonce, Signature string
+		MLDSA65                    *auth.SecondKey
+	}
 	if !decodeAppBody(w, r, &body) || !tunnelDevice(w, r, body.DeviceID) {
 		return
 	}
@@ -386,12 +390,36 @@ func (s *Server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 			"error": "this workspace signs in through single sign-on, and yours is too old for this device — sign in with SSO again (the device stays enrolled)"})
 		return
 	}
-	if err := s.Auth.Users.TouchDevice(d.ID, ip); err != nil {
+	second, keys := secondKey(d, body.Nonce, body.MLDSA65)
+	if err := s.Auth.Users.TouchDevice(d.ID, ip, second); err != nil {
 		slog.Warn("device login: last-used stamp failed", "device", d.ID, "err", err)
 	}
 	s.touchLogin(u.ID, "device")
-	slog.Info("audit", "who", "user:"+u.ID, "method", "POST", "path", "/login/device", "status", 200, "device", d.ID, "ip", ip)
+	slog.Info("audit", "who", "user:"+u.ID, "method", "POST", "path", "/login/device", "status", 200, "device", d.ID, "keys", keys, "ip", ip)
 	s.writeAppSessionOpts(w, u, auth.BearerOpts{DeviceID: d.ID, IP: ip, NotAfter: notAfter, Tunnel: auth.TransportOf(r).Tunnel})
+}
+
+// secondKey looks at the ML-DSA-65 signature of a login its P-256 signature
+// has let in: the digest to keep for the device, and what the audit line says
+// it was signed with. Nothing here refuses a login, for a phone may have lost
+// that key or run an app from before it; refusing P-256 alone needs a date.
+// What comes without it from a device that has it is said in the log.
+func secondKey(d users.Device, nonce string, k *auth.SecondKey) (digest, keys string) {
+	if k == nil {
+		if d.MLDSA65 != "" {
+			slog.Warn("device login: signed with the P-256 key alone, though the device has a second one", "device", d.ID)
+		}
+		return d.MLDSA65, "p256"
+	}
+	digest, err := k.Verify(d.Origin, d.ID, nonce)
+	if err != nil {
+		slog.Warn("device login: the second key's signature doesn't verify", "device", d.ID, "err", err)
+		return d.MLDSA65, "p256"
+	}
+	if d.MLDSA65 != "" && digest != d.MLDSA65 {
+		slog.Warn("device login: the device has another second key than before", "device", d.ID)
+	}
+	return digest, "p256+mldsa65"
 }
 
 // deviceSSOBound: where the IdP is the account's only way in, it stays the
