@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/deps"
 )
 
 func TestGoRelease(t *testing.T) {
@@ -85,5 +87,42 @@ printf '%%s\n\n\n%%s\n' "$root" "$version"
 	t.Setenv("GOTOOLCHAIN", "go1.26.3")
 	if tc, err := findToolchain(); err == nil {
 		t.Errorf("a GOROOT without a go command: %+v", tc)
+	}
+}
+
+// A server with an older Go of its own builds tiles with that, and one whose
+// go.mod asks for more with the base image's, which comes after it on PATH. What
+// neither can build stays with the first: it fetches the Go that it takes.
+func TestWhatTheServersGoIsTooOldFor(t *testing.T) {
+	var path []string
+	goAt := func(version, src string) string {
+		root := t.TempDir()
+		putIn(t, root, "bin/go", fmt.Sprintf("#!/bin/sh\nprintf '%s\\n\\n\\n%s\\n'\n", root, version))
+		if err := os.Chmod(filepath.Join(root, "bin", "go"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		putIn(t, root, "VERSION", version+"\ntime 2026-12-04T21:51:27Z\n")
+		putIn(t, root, src+"/fmt/print.go", "")
+		path = append(path, filepath.Join(root, "bin"))
+		return root
+	}
+	own, base := goAt("go1.26.3", "src"), goAt("go1.27.5", "src")
+	goAt("go1.28.1", "share/src") // its library isn't where a build would see it
+	goAt("go1.25.0", "src")
+	t.Setenv("PATH", strings.Join(append(path, "/usr/bin", "/bin"), ":"))
+	t.Setenv("GOTOOLCHAIN", "")
+	anotherGo(t)
+	for line, want := range map[string]string{"": own, "1.21": own, "1.26.3": own, "1.26.4": base, "1.27": base, "1.27.5": base, "1.27.6": own, "1.28": own} {
+		g := goBuild{work: &deps.Work{GoWork: []byte("go " + line + "\n")}}
+		tc, err := g.toolchain()
+		if err != nil || tc.goroot != want || tc.gobin != filepath.Join(want, "bin", "go") {
+			t.Errorf("go %s: %+v %v, want the one at %s", line, tc, err, want)
+		}
+	}
+	if tc, err := (goBuild{}).toolchain(); err != nil || tc.goroot != own {
+		t.Errorf("a tile without a module: %+v %v", tc, err)
+	}
+	if look, err := lookGo(goBuild{work: &deps.Work{GoWork: []byte("go 1.27.5\n")}}); err != nil || look[filepath.Join(base, "VERSION")] == (stamp{}) {
+		t.Errorf("a new version of the base image's Go isn't looked for: %v %v", look, err)
 	}
 }

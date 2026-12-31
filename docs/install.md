@@ -38,7 +38,8 @@ server needs none of its own, and each release brings the newest. One in
 `/usr/local/go` (`~/.local/go` for a user install) comes before it, as a build
 from source leaves it there. An upgrade with the bundle leaves that one alone
 and says so where it is older than the release's: tiles go on being built with
-it until you update or remove it.
+it until you update or remove it (and restart xbin), but for those whose `go.mod`
+asks for a newer one.
 
 ## Install
 

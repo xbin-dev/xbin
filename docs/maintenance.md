@@ -912,7 +912,9 @@ programs use of Go's library, and SQLite's packages in the version
   cgroup makes systemd's next start of xbind fail, and the one after that comes
   15 s later.
 - **For Go 1.26 and later, without settings of the operator's** (`goSettings`):
-  otherwise each tile compiles for itself, as before.
+  otherwise each tile compiles for itself, as before. So does a tile whose go.mod
+  asks for a newer Go than the server's own: the base image's builds it, the
+  newest further down xbind's PATH (`goBuild.toolchain`).
 - **Used through `bx __go-cache`**, which the go command runs in place of its
   cache (`GOCACHEPROG`): it answers from the shared caches, then from the tile's
   own, and writes into the tile's own alone, in the go command's own layout. It

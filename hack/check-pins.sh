@@ -121,10 +121,8 @@ inst_go=$(first 's/.*XBIN_GO_VERSION:-\([0-9.]*\).*/\1/p' deploy/install.sh)
 rootfs_go=$(first 's/^ARG GO_VERSION=\([0-9.]*\).*/\1/p' docker/rootfs.Dockerfile)
 # Everything that names the newest Go: our own modules (never the sdk's, an
 # example's or a tile's go line: those say how old a builder's Go may be), what
-# the installer brings and replaces, the base image. Most servers build their
-# tiles with the image's, and the others need no less than what `go mod init` in
-# a terminal writes into a new tile's go.mod, or each such build fetches a
-# toolchain (or fails with GOTOOLCHAIN=local).
+# the installer brings and replaces, the base image, which most servers build
+# their tiles with, and the page that says so.
 apart=""
 says() { [ "$2" = "$mod_go" ] || apart="$apart${apart:+,} $1 (${2:-?})"; }
 for f in go.work relay/go.mod test/torn/go.mod test/reusefs/go.mod; do says "$f" "$(first 's/^go \([0-9.]*\).*/\1/p' "$f")"; done

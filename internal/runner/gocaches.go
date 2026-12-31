@@ -167,7 +167,7 @@ func (p modulesPlace) write(gocache string) error {
 // that was compiled before is then of use. (Not by their inodes, which a copy
 // of the same Go has others of.)
 func goID() (string, error) {
-	look, err := lookGo()
+	look, err := lookGo(goBuild{})
 	if err != nil {
 		return "", err
 	}

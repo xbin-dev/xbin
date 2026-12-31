@@ -250,7 +250,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		}
 		g.place, placed = placeOf(g.gocache, id)
 		if own, _ := goCaches(r.Root, c.Path); !placed && g.place.At == "" && g.gocache == own {
-			if _, _, _, another := r.anotherGo(c.Path); another { // what an xbind before had compiled is of no use
+			if _, _, _, another := r.anotherGo(c.Path, g); another { // what an xbind before had compiled is of no use
 				g.place.At = modulesPath
 			}
 		}
@@ -405,7 +405,7 @@ func (w *buildOut) Write(p []byte) (int, error) {
 // that must exist before it starts. It is pure: it reads the toolchain and
 // the host paths it binds, and makes and runs nothing.
 func (r *Runner) goBuildCmd(c *registry.Component, entry string, g goBuild) (confine.Cmd, []string, error) {
-	tc, err := hostToolchain()
+	tc, err := g.toolchain()
 	if err != nil {
 		return confine.Cmd{}, nil, &BuildError{Output: "go toolchain: " + err.Error()}
 	}
@@ -634,6 +634,7 @@ type toolchain struct {
 	goproxy       string // the host's GOPROXY list
 	download      string // the host module cache's download dir ("" = none)
 	version       string // its GOVERSION, recorded in build.json
+	newer         *toolchain
 }
 
 var (
@@ -683,8 +684,43 @@ func findToolchain() (tc toolchain, err error) {
 		if tc.gobin = filepath.Join(tc.goroot, "bin", "go"); !pathExists(tc.gobin) {
 			return tc, fmt.Errorf("go binary %s is outside its GOROOT %s", gobin, tc.goroot)
 		}
+		return tc, nil
 	}
+	tc.newer = tc.newerOnPath()
 	return tc, nil
+}
+
+// newerOnPath is the newest Go that comes after tc on PATH and is newer: on a
+// server with one of its own that is the base image's (deploy/xbin.service). It
+// builds the tiles that tc is too old for (goBuild.toolchain).
+func (tc toolchain) newerOnPath() (best *toolchain) {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		gobin, err := filepath.EvalSymlinks(filepath.Join(dir, "go"))
+		if err != nil {
+			continue
+		}
+		root := filepath.Dir(filepath.Dir(gobin))
+		b, _ := os.ReadFile(filepath.Join(root, "VERSION"))
+		version, _, _ := strings.Cut(string(b), "\n")
+		if deps.GoReleaseLess(goRelease(cmp.Or(best, &tc).version), goRelease(version)) && realDir(filepath.Join(root, "src")) { // (a distribution's can be somewhere else, where no build sees it)
+			best = &toolchain{gobin: gobin, goroot: root, goproxy: tc.goproxy, download: tc.download, version: version}
+		}
+	}
+	return best
+}
+
+// toolchain is the Go that builds g: the host's, but for a tile whose go.mod
+// asks for a newer one than that, where there is one that can (`go mod init` in a
+// terminal writes the base image's version). The host's would download it, 420 MB
+// for each such tile, or fail where there is no network.
+func (g goBuild) toolchain() (toolchain, error) {
+	tc, err := hostToolchain()
+	if err == nil && tc.newer != nil && g.work != nil {
+		if line := "go" + deps.WorkGoLine(g.work.GoWork); deps.GoReleaseLess(goRelease(tc.version), line) && !deps.GoReleaseLess(goRelease(tc.newer.version), line) {
+			return *tc.newer, nil
+		}
+	}
+	return tc, err
 }
 
 // goEnvOf is what the go command says of its GOROOT, GOPROXY, GOMODCACHE and

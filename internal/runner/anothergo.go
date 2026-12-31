@@ -30,11 +30,11 @@ import (
 )
 
 // anotherGo is the release of Go that the last build of tile's work tree was
-// made with ("go1.26.3"), and the one that builds now. ok: they are not the
+// made with ("go1.26.3"), and the one that builds g now. ok: they are not the
 // same. main is the package that it built. The go command reads both in the
 // program that the build left, in a sandbox: a build wrote that (D78).
-func (r *Runner) anotherGo(tile string) (was, now, main string, ok bool) {
-	tc, err := hostToolchain()
+func (r *Runner) anotherGo(tile string, g goBuild) (was, now, main string, ok bool) {
+	tc, err := g.toolchain()
 	if err != nil {
 		return "", "", "", false
 	}
@@ -81,7 +81,7 @@ func (r *Runner) orAsItWas(c *registry.Component, entry string, g goBuild, err e
 	if !errors.As(err, &be) || c.Sealed {
 		return err
 	}
-	was, now, main, ok := r.anotherGo(c.Path)
+	was, now, main, ok := r.anotherGo(c.Path, g)
 	if !ok {
 		return err
 	}
@@ -135,7 +135,7 @@ func (r *Runner) spares(c *registry.Component, entry string, g goBuild) func() b
 		if c.Sealed || g.dirFrom != "" {
 			return false
 		}
-		_, _, main, ok := r.anotherGo(c.Path)
+		_, _, main, ok := r.anotherGo(c.Path, g)
 		return ok && r.olderThanProgram(c, entry, main, g)
 	})
 }
@@ -148,7 +148,7 @@ func (r *Runner) spares(c *registry.Component, entry string, g goBuild) func() b
 // and nothing is built then. The SDK, xbind's own, doesn't count.
 func (r *Runner) olderThanProgram(c *registry.Component, entry, main string, g goBuild) bool {
 	bin, head, err := lookBin(g.out)
-	tc, terr := hostToolchain()
+	tc, terr := g.toolchain()
 	if err != nil || terr != nil || g.work == nil || !bytes.HasPrefix(head, []byte("\x7fELF")) {
 		return false
 	}
