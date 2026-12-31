@@ -199,8 +199,16 @@ func (b *Broker) StartNamespaceSweeps() {
 	}()
 }
 
-// StopNamespaceSweeps ends the clock and waits for it: a sweep under way, a
-// save's too, finishes the namespace it is at, and none comes after it.
+// sweepEnds is how long the end of xbind waits for a sweep under way. To remove
+// all the files of a namespace on a slow drive can take minutes, and the rest of
+// that end (backends that save, shells, encrypted homes) has only as long as the
+// service manager gives it. What is left of the namespace nobody claims either: a
+// later sweep takes it. A variable, for tests.
+var sweepEnds = 5 * time.Second
+
+// StopNamespaceSweeps ends the clock and waits for it, for sweepEnds at most: a
+// sweep under way, a save's too, finishes the namespace it is at, and none comes
+// after it.
 func (b *Broker) StopNamespaceSweeps() {
 	s := &b.sweeps
 	if s.stop == nil {
@@ -208,6 +216,10 @@ func (b *Broker) StopNamespaceSweeps() {
 	}
 	s.ending.Store(true)
 	close(s.stop)
-	<-s.done
+	select {
+	case <-s.done:
+	case <-time.After(sweepEnds):
+		slog.Warn("data that nobody claims is still being removed as xbind stops: a later sweep takes what is left")
+	}
 	s.stop = nil
 }

@@ -715,3 +715,19 @@ func TestAPurgeEndsWhereTheTileComesBack(t *testing.T) {
 		t.Errorf("after the purge: %q, want %q; it answered %s", m, want, w.Body)
 	}
 }
+
+// The end of xbind doesn't wait for good for a sweep that removes a namespace on a
+// slow drive: what comes after it would be cut short.
+func TestTheEndWaitsForNoLongSweep(t *testing.T) {
+	defer func(d time.Duration) { sweepEnds = d }(sweepEnds)
+	sweepEnds = time.Millisecond
+	b := &Broker{}
+	b.sweeps.stop, b.sweeps.done = make(chan struct{}), make(chan struct{}) // (the sweep doesn't come back)
+	ended := make(chan struct{})
+	go func() { b.StopNamespaceSweeps(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		t.Fatal("it waits for the sweep")
+	}
+}
