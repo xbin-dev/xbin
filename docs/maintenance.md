@@ -467,6 +467,36 @@ TORN=-full`, and `make integration ONLY='^isolated/TestStop'`: only the tests
 of xbind's stop see a gocryptfs that doesn't end when it should. A new flag
 goes into `check_built` of `hack/build-gocryptfs.sh`.
 
+**A patch never gives a file another length than a program gave it, and never
+tells another than is on the disk.** The kernel keeps each file's length and
+pages in its own memory, and a write waits there until gocryptfs fetches it.
+When the kernel hears of a shorter length than it believes in (any `stat` by
+anybody brings that), it makes zeros of its page at the new end, also of the
+bytes of a write on its way. It takes care only with a write that makes the
+file longer. No power cut is needed for that, and none of the patches' own
+tests has a kernel in it. Two tries went wrong so, and each destroyed
+databases that use one journal again and again (`journal_mode=PERSIST`, an
+exclusive lock) within minutes, beside programs that look at the journal: a
+journal that was cut to nothing as part of a write; and the same with its old
+length told for as long as somebody had it open, for when the last one closed
+it the kernel still believed in the old length. So where gocryptfs empties a
+file by itself (`xbin_length.go`: a journal that begins anew, a file whose 18
+bytes can't be read), it makes it as long again at once, with a hole, and what
+the undo log has to know about its real end it keeps in memory.
+
+`TestJournal…` in `internal/resenc` show the kernel's part with a real mount:
+a write that is held up in the middle of its bytes while somebody asks for the
+length, and what every way to look at such a file says (`stat`, a second
+handle, `mmap`, `SEEK_END`, a copy by the kernel, the next mount). They need
+FUSE and `XBIN_GOCRYPTFS`, and skip without. After a change to what a patch
+does to an open file, also run SQLite itself for some minutes with rollbacks
+and commits under `PERSIST` and under an exclusive lock, pages of 4,096 and
+65,536 bytes, with one connection and with a new one for each transaction,
+beside programs that `stat` the journal without a pause and one that opens,
+reads and closes it without a pause. It takes both kinds at once: the second
+fault above lost five of the six databases with `PERSIST` and one connection
+within four minutes, and none with only one kind of them.
+
 ### The gocryptfs build is pinned, and a release fails without its pins
 
 `hack/build-gocryptfs.sh` builds the binary that holds people's keys:

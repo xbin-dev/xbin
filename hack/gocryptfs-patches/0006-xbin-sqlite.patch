@@ -46,15 +46,24 @@ have it, and a journal that was passed over until then would leave the
 database half changed.
 
 A journal or a -shm whose 18 bytes can't be read begins anew when it is cut
-or written. A database never does: with those 18 bytes from an old copy all
-of it is back.
+or written: all that is in it is taken away, for nothing of it can be read
+without them, and it gets new ones. A database never does: with those 18
+bytes from an old copy all of it is back.
 
-Nobody sees the file get shorter by that. As long as somebody has it open it
-is told to be as long as it was, and reads as zeros where nothing is now, until
-a program cuts it. A write waits in the kernel's memory of the file until we
-fetch it. If somebody asks for the file's length just then, and hears of a
-shorter one than the kernel believes in, the kernel makes zeros of all behind
-that length, and those are what we get.
+The file stays as long as it was by that. It is cut to nothing and made as long
+again at once, with a hole where its bytes were, which reads as the zeros it
+read as before. The kernel keeps the length of a file in its own memory, and a
+write waits in the kernel's memory of the file until we fetch it. If somebody
+asks for the file's length just then, and hears of a shorter one than the
+kernel believes in, the kernel makes zeros of what lies behind that length in
+its memory, and those are what we get. So no length is ever told that no
+program made: in the moment between the cut and the hole it is the old one.
+
+(Telling the old length for as long as somebody had the file open, with the
+file short on the disk, was tried and is wrong. When the last one closes it the
+kernel still believes in the old length, and hears of the short one during the
+next writes. Of six databases with journal_mode=PERSIST five were lost within
+minutes, beside programs that read the journal and ask for its length.)
 
 And before a database is made shorter (VACUUM, auto_vacuum) the end of its
 journal is made durable, with one sync: the journal, or the folder it was
@@ -98,7 +107,7 @@ index 5bf0b3c..a5cf873 100644
  			break
  		}
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 9e412e9..71e18a4 100644
+index 9e412e9..0254c6c 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -51,7 +51,7 @@ type File struct {
@@ -131,15 +140,7 @@ index 9e412e9..71e18a4 100644
  	f.rootNode.contentEnc.CReqPool.Put(ciphertext)
  	if err != nil {
  		corruptBlockNo := firstBlockNo + f.rootNode.contentEnc.PlainOffToBlockNo(uint64(len(plaintext)))
-@@ -249,6 +254,7 @@ func (f *File) Read(ctx context.Context, buf []byte, off int64) (resultData fuse
- 	if errno != 0 {
- 		return nil, errno
- 	}
-+	out = f.upToLength(out, off, len(buf)) // xbin
- 	tlog.Debug.Printf("ino%d: Read: errno=%d, returning %d bytes", f.qIno.Ino, errno, len(out))
- 	return fuse.ReadResultData(out), errno
- }
-@@ -263,6 +269,9 @@ func (f *File) Read(ctx context.Context, buf []byte, off int64) (resultData fuse
+@@ -263,6 +268,9 @@ func (f *File) Read(ctx context.Context, buf []byte, off int64) (resultData fuse
  //
  // Empty writes do nothing and are allowed.
  func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
@@ -149,16 +150,17 @@ index 9e412e9..71e18a4 100644
  	fileWasEmpty := false
  	// The caller has exclusively locked ContentLock, which blocks all other
  	// readers and writers. No need to take IDLock.
-@@ -272,7 +281,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -271,6 +279,9 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+ 	if f.fileTableEntry.ID == nil {
  		var err error
  		fileID, err := f.readFileID()
++		if err != nil && err != io.EOF && f.beginAnew() { // xbin: it was as good as empty, and has nothing in it now
++			fileID, err = f.readFileID()
++		}
  		// Write a new file header if the file is empty
--		if err == io.EOF {
-+		if err == io.EOF || err != nil && f.beginAnew() { // (xbin: or if it is as good as empty)
+ 		if err == io.EOF {
  			fileID, err = f.createHeader()
- 			fileWasEmpty = true
- 		} else if err != nil {
-@@ -449,6 +458,7 @@ func (f *File) Getattr(ctx context.Context, a *fuse.AttrOut) syscall.Errno {
+@@ -449,6 +460,7 @@ func (f *File) Getattr(ctx context.Context, a *fuse.AttrOut) syscall.Errno {
  	if err != nil {
  		return fs.ToErrno(err)
  	}
@@ -189,19 +191,19 @@ index a3decf9..7520def 100644
  	err = syscall.Ftruncate(int(f.fd.Fd()), int64(cipherOff))
  	if err != nil {
 diff --git a/internal/fusefrontend/file_setattr.go b/internal/fusefrontend/file_setattr.go
-index c72f2c6..c05637e 100644
+index c72f2c6..6d9249d 100644
 --- a/internal/fusefrontend/file_setattr.go
 +++ b/internal/fusefrontend/file_setattr.go
 @@ -88,6 +88,7 @@ func (f *File) setAttr(ctx context.Context, in *fuse.SetAttrIn) (errno syscall.E
  		if errno != 0 {
  			return errno
  		}
-+		f.fileTableEntry.CutByProgram() // xbin
++		f.fileTableEntry.LengthIsBack() // xbin: a program has given it its length
  		f.stKillPriv()
  	}
  	return 0
 diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
-index f8207b9..e4abf26 100644
+index f8207b9..6157417 100644
 --- a/internal/fusefrontend/node.go
 +++ b/internal/fusefrontend/node.go
 @@ -33,6 +33,7 @@ func (n *Node) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (ch
@@ -225,7 +227,7 @@ index f8207b9..e4abf26 100644
  		f2.fileTableEntry.ContentLock.Lock()
  		errno = syscall.Errno(f2.truncate(sz))
 +		if errno == 0 {
-+			f2.fileTableEntry.CutByProgram()
++			f2.fileTableEntry.LengthIsBack() // xbin: a program has given it its length
 +		}
  		f2.fileTableEntry.ContentLock.Unlock()
  		if errno != 0 {
@@ -283,28 +285,37 @@ index 39ab324..b015d04 100644
  }
 diff --git a/internal/fusefrontend/xbin_length.go b/internal/fusefrontend/xbin_length.go
 new file mode 100644
-index 0000000..b9b7931
+index 0000000..30c8bdd
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_length.go
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,73 @@
 +package fusefrontend
 +
-+// xbin: how long a file is for those who see it, when gocryptfs has cut it.
++// xbin: a file that gocryptfs empties by itself stays as long as it was.
 +//
-+// Where nothing in one of SQLite's files is of any use, gocryptfs empties it as
-+// part of a write (beginAnew). Nobody asked for that, so nobody may notice: for
-+// all who look at the file it stays as long as it was, with zeros where there
-+// is nothing now, until one of them cuts it or none has it open.
++// Where nothing in one of SQLite's files is of any use, gocryptfs takes it all
++// away as part of a write (beginAnew). Nobody asked for that, so the file keeps
++// its length: it is cut to nothing and made as long again at once, with a hole
++// where its bytes were. Whoever reads it gets zeros there, from the disk, as
++// from any file with a hole.
 +//
-+// It isn't only that a file has no reason to get shorter. A write is first
-+// copied into the kernel's memory of the file, and comes to us from there. If
-+// somebody looks at the file in between (a stat is enough) and we say that it is
-+// shorter than the kernel believed, the kernel makes zeros of all its memory
-+// behind that length, also of what it was about to send. It takes care only with
-+// a write that makes the file longer, and as long as it believes in the old
-+// length this one doesn't. That is how pages were lost that SQLite had saved in
-+// its journal, and with a rollback the database. The kernel of a virtual
-+// machine that has the file from us does the same.
++// It isn't only that a file has no reason to get shorter. The kernel keeps the
++// length of a file and its pages in its own memory, and a write is first copied
++// there and comes to us from there. If the kernel hears in between that the
++// file is shorter than it believed (somebody asks for the length: a stat is
++// enough), it makes zeros of all its memory behind that length, also of what it
++// was about to send. It takes care only with a write that makes the file
++// longer, and as long as it believes in the old length this one doesn't. That
++// is how pages were lost that SQLite had saved in its journal, and with a
++// rollback the database. The kernel of a virtual machine that has the file
++// from us does the same.
++//
++// So the length on the disk is the one the kernel has, at all times but in the
++// moment between the cut and the hole. For that moment the old length is told
++// to whoever asks (asSeen). Nothing is kept beyond it: an earlier remedy told
++// the old length for as long as somebody had the file open, with the file
++// short on the disk. When the last one closed it the kernel still believed in
++// the old length, and heard of the short one in the middle of the next writes.
 +
 +import (
 +	"syscall"
@@ -314,15 +325,36 @@ index 0000000..b9b7931
 +	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
 +)
 +
-+// keepLength is called before gocryptfs cuts f by itself. False: it can't be
-+// done, so f has to stay as it is. The caller has ContentLock for himself.
-+func (f *File) keepLength() bool {
++// emptied takes away all that is in f with cut, which cuts it to nothing, and
++// makes it as long as it was. False: f is as it was. The caller has ContentLock
++// for himself, so nobody reads f meanwhile; who asks for its length doesn't
++// take that lock, and is told the old one.
++func (f *File) emptied(cut func() bool) bool {
 +	var st syscall.Stat_t
 +	if err := syscall.Fstat(f.intFd(), &st); err != nil {
-+		tlog.Warn.Printf("ino%d: keepLength: %v", f.qIno.Ino, err)
++		tlog.Warn.Printf("ino%d: emptied: %v", f.qIno.Ino, err)
 +		return false
 +	}
-+	f.fileTableEntry.KeepLength(st.Size)
++	e := f.fileTableEntry
++	was, kept := e.SeenAs(st.Size), e.SeenAs(0) != 0 // (longer than on the disk, if it couldn't be made as long the last time)
++	e.KeepLength(was)
++	if !cut() {
++		if !kept {
++			e.LengthIsBack()
++		}
++		return false
++	}
++	f.fileTableEntry.ID = nil
++	if size := f.rootNode.contentEnc.CipherSizeToPlainSize(uint64(was)); size > 0 {
++		if errno := f.truncateGrowFile(0, size); errno != 0 {
++			// The disk is full, and what the cut gave back was taken at once. The old
++			// length is told as long as somebody has the file open, or until a program
++			// gives it another; the next time it is emptied it is made as long as that
++			tlog.Warn.Printf("ino%d: emptied: it can't be made as long as it was: %v", f.qIno.Ino, errno)
++			return true
++		}
++	}
++	e.LengthIsBack()
 +	return true
 +}
 +
@@ -330,30 +362,18 @@ index 0000000..b9b7931
 +func asSeen(st *syscall.Stat_t) {
 +	st.Size = openfiletable.SeenAs(inomap.QInoFromStat(st), st.Size)
 +}
-+
-+// upToLength adds the zeros that lie behind what was read of f at off, where
-+// want bytes were asked for. The caller holds ContentLock.
-+func (f *File) upToLength(b []byte, off int64, want int) []byte {
-+	n := int64(f.rootNode.contentEnc.CipherSizeToPlainSize(uint64(f.fileTableEntry.SeenAs(0)))) - off
-+	if n > int64(want) {
-+		n = int64(want)
-+	}
-+	if n <= int64(len(b)) {
-+		return b
-+	}
-+	return append(b, make([]byte, n-int64(len(b)))...)
-+}
 diff --git a/internal/fusefrontend/xbin_length_test.go b/internal/fusefrontend/xbin_length_test.go
 new file mode 100644
-index 0000000..d80b612
+index 0000000..ccb0712
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_length_test.go
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,167 @@
 +package fusefrontend
 +
 +import (
 +	"bytes"
 +	"os"
++	"syscall"
 +	"testing"
 +
 +	"github.com/hanwen/go-fuse/v2/fuse"
@@ -395,59 +415,67 @@ index 0000000..d80b612
 +	return int(byHandle.Size)
 +}
 +
-+// Where gocryptfs cuts a file by itself, nobody sees it get shorter: whoever
-+// asks for its length gets the old one, and zeros lie where nothing is now. The
-+// kernel would make zeros of what it is about to write there otherwise.
-+func TestXbinNobodySeesACutThatNobodyMade(t *testing.T) {
++// Where gocryptfs empties a file by itself, it stays as long as it was: that is
++// on the disk, and it is what everybody is told. The kernel would make zeros of
++// what it is about to write there if it heard of a shorter one.
++func TestXbinAnEmptiedFileIsAsLongAsItWas(t *testing.T) {
 +	for _, byName := range []bool{false, true} {
-+		dir := t.TempDir()
-+		rn := newVolume(t, dir, Args{})
-+		put(t, rn, "x", database(4096))
-+		old := append(journal(5, 4096), "and a bit"...)
-+		put(t, rn, "x-journal", old)
-+		tear(t, cipherPath(t, lookup(t, &rn.Node, "x-journal")), theHeader)
-+		rn = newVolume(t, dir, Args{})
-+		n, f := lookupOpen(t, rn, "x-journal")
-+		check := func(when string, disk, seen int, content []byte) {
-+			t.Helper()
-+			if got := onDisk(t, n); got != disk {
-+				t.Errorf("%s: %d bytes are on the disk, want %d", when, got, disk)
-+			}
-+			if got := told(t, rn, "x-journal", n, f); got != seen {
-+				t.Errorf("%s: it is told to be %d bytes long, want %d", when, got, seen)
-+			}
-+			for _, at := range []int{0, 500, 5000, seen - 7, seen, seen + 5000} {
-+				want := make([]byte, 6000)
-+				copy(want, content[min(at, len(content)):])
-+				want = want[:min(6000, seen-min(at, seen))]
-+				if got, errno := read(f, 6000, int64(at)); errno != 0 || !bytes.Equal(got, want) {
-+					t.Errorf("%s: %d bytes at %d, %v; want %d", when, len(got), at, errno, len(want))
++		for _, more := range []int{0, 9} { // it ends with a block, or inside one
++			dir := t.TempDir()
++			rn := newVolume(t, dir, Args{})
++			put(t, rn, "x", database(4096))
++			old := append(journal(5, 4096), "and a bit"[:more]...)
++			put(t, rn, "x-journal", old)
++			tear(t, cipherPath(t, lookup(t, &rn.Node, "x-journal")), theHeader)
++			rn = newVolume(t, dir, Args{})
++			n, f := lookupOpen(t, rn, "x-journal")
++			check := func(when string, size int, content []byte) {
++				t.Helper()
++				if got := onDisk(t, n); got != size {
++					t.Errorf("%s: %d bytes are on the disk, want %d", when, got, size)
++				}
++				if got := told(t, rn, "x-journal", n, f); got != size {
++					t.Errorf("%s: it is told to be %d bytes long, want %d", when, got, size)
++				}
++				for _, at := range []int{0, 500, 5000, size - 7, size, size + 5000} {
++					want := make([]byte, 6000)
++					copy(want, content[min(at, len(content)):])
++					want = want[:min(6000, size-min(at, size))]
++					if got, errno := read(f, 6000, int64(at)); errno != 0 || !bytes.Equal(got, want) {
++						t.Errorf("%s: %d bytes at %d, %v; want %d", when, len(got), at, errno, len(want))
++					}
 +				}
 +			}
++			check("before", len(old), nil)
++			head := journal(5, 4096)[:512]
++			write(t, f, head, 0)
++			check("it begins anew", len(old), head)
++			write(t, f, []byte("page"), 512)
++			check("the first page", len(old), append(head[:512:512], "page"...))
++			// Nobody has it open, and another gocryptfs serves it: the same
++			f.Release(ctx)
++			rn = newVolume(t, dir, Args{})
++			n, f = lookupOpen(t, rn, "x-journal")
++			check("in the next mount", len(old), append(head[:512:512], "page"...))
++			h := f
++			if byName {
++				h = nil
++			}
++			if errno := setSize(n, h, 514); errno != 0 {
++				t.Fatal(errno)
++			}
++			check("a program cuts it", 514, append(head[:512:512], "pa"...))
++			if errno := setSize(n, h, 9000); errno != 0 {
++				t.Fatal(errno)
++			}
++			check("a program makes it longer", 9000, append(head[:512:512], "pa"...))
 +		}
-+		check("before", len(old), len(old), nil)
-+		head := journal(5, 4096)[:512]
-+		write(t, f, head, 0)
-+		check("it begins anew", 512, len(old), head)
-+		write(t, f, []byte("page"), 512)
-+		check("the first page", 516, len(old), append(head[:512:512], "page"...))
-+		h := f
-+		if byName {
-+			h = nil
-+		}
-+		if errno := setSize(n, h, 514); errno != 0 {
-+			t.Fatal(errno)
-+		}
-+		check("a program cuts it", 514, 514, append(head[:512:512], "pa"...))
-+		if errno := setSize(n, h, 9000); errno != 0 {
-+			t.Fatal(errno)
-+		}
-+		check("a program makes it longer", 9000, 9000, append(head[:512:512], "pa"...))
 +	}
 +}
 +
-+// When nobody has the file open any more it is as long as it is.
-+func TestXbinALengthIsKeptAsLongAsSomebodyHasTheFile(t *testing.T) {
++// Between the cut and the hole a file is shorter on the disk than it was. Who
++// asks for its length in that moment is told the old one, by every way to ask.
++func TestXbinNobodySeesAFileWhileItIsEmptied(t *testing.T) {
 +	dir := t.TempDir()
 +	rn := newVolume(t, dir, Args{})
 +	put(t, rn, "x", database(4096))
@@ -456,14 +484,55 @@ index 0000000..d80b612
 +	rn = newVolume(t, dir, Args{})
 +	n, f := lookupOpen(t, rn, "x-journal")
 +	other := open(t, n)
-+	write(t, f, journal(5, 4096)[:512], 0)
-+	f.Release(ctx)
-+	if got := told(t, rn, "x-journal", n, other); got != 3*4096 {
-+		t.Errorf("another one has it open, and it is told to be %d bytes long", got)
++	defer other.Release(ctx)
++	seen := -1
++	if !f.emptied(func() bool {
++		must(t, syscall.Ftruncate(f.intFd(), 0))
++		seen = told(t, rn, "x-journal", n, other)
++		return true
++	}) {
++		t.Fatal("it wasn't emptied")
 +	}
-+	other.Release(ctx)
-+	if got := told(t, rn, "x-journal", n, open(t, n)); got != 512 {
-+		t.Errorf("nobody had it open, and it is told to be %d bytes long", got)
++	if seen != 3*4096 {
++		t.Errorf("while it was cut to nothing it was told to be %d bytes long, want %d", seen, 3*4096)
++	}
++	if got, disk := told(t, rn, "x-journal", n, other), onDisk(t, n); got != 3*4096 || disk != 3*4096 {
++		t.Errorf("afterwards it is told to be %d bytes long, with %d on the disk; want %d", got, disk, 3*4096)
++	}
++	// A cut that fails changes nothing, and nothing is kept of it
++	if f.emptied(func() bool { return false }) {
++		t.Error("it was emptied by a cut that failed")
++	}
++	must(t, os.Truncate(cipherPath(t, n), 18+4128))
++	if got := told(t, rn, "x-journal", n, other); got != 4096 {
++		t.Errorf("after a cut that failed, a file that is 4096 bytes long is told to be %d", got)
++	}
++	// Where the disk had no room to make it as long again, the old length is told
++	// on, and the next time the file is emptied it is made as long as that
++	f.fileTableEntry.KeepLength(18 + 3*4128)
++	if got := told(t, rn, "x-journal", n, other); got != 3*4096 {
++		t.Errorf("a file that couldn't be made as long as it was is told to be %d bytes long, want %d", got, 3*4096)
++	}
++	if !f.emptied(func() bool { return syscall.Ftruncate(f.intFd(), 0) == nil }) {
++		t.Fatal("it wasn't emptied")
++	}
++	if got, disk := told(t, rn, "x-journal", n, other), onDisk(t, n); got != 3*4096 || disk != 3*4096 {
++		t.Errorf("emptied once more it is told to be %d bytes long, with %d on the disk; want %d", got, disk, 3*4096)
++	}
++	// And a program that cuts it meanwhile gives it its length
++	f.fileTableEntry.KeepLength(18 + 5*4128)
++	if errno := setSize(n, f, 100); errno != 0 {
++		t.Fatal(errno)
++	}
++	if got := told(t, rn, "x-journal", n, other); got != 100 {
++		t.Errorf("a program has cut it to 100 bytes, and it is told to be %d bytes long", got)
++	}
++	f.fileTableEntry.KeepLength(18 + 5*4128)
++	if errno := setSize(n, nil, 200); errno != 0 {
++		t.Fatal(errno)
++	}
++	if got := told(t, rn, "x-journal", n, other); got != 200 {
++		t.Errorf("a program has cut it to 200 bytes by its name, and it is told to be %d bytes long", got)
 +	}
 +}
 diff --git a/internal/fusefrontend/xbin_notsqlite_test.go b/internal/fusefrontend/xbin_notsqlite_test.go
@@ -553,10 +622,10 @@ index 0000000..55c3bad
 +}
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
 new file mode 100644
-index 0000000..12e4386
+index 0000000..74e3f31
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_sqlite.go
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,313 @@
 +package fusefrontend
 +
 +// xbin: SQLite's files after a power cut or a kill.
@@ -814,9 +883,11 @@ index 0000000..12e4386
 +	return append(dst, make([]byte, contentenc.MinUint64(length, size-off))...), 0
 +}
 +
-+// beginAnew cuts f to nothing if it is a journal or a -shm whose header can't
-+// be read and reads as empty. The next write gives it a new one. A database is
-+// never cut here: SQLite does that itself when nothing was in it.
++// beginAnew takes away all that is in f if it is a journal or a -shm whose
++// header can't be read and reads as empty: nothing in it can be read, for the
++// header is what its blocks are encrypted with. It gets a new one, and stays as
++// long as it was, with nothing in it (emptied): that is what it read as. A
++// database is never emptied here: SQLite does that itself when nothing was in it.
 +//
 +// The caller holds ContentLock, and f has no ID in the open file table.
 +func (f *File) beginAnew() bool {
@@ -827,14 +898,13 @@ index 0000000..12e4386
 +	if _, err := f.readFileID(); err == nil || err == io.EOF || refused(err) || !f.readsEmpty(theHeader) {
 +		return false
 +	}
-+	if !f.keepLength() {
-+		return false
-+	}
-+	if err := syscall.Ftruncate(f.intFd(), 0); err != nil {
-+		tlog.Warn.Printf("ino%d: beginAnew: %v", f.qIno.Ino, err)
-+		return false
-+	}
-+	return true
++	return f.emptied(func() bool {
++		err := syscall.Ftruncate(f.intFd(), 0)
++		if err != nil {
++			tlog.Warn.Printf("ino%d: beginAnew: %v", f.qIno.Ino, err)
++		}
++		return err == nil
++	})
 +}
 +
 +// syncJournalEnd is called before a file is made shorter. If it is a database,
@@ -871,7 +941,7 @@ index 0000000..12e4386
 +}
 diff --git a/internal/fusefrontend/xbin_sqlite_test.go b/internal/fusefrontend/xbin_sqlite_test.go
 new file mode 100644
-index 0000000..4d88f04
+index 0000000..2189050
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_sqlite_test.go
 @@ -0,0 +1,453 @@
@@ -1265,11 +1335,11 @@ index 0000000..4d88f04
 +	if got, errno := read(f, 20000, 0); errno != 0 || !bytes.Equal(got, append(journal(5, 4096)[:512:512], make([]byte, 3*4096-512)...)) {
 +		t.Errorf("the journal reads as %d bytes, %v; want the 512 that were written, and zeros as far as it went before", len(got), errno)
 +	}
-+	// what another gocryptfs makes of it
++	// what another gocryptfs makes of it: the same, for that is on the disk
 +	f.Release(ctx)
 +	rn = newVolume(t, dir, Args{})
 +	if _, f = lookupOpen(t, rn, "x-journal"); f != nil {
-+		if got, errno := read(f, 20000, 0); errno != 0 || len(got) != 512 {
++		if got, errno := read(f, 20000, 0); errno != 0 || !bytes.Equal(got, append(journal(5, 4096)[:512:512], make([]byte, 3*4096-512)...)) {
 +			t.Errorf("the journal reads as %d bytes in the next mount, %v", len(got), errno)
 +		}
 +	}
@@ -1329,42 +1399,45 @@ index 0000000..4d88f04
 +	}
 +}
 diff --git a/internal/openfiletable/open_file_table.go b/internal/openfiletable/open_file_table.go
-index 420d070..30a3045 100644
+index 420d070..da0655d 100644
 --- a/internal/openfiletable/open_file_table.go
 +++ b/internal/openfiletable/open_file_table.go
 @@ -30,6 +30,9 @@ type table struct {
  	// must be used. It must be the first element of the struct to guarantee
  	// 64-bit alignment.
  	writeOpCount atomic.Uint64
-+	// kept: some file has another length for those who see it than on the disk
-+	// (xbin: KeepLength)
-+	kept atomic.Bool
++	// kept: so many files have another length for those who ask than on the disk,
++	// for a moment (xbin: KeepLength)
++	kept atomic.Int32
  	// Protects map access
  	sync.Mutex
  	// Table entries
-@@ -48,6 +51,48 @@ type Entry struct {
+@@ -48,6 +51,51 @@ type Entry struct {
  	// IDLock must be taken before reading or writing the ID field in this struct,
  	// unless you have an exclusive lock on ContentLock.
  	IDLock sync.Mutex
-+	// length is what was on the disk when gocryptfs cut the file by itself
-+	// (xbin: KeepLength). 0: it hasn't, or a program has cut it since.
++	// length is what was on the disk when gocryptfs began to empty the file by
++	// itself (xbin: KeepLength). 0: it isn't doing that.
 +	length atomic.Int64
 +}
 +
 +// KeepLength is called before gocryptfs cuts a file by itself that has size
-+// bytes on the disk. From then on that is told to all who look at it (SeenAs),
-+// as long as it is open.
++// bytes on the disk, to make it as long again at once. Until LengthIsBack that
++// is told to all who ask for its length (SeenAs).
 +func (e *Entry) KeepLength(size int64) {
-+	if size > e.length.Load() {
-+		e.length.Store(size)
++	if size <= e.length.Load() {
++		return
 +	}
-+	t.kept.Store(true)
++	if e.length.Swap(size) == 0 {
++		t.kept.Add(1)
++	}
 +}
 +
-+// CutByProgram is called when a program has given the file another length: that
-+// is the one it has now, for all.
-+func (e *Entry) CutByProgram() {
-+	e.length.Store(0)
++// LengthIsBack is called when the file is as long on the disk as it was.
++func (e *Entry) LengthIsBack() {
++	if e.length.Swap(0) != 0 {
++		t.kept.Add(-1)
++	}
 +}
 +
 +// SeenAs is how long the file is for whoever looks at it, if it was found to
@@ -1379,7 +1452,7 @@ index 420d070..30a3045 100644
 +
 +// SeenAs is Entry.SeenAs for the file qi, which may be open or not.
 +func SeenAs(qi inomap.QIno, size int64) int64 {
-+	if !t.kept.Load() { // so nobody waits for the table's lock
++	if t.kept.Load() == 0 { // so nobody waits for the table's lock
 +		return size
 +	}
 +	t.Lock()
@@ -1391,3 +1464,11 @@ index 420d070..30a3045 100644
  }
  
  // Register creates an open file table entry for "qi" (or incrementes the
+@@ -74,6 +122,7 @@ func Unregister(qi inomap.QIno) {
+ 	e := t.entries[qi]
+ 	e.refCount--
+ 	if e.refCount == 0 {
++		e.LengthIsBack() // xbin: nobody is left whom it could be told
+ 		delete(t.entries, qi)
+ 	}
+ }
