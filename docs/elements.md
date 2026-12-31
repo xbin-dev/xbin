@@ -193,6 +193,17 @@ JSONC (comments and trailing commas allowed). Everything is optional.
   // and pin/verify what you install (see AGENTS.md). E.g. give the backend Ruby:
   "setup": "apt-get update && apt-get install -y --no-install-recommends ruby && gem install --no-document sinatra",
 
+  // Go on with the environment from before while "setup" can't be run
+  // (optional, default false): when it fails, or the base rootfs changed and it
+  // hasn't run yet, a backend that isn't up starts at once in the newest
+  // environment that a setup of this tile completed, and "setup" is tried again
+  // by itself (after 10 s, 1 min, 10 min, then every hour) until it succeeds.
+  // The backend is then replaced. Without it a failed setup keeps the tile down
+  // until the next save. Your new code must run with the old programs, and those
+  // with another base, so it is for a program that stands alone, in a tile that is
+  // better up with an old one than down.
+  "setupFallback": false,
+
   // Keep the backend running (optional, default false): started at boot and
   // whenever it becomes runnable, never idle-reaped, restarted after an exit
   // (1 s backoff doubling to 5 min; the crash-loop breaker still stops it).
@@ -2672,7 +2683,8 @@ manifest key or file of yours is involved (the state lives in xbind's
   Deployments panel.
 - **What runs from a checkpoint**: the pages, the backend (at every
   restart), and the manifest fields that say how the deployment runs —
-  `runtime`, `entry`, `setup`, `alwaysOn`, `vm`, `inject`, `native`, and
+  `runtime`, `entry`, `setup`, `setupFallback`, `alwaysOn`, `vm`, `inject`,
+  `native`, and
   `scope.json`'s resources and import map. What the tile offers others
   (`exposes`, `expose`, `provides`, `template`, `chrome`) follows the
   primary's code; `uses`, `interfaces` and `deps` stay the work tree's, so

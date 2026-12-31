@@ -109,15 +109,16 @@ type state struct {
 	// readAt is when the latest work-tree build began (ensureState): the
 	// files saved before it are in what it built, so a save batch older
 	// than it moves nothing (ChangedSaved). Zero after a deploy's build.
-	readAt  time.Time
-	lastReq time.Time
-	active  int // in-flight proxied connections (incl. SSE/WS streams; a partition's passive ones apart)
-	crashes []time.Time
-	retry   startRetry // a failed start's retries (retry.go)
-	pt      *partInfo  // a person's partition's (partitions.go); nil for every other state
-	tog     waiting    // a new version that waits for the tiles that changed with it (together.go)
-	stops   stops      // its stops, and what they end (stopped.go)
-	asked   int        // rebuilds a save asked for that haven't ended (settling.go; under mu)
+	readAt   time.Time
+	lastReq  time.Time
+	active   int // in-flight proxied connections (incl. SSE/WS streams; a partition's passive ones apart)
+	crashes  []time.Time
+	retry    startRetry // a failed start's retries (retry.go)
+	setupDue bool       // its setup script runs again by itself (envbefore.go)
+	pt       *partInfo  // a person's partition's (partitions.go); nil for every other state
+	tog      waiting    // a new version that waits for the tiles that changed with it (together.go)
+	stops    stops      // its stops, and what they end (stopped.go)
+	asked    int        // rebuilds a save asked for that haven't ended (settling.go; under mu)
 }
 
 type Runner struct {
@@ -441,13 +442,12 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 	var cmd *exec.Cmd
 	var sb *sandbox.Handle
 	var pol sandbox.EgressPolicy
-	var netWhy string // why the net verdict withheld egress (netmux.go)
+	var netWhy, envLower, envHash string // why the net verdict withheld egress (netmux.go); its env layer
 	cleanup := func() {}
 	if r.Isolate && sandboxable(c.Manifest.Runtime) {
 		pol, netWhy = r.spawnEgress(c)
-		// Build the component's env layer (setup deps) if declared, then stack it.
-		envLower, err := r.ensureEnvLayer(c)
-		if err != nil {
+		// The component's env layer (setup deps), if declared: made by now (setupFirst), or the one from before.
+		if envLower, envHash, err = r.startLayer(c); err != nil {
 			return nil, err
 		}
 		cmd, sb, err = r.sandboxCmd(c, bin, dir, sock, env, pol, envLower, hold)
@@ -521,7 +521,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		fmt.Fprintf(logf, "userns setup: %v\n", err)
 	}
 
-	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), hold: hold, leaf: leaf, seat: seat, out: out}
+	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), hold: hold, leaf: leaf, seat: seat, out: out, envHash: envHash}
 	if sb == nil {
 		r.live.keepLoose(c.Path, inst) // no sandbox: its end isn't that of all it started
 	}

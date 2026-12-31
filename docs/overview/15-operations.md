@@ -214,7 +214,8 @@ terminal.
 
 `--listen` defaults to `127.0.0.1:8642` — **loopback, deliberately**. xbin
 is remote code execution by design; the console is reached through
-Tailscale/WireGuard or a TLS reverse proxy, never raw. Behind a proxy the
+Tailscale/WireGuard or a TLS reverse proxy, never raw
+([which key exchange each has](../install.md#key-exchange)). Behind a proxy the
 session cookie flips to `Secure` when `X-Forwarded-Proto: https` arrives,
 and you **must** set `--trusted-proxies` to the proxy's IPs/CIDRs:
 `X-Forwarded-For` is honored only from those peers (a client must never pick

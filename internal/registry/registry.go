@@ -87,6 +87,10 @@ type Manifest struct {
 	// rootfs (e.g. install Ruby). Built in a sandbox with net:internet, cached,
 	// rebuilt only when this changes. See plans/component-env.md.
 	Setup string `json:"setup,omitempty"`
+	// SetupFallback: while Setup hasn't run, or fails, the backend goes on with the
+	// environment layer that it had before, and Setup is tried again by itself.
+	// For a tile that is better up with an old program than down.
+	SetupFallback bool `json:"setupFallback,omitempty"`
 	// AlwaysOn keeps the backend running: started at boot (and on enable,
 	// vault unseal, or when the flag appears), never idle-reaped, and
 	// restarted after an exit with a backoff (the crash-loop breaker still

@@ -53,6 +53,11 @@ export function left(r, now = Date.now()) {
 
 export const matches = (r, q) => !q.trim() || `${r.host} ${r.tile} ${r.zone}`.toLowerCase().includes(q.trim().toLowerCase());
 
+// late(st): what isn't installed yet, '' when all is. A backend that doesn't say
+// its version is the one from before this page, which goes on until its update's
+// setup has run.
+export const late = (st) => (st.wanted ? `${st.wanted} isn't installed yet` : st.version === undefined ? 'The update isn\'t installed yet' : '');
+
 // overall(st): the whole of it in a line: {tone, icon, title, text, fix?}.
 // fix: 'email' where the settings can put it right.
 export function overall(st, now = Date.now()) {
@@ -67,6 +72,7 @@ export function overall(st, now = Date.now()) {
   if (st.error) return { ok: false, tone: 'danger', icon: 'error', title: 'Something is wrong', text: st.error };
   if (st.settings?.noTls) return { ok: true, tone: 'ok', icon: 'globe', title: 'Up, plain HTTP', text: 'HTTPS ends in front of it' };
   if (bad) return { ok: false, tone: 'warn', icon: 'warning', title: `${bad} of ${n} ${n === 1 ? 'site' : 'sites'} not right`, text: '' };
+  if (late(st)) return { ok: false, tone: 'warn', icon: 'warning', title: st.version ? `Up, with Traefik ${st.version}` : 'Up, with the old Traefik', text: late(st) };
   return { ok: true, tone: 'ok', icon: 'lock', title: 'Up, with HTTPS', text: st.settings?.staging ? 'With test certificates' : '' };
 }
 

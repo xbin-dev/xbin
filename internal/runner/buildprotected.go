@@ -105,7 +105,7 @@ func (r *Runner) prepareProtected(v *registry.Component, tree string) (bin strin
 	}
 	pr := r.protectedProducts(v.Path)
 	prevTree, prevEnv := r.runningCode(v.Path)
-	if _, err := r.buildEnvLayer(v, pr.env, func(built string) {
+	if _, err := r.buildEnvLayer(v, pr.env, r.emitSetupStart, func(built string) {
 		gcLayers(pr.env, map[string]bool{built: true, prevEnv: prevEnv != ""})
 	}); err != nil {
 		return "", nil, err

@@ -17,13 +17,17 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -33,6 +37,11 @@ import (
 )
 
 const pollEvery = 15 * time.Second
+
+// traefikWanted is the traefik that this tile's setup installs (xbin.json's V).
+// While that can't be had the tile goes on with the one it had before
+// (setupFallback), and GET /state says so.
+const traefikWanted = "3.8.3"
 
 type route struct {
 	Host      string `json:"host"`
@@ -54,6 +63,7 @@ type state struct {
 	set      settings
 	lastErr  string
 	traefik  *exec.Cmd
+	version  string // the traefik that is there; "" when it doesn't say
 	restarts int
 }
 
@@ -117,9 +127,18 @@ func fetchRoutes(ctx context.Context) ([]route, error) {
 // staticConfig renders traefik's static config. The file provider watches the
 // dynamic dir, so route changes hot-reload without a traefik restart; only a
 // settings change (ACME email/staging/TLS mode) restarts the process.
+//
+// Which key exchange a visitor gets is left to traefik's own list: it has
+// X25519MLKEM768 first and the ones older browsers need after it. A list of
+// ours (tls.options' curvePreferences) would stay as it is while theirs moves.
+// The look for a newer traefik is off: which one runs is the setup's pin, and
+// traefik says that it collects usage data with it.
 func staticConfig(dir string, s settings) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `[entryPoints]
+	fmt.Fprintf(&b, `[global]
+  checkNewVersion = false
+
+[entryPoints]
   [entryPoints.web]
     address = ":80"
   [entryPoints.websecure]
@@ -176,6 +195,16 @@ func dynamicConfig(routes []route, s settings, forwardURL string) string {
 	return b.String()
 }
 
+// replaceFile writes a file whole or not at all: on a disk that is full the one
+// that is there stays, which traefik can still start with.
+func replaceFile(path, tmp string, b []byte) error {
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 // render writes config; reports whether the STATIC half changed (→ restart).
 func render(routes []route, s settings) (staticChanged bool, err error) {
 	dir := dataDir()
@@ -191,7 +220,7 @@ func render(routes []route, s settings) (staticChanged bool, err error) {
 	statPath := filepath.Join(dir, "traefik.toml")
 	old, _ := os.ReadFile(statPath)
 	if string(old) != stat {
-		if err := os.WriteFile(statPath, []byte(stat), 0o600); err != nil {
+		if err := replaceFile(statPath, statPath+".new", []byte(stat)); err != nil {
 			return false, err
 		}
 		staticChanged = true
@@ -200,17 +229,28 @@ func render(routes []route, s settings) (staticChanged bool, err error) {
 	dynPath := filepath.Join(dyn, "routes.toml")
 	oldDyn, _ := os.ReadFile(dynPath)
 	if string(oldDyn) != dynCfg {
-		if err := os.WriteFile(dynPath, []byte(dynCfg), 0o600); err != nil {
+		if err := replaceFile(dynPath, filepath.Join(dir, "routes.new"), []byte(dynCfg)); err != nil { // (not beside it: traefik watches that folder)
 			return false, err
 		}
 	}
 	return staticChanged, nil
 }
 
+// traefikVersion is the version that the traefik there is says it has.
+func traefikVersion() string {
+	out, _ := exec.Command("traefik", "version").Output()
+	if m := regexp.MustCompile(`(?m)^Version:\s*(\S+)`).FindSubmatch(out); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
 // supervise (re)starts traefik on the current static config.
 func supervise(restart bool) {
+	version := traefikVersion()
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	st.version = version
 	if st.traefik != nil && !restart {
 		return
 	}
@@ -268,7 +308,10 @@ func reconcile(ctx context.Context) {
 		st.mu.Lock()
 		st.lastErr = err.Error()
 		st.mu.Unlock()
-		return
+		if _, none := os.Stat(filepath.Join(dataDir(), "traefik.toml")); running || none != nil {
+			return
+		}
+		// better the sites of before than none
 	}
 	// the dynamic config is hot-reloaded by traefik's file watcher
 	if staticChanged || !running {
@@ -276,12 +319,62 @@ func reconcile(ctx context.Context) {
 	}
 }
 
+// awaitTraefik returns once traefik serves the certificates that are there, or
+// ctx ends. As soon as this backend answers, a visitor's connection comes: the
+// one that started the tile, or the next after a change to it. Traefik listens
+// before it has read its routes, and gives a certificate of its own meanwhile,
+// which browsers warn of, or none.
+func awaitTraefik(ctx context.Context) {
+	st.mu.Lock()
+	routes, runs := st.routes, st.traefik != nil
+	st.mu.Unlock()
+	if !runs {
+		return
+	}
+	host := ""
+	for _, c := range readCerts(acmeFile()) {
+		if i := slices.IndexFunc(routes, func(r route) bool { return slices.Contains(c.Hosts, r.Host) }); i >= 0 {
+			host = routes[i].Host
+		}
+	}
+	for ctx.Err() == nil && !serves(host) {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// serves: traefik answers, with host's own certificate where it has one.
+func serves(host string) bool {
+	if host == "" || st.withoutTLS() {
+		c, err := net.DialTimeout("tcp", "127.0.0.1:80", time.Second)
+		if err != nil {
+			return false
+		}
+		return c.Close() == nil
+	}
+	// (whether it is a good one is the visitor's to say, not whether it is served)
+	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", "127.0.0.1:443", &tls.Config{ServerName: host, InsecureSkipVerify: true})
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	return c.ConnectionState().PeerCertificates[0].VerifyHostname(host) == nil
+}
+
+func (s *state) withoutTLS() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.set.NoTLS || s.set.Email == ""
+}
+
 func main() {
 	st.set = loadSettings()
 
+	first, done := context.WithTimeout(context.Background(), 3*time.Second) // (xbind gives a start five)
+	reconcile(first)
+	awaitTraefik(first)
+	done()
 	go func() {
 		ctx := context.Background()
-		reconcile(ctx)
 		for range time.Tick(pollEvery) {
 			reconcile(ctx)
 		}
@@ -294,7 +387,12 @@ func main() {
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		c := xbin.Caller(r)
+		wanted := ""
+		if st.version != "" && st.version != traefikWanted {
+			wanted = traefikWanted
+		}
 		_, _ = xbin.JSONETag(w, r, map[string]any{
+			"version": st.version, "wanted": wanted,
 			"routes": st.routes, "settings": st.set,
 			"running": st.traefik != nil, "restarts": st.restarts,
 			"error":     st.lastErr,

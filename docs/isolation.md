@@ -1006,7 +1006,9 @@ Keep two "layers" straight — they are deliberately separate:
 - **The component env layer** is built from the manifest's `setup` and is what
   the **running backend** gets (read-only). This is where **backend
   dependencies** belong, so they're declared, reproducible, and present at run
-  time — not accidentally living only in some terminal's upper dir.
+  time — not accidentally living only in some terminal's upper dir. A failed
+  `setup` leaves nothing behind; a tile with `setupFallback` starts on its last
+  complete layer meanwhile ([elements.md](/docs/elements.md)).
 
 Rule of thumb: `apt install` in a terminal to try something; move anything the
 backend needs into `setup`.

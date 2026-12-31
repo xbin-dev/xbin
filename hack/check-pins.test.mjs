@@ -1,11 +1,13 @@
 // hack/check-pins.test.mjs — hack/check-pins.sh notices each place that names a
 // version of Go and was forgotten when all of them moved to another one (docs/
 // maintenance.md, Moving to another Go). It runs, offline, on a copy of the tree
-// made of links, in which one file says another version.
+// made of links, in which one file says another version. And that the setup of
+// the public HTTPS tile unpacks no traefik but the one that it names.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,4 +85,67 @@ describe('the pins of Go', { concurrency: true }, () => {
     const r = await pins(t, '.github/workflows/ci.yml', read('.github/workflows/ci.yml').replace('go-version-file: go.mod', 'go-version: "1.2"'));
     assert.ok(r.failed, r.out);
   });
+});
+
+describe('the traefik of the public HTTPS tile', { concurrency: true }, () => {
+  const path = 'builtin-tiles/traefik/xbin.json';
+  const setup = JSON.parse(`{${read(path).match(/^ {2}"setup": ".*"(?=,?$)/m)[0]}}`).setup;
+  const version = setup.match(/V=([0-9.]+);/)[1];
+  const sums = Object.fromEntries([...setup.matchAll(/(a[mr][dm]64)\) S=([0-9a-f]{64});;/g)].map((m) => [m[1], m[2]]));
+
+  test('the tile says when another one runs than its setup installs', () => {
+    assert.ok(read('builtin-tiles/traefik/backend/main.go').includes(`const traefikWanted = "${version}"`), `backend/main.go doesn't name ${version}`);
+  });
+
+  // tools is a directory with programs of these names, which do that.
+  function tools(t, programs) {
+    const dir = mkdtempSync(join(tmpdir(), 'pins-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    for (const [name, does] of Object.entries(programs)) writeFileSync(join(dir, name), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
+    return dir;
+  }
+
+  for (const [arch, sum, unpacked] of [['amd64', '', false], ['arm64', '', false], ['amd64', 'its own', true], ['arm64', 'its own', true], ['riscv64', '', false]]) {
+    test(`${arch}, a file ${sum ? 'with the sum' : 'of another sum'}`, async (t) => {
+      const at = tools(t, {
+        dpkg: `echo ${arch}`,
+        curl: `echo "$*" > asked; echo 'a file' > t.tgz`,
+        tar: `echo '#!/bin/sh' > traefik; echo echo it runs >> traefik`,
+      });
+      const file = createHash('sha256').update('a file\n').digest('hex');
+      const script = setup.replace('cd /usr/local/bin', `cd '${at}'`).replace(sums[arch], sum ? file : sums[arch]);
+      assert.ok(script.includes(at), setup);
+      const r = await run('sh', ['-exc', script], { PATH: `${at}:${process.env.PATH}` });
+      assert.equal(!r.failed && r.out.includes('it runs'), unpacked, r.out);
+      assert.equal(existsSync(join(at, 'traefik')), unpacked, r.out);
+      if (sums[arch]) assert.ok(readFileSync(join(at, 'asked'), 'utf8').includes(`/v${version}/traefik_v${version}_linux_${arch}.tar.gz`));
+    });
+  }
+  for (const [what, from, to] of [
+    ['no sum for arm64', sums.arm64, ''],
+    ['a sum that nothing checks', ' | sha256sum -c -', ''],
+    ['no version', `V=${version};`, 'V=latest;'],
+  ]) {
+    test(what, async (t) => {
+      assert.ok(read(path).includes(from));
+      const r = await pins(t, path, read(path).replace(from, to));
+      assert.ok(r.failed && /checked SHA-256/.test(r.out), r.out);
+    });
+  }
+  // (nothing else of the online part can be reached here)
+  const newer = version.replace(/\d+$/, (n) => +n + 1);
+  for (const [latest, arm, says] of [
+    [version, sums.arm64, [`traefik ${version} is the newest release`, '(amd64): the tile\'s SHA-256 is the release\'s own', '(arm64): the tile\'s SHA-256 is the release\'s own']],
+    [newer, sums.amd64, [`traefik ${newer} is out`, `(arm64): the release says ${sums.amd64}`]],
+  ]) {
+    test(`its releases end with ${latest}`, async (t) => {
+      const list = [['amd64', sums.amd64], ['arm64', arm]].map(([a, sum]) => `${sum}  traefik_v${version}_linux_${a}.tar.gz`).join('\n');
+      const at = tools(t, { curl: `case "$*" in
+        *traefik/releases/latest*) printf 'HTTP/2 302\\r\\nlocation: https://github.com/traefik/traefik/releases/tag/v${latest}\\r\\n' ;;
+        *traefik_v${version}_checksums.txt*) echo '${list}' ;;
+        *) exit 22 ;; esac` });
+      const r = await run('bash', [join(repo, 'hack/check-pins.sh')], { PATH: `${at}:${process.env.PATH}` });
+      for (const words of says) assert.ok(r.out.includes(words), `${words}: ${r.out}`);
+    });
+  }
 });

@@ -23,6 +23,8 @@
 #   3. alpine pins agree across hack/build-*.sh and deploy/install.sh
 #   3b. the rootfs's pinned builds: Playwright (the preview browser) and
 #      OpenSSH (version + a SHA-256 the build checks, D296)
+#   3c. the traefik of the public HTTPS tile: its setup checks a SHA-256 for
+#      each processor before it unpacks anything
 #   4. prebuilt helpers: hack/helpers.sha256 is well-formed, and each helper
 #      group's current key is published for amd64 (the CI arch) — WARN when
 #      not: CI and `make helpers` build that group from source until a
@@ -30,13 +32,15 @@
 # Online:
 #   5. currency — pinned distro releases vs the endoflife.date API:
 #      FAIL past EOL, WARN within 60 days (API unreachable = warn, not fail);
-#      Go vs go.dev's list: WARN when a newer stable release is out
+#      Go vs go.dev's list, traefik vs its latest release: WARN when a newer
+#      stable one is out (a traefik of 2024 was in the tile until the end of 2026)
 #   6. reachability — Alpine APKINDEX (both arches), the pinned Go tarballs,
 #      the Firecracker release + guest kernel tarball + its guest config (D89),
 #      the QEMU tarball + vhost-device-vsock crate of emulated VMs
 #      (installer + rootfs-baked toolchain), the rootfs's OpenSSH tarball,
 #      the traefik release tarball the
-#      builtin tile's setup script downloads, and each published helper
+#      builtin tile's setup script downloads (its two sums against the
+#      release's own list), and each published helper
 #      set's object in the helpers bucket
 #   4b. gocryptfs's build (it handles the keys of people's homes, D254):
 #      its two sources carry a module hash and a commit, and its builder
@@ -52,7 +56,7 @@ for a in "$@"; do
   case "$a" in
     --strict) STRICT=1 ;;
     --offline) OFFLINE=1 ;;
-    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,50p' "$0"; exit 0 ;;
     *) echo "unknown flag: $a" >&2; exit 2 ;;
   esac
 done
@@ -242,7 +246,17 @@ else
 fi
 alp="${pins##*:}"
 ub=$(sed -n 's|^FROM docker.io/library/ubuntu:\([0-9.]*\).*|\1|p' "$repo/docker/rootfs.Dockerfile" | head -1)
-traefik=$(grep -oE 'V=[0-9]+\.[0-9]+\.[0-9]+' "$repo/builtin-tiles/traefik/xbin.json" | head -1 | cut -d= -f2)
+# The public HTTPS tile's traefik ends TLS for everybody who visits: what its
+# setup unpacks is the release's own, or nothing is.
+ts=$(grep -E '^  "setup":' "$repo/builtin-tiles/traefik/xbin.json" || true)
+traefik=$(grep -oE 'V=[0-9]+\.[0-9]+\.[0-9]+' <<< "$ts" | head -1 | cut -d= -f2 || true)
+traefik_sum() { sed -n "s/.*[ ;]$1) S=\([0-9a-f]\{64\}\);;.*/\1/p" <<< "$ts"; }
+# shellcheck disable=SC2016 # the script's own $S, literally
+if [ -n "$traefik" ] && [ -n "$(traefik_sum amd64)" ] && [ -n "$(traefik_sum arm64)" ] && grep -q '| sha256sum -c -; tar ' <<< "$ts" && grep -qF '$S  t.tgz' <<< "$ts"; then
+  ok "the public HTTPS tile's traefik is pinned by version and SHA-256: $traefik"
+else
+  fail "builtin-tiles/traefik/xbin.json: the setup unpacks a traefik without a pinned version and a checked SHA-256 for amd64 and arm64"
+fi
 
 if [ "$OFFLINE" = 1 ]; then
   echo "  (offline: skipping EOL and reachability checks)"
@@ -268,6 +282,16 @@ else
     warn "Go $newest_go is out, the pins say $mod_go — move them (docs/maintenance.md, Moving to another Go; is go.dev/issue/83882 in it?)"
   fi
 
+  # (the address of the latest release is where this one leads)
+  newest_traefik=$(curl -fsSI --max-time 20 https://github.com/traefik/traefik/releases/latest 2>/dev/null | tr -d '\r' | sed -n 's|^[Ll]ocation: .*/tag/v\([0-9.]*\)$|\1|p' || true)
+  if [ -z "$newest_traefik" ]; then
+    warn "traefik $traefik: no latest release (github.com unreachable)"
+  elif vge "${traefik:-0}" "$newest_traefik"; then
+    ok "traefik $traefik is the newest release"
+  else
+    warn "traefik $newest_traefik is out, the public HTTPS tile has $traefik: move it (docs/maintenance.md, Moving to another traefik)"
+  fi
+
   # --- 6. reachability -----------------------------------------------------
   for v in $(printf '%s\n%s\n' "$inst_go" "$rootfs_go" | sort -u | grep . || true); do
     for a in amd64 arm64; do
@@ -280,9 +304,15 @@ else
     if head_ok "$url"; then ok "OpenSSH tarball served: $ossh"; else fail "OpenSSH tarball unreachable (docker/rootfs.Dockerfile): $url"; fi
   fi
   if [ -n "$traefik" ]; then
+    own=$(curl -fsSL --max-time 20 "https://github.com/traefik/traefik/releases/download/v${traefik}/traefik_v${traefik}_checksums.txt" 2>/dev/null || true)
     for a in amd64 arm64; do
-      url="https://github.com/traefik/traefik/releases/download/v${traefik}/traefik_v${traefik}_linux_${a}.tar.gz"
+      f="traefik_v${traefik}_linux_${a}.tar.gz"
+      url="https://github.com/traefik/traefik/releases/download/v${traefik}/$f"
       if head_ok "$url"; then ok "traefik tarball served: v$traefik ($a)"; else fail "traefik tarball unreachable (builtin-tiles/traefik setup): $url"; fi
+      sum=$(sed -n "s|^\([0-9a-f]\{64\}\)  \(\./\)\{0,1\}$f\$|\1|p" <<< "$own")
+      if [ -z "$sum" ]; then warn "traefik v$traefik ($a): the release's list of sums can't be read"
+      elif [ "$sum" = "$(traefik_sum "$a")" ]; then ok "traefik v$traefik ($a): the tile's SHA-256 is the release's own"
+      else fail "traefik v$traefik ($a): the release says $sum, the tile's setup another (builtin-tiles/traefik/xbin.json)"; fi
     done
   else
     warn "no traefik version pin found in builtin-tiles/traefik/xbin.json"

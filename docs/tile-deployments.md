@@ -150,7 +150,8 @@ Everything a pinned deployment serves and runs comes from its checkpoint:
   pages keep serving the checkpoint.
 - **Its manifest, in three parts.** How a deployment runs comes from its own
   code — its checkpoint, or the work tree for the live reload target:
-  `runtime`, `entry`, `setup`, `alwaysOn`, `vm`, `inject`, `native`, and
+  `runtime`, `entry`, `setup`, `setupFallback`, `alwaysOn`, `vm`, `inject`,
+  `native`, and
   `scope.json`'s resources and import map. What the tile offers others comes
   from the **primary's** code, since only the primary receives anything from
   outside: `exposes`, `expose` (its roles), `provides`, `template` and

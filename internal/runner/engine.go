@@ -20,6 +20,7 @@ type engine struct {
 	build   func(c *registry.Component) (bin string, err error)                 // r.build
 	start   func(c *registry.Component, bin string, gen int) (*instance, error) // r.startDeployment
 	healthy func(c *registry.Component, inst *instance) error                   // waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
+	setup   func(c *registry.Component, upper string) error                     // r.runSetup
 	stop    func(inst *instance, deadline time.Duration)                        // r.stop
 	now     func() time.Time                                                    // time.Now
 	after   func(d time.Duration, f func()) (stop func() bool)                  // time.AfterFunc(d, f).Stop
