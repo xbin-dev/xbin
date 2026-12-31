@@ -146,7 +146,7 @@ func TestTheListOfWhatCouldNotBeRead(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a"), []byte("aa"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	archive := func(tell func(w *Writer)) (names []string, last []byte) {
+	archive := func(tell func(w *Writer)) (raw []byte, names []string, lost Unreadable) {
 		t.Helper()
 		var buf bytes.Buffer
 		w := NewWriter(&buf)
@@ -165,36 +165,41 @@ func TestTheListOfWhatCouldNotBeRead(t *testing.T) {
 		if err := errors.Join(w.File(KVName, 0o644, []byte("{}")), w.Close()); err != nil {
 			t.Fatal(err)
 		}
+		raw = bytes.Clone(buf.Bytes())
 		r, err := NewReader(&buf)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for {
-			n, rd, err := r.Next()
+			n, _, err := r.Next()
 			if err == io.EOF {
-				return names, last
+				return raw, names, r.Lost
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
 			names = append(names, n)
-			last, _ = io.ReadAll(rd)
 		}
 	}
-	if names, _ := archive(func(*Writer) {}); !slices.Equal(names, []string{FSPrefix + "files/a", KVName}) {
-		t.Errorf("a whole archive holds %v", names)
+	members := []string{FSPrefix + "files/a", KVName}
+	raw, names, lost := archive(func(*Writer) {})
+	if !slices.Equal(names, members) || len(lost.Parts) != 0 || bytes.Contains(raw, []byte(UnreadableName)) {
+		t.Errorf("a whole archive holds %v and lacks %v", names, lost)
 	}
-	names, last := archive(func(w *Writer) {
+	raw, names, lost = archive(func(w *Writer) {
 		w.lost.add(FSPrefix+"files/a", 0, 1)
 		w.lost.add(FSPrefix+"files/photos/", 0, 0)
 		w.lost.add(FSPrefix+"files/shut/", 0, 0)
 	})
-	if !slices.Equal(names, []string{FSPrefix + "files/a", KVName, UnreadableName}) {
-		t.Fatalf("an archive that lacks something holds %v", names)
+	if want := []LostPart{{FSPrefix + "files/a", 0, 1}, {Name: FSPrefix + "files/photos/"}, {Name: FSPrefix + "files/shut/"}}; !slices.Equal(names, members) || !reflect.DeepEqual(lost.Parts, want) || lost.More != 0 {
+		t.Errorf("an archive that lacks something holds %v and lacks %+v", names, lost)
 	}
-	u, err := ReadUnreadable(bytes.NewReader(last))
-	if want := []LostPart{{FSPrefix + "files/a", 0, 1}, {Name: FSPrefix + "files/photos/"}, {Name: FSPrefix + "files/shut/"}}; err != nil || !reflect.DeepEqual(u.Parts, want) || u.More != 0 {
-		t.Errorf("the list: %+v %v", u, err)
+	tr, last := tar.NewReader(bytes.NewReader(raw)), ""
+	for h, err := tr.Next(); err == nil; h, err = tr.Next() {
+		last = h.Name
+	}
+	if last != UnreadableName {
+		t.Errorf("the list isn't the last member: %s is", last)
 	}
 
 	// a disk that dies: the list has an end, and says how much it leaves out

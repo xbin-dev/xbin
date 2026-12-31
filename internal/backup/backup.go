@@ -400,6 +400,8 @@ type Reader struct {
 	// zero for a plaintext one. A sealed archive opened and read to its end
 	// was written by a holder of its backup key: nothing else authenticates.
 	Seal SealHeader
+	// Lost is what the archive lacks, known once it was read to its end.
+	Lost Unreadable
 }
 
 // Sealed reports whether the archive was a sealed one.
@@ -425,14 +427,21 @@ func NewReader(r io.Reader) (*Reader, error) {
 }
 
 // Next returns the next entry's name and a reader valid until the following
-// Next. io.EOF signals the end.
+// Next. io.EOF signals the end. The list of what the archive lacks isn't
+// answered: it goes to Lost.
 func (r *Reader) Next() (string, io.Reader, error) {
-	h, err := r.tr.Next()
-	if err != nil {
-		return "", nil, err
+	for {
+		h, err := r.tr.Next()
+		if err != nil {
+			return "", nil, err
+		}
+		if r.hdr = h; h.Name != UnreadableName {
+			return h.Name, r.tr, nil
+		}
+		if err := json.NewDecoder(io.LimitReader(r.tr, 16<<20)).Decode(&r.Lost); err != nil {
+			return "", nil, err
+		}
 	}
-	r.hdr = h
-	return h.Name, r.tr, nil
 }
 
 // Perm is the permission bits the entry Next returned last was archived with

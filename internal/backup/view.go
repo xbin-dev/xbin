@@ -10,7 +10,6 @@ package backup
 // (data/unreadable.json; the manifest is written before anything is read).
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -21,8 +20,8 @@ import (
 const BlockSize = 4096
 
 // UnreadableName is the member that lists what an archive lacks, an
-// Unreadable. An archive with everything in it has none. Every xbind since
-// v0.3.79 passes it over in a restore.
+// Unreadable: Reader.Lost. An archive with everything in it has none. Older
+// xbinds pass it over in a restore, as any member they don't know.
 const UnreadableName = DataPrefix + "unreadable.json"
 
 // maxLostParts bounds an Unreadable's list: a disk that dies has no end of
@@ -58,11 +57,6 @@ func (u *Unreadable) add(name string, block, n int64) {
 		return
 	}
 	u.Parts = append(u.Parts, LostPart{Name: name, Block: block, Blocks: n})
-}
-
-// ReadUnreadable reads the member UnreadableName.
-func ReadUnreadable(r io.Reader) (u Unreadable, err error) {
-	return u, json.NewDecoder(io.LimitReader(r, 16<<20)).Decode(&u)
 }
 
 // Unreadable is what View couldn't read so far.
