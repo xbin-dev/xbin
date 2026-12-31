@@ -1053,9 +1053,9 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    Kind unreadable-file (warn): files of an
                                    encrypted volume that a program couldn't
                                    read, to admins and the shell an admin
-                                   drives. One for each volume: how many
-                                   files, the tile, the resource and the
-                                   first three names; of a person's
+                                   drives. One for each volume: whose it is,
+                                   the resource and the first few names, the
+                                   others counted; of a person's
                                    partition whose it is and the resource,
                                    never a name in it. tile is the volume's
                                    scope. Each file once while xbind runs;

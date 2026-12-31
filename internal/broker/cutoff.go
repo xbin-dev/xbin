@@ -33,7 +33,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // cutWait is how long an act waits for who was cut off: his handler has to come
@@ -131,17 +130,6 @@ func writeCutOff(w http.ResponseWriter, err error) bool {
 	w.Header().Set("Retry-After", nsRetryAfter)
 	server.WriteError(w, http.StatusServiceUnavailable, "cut off, and nothing was written: the data is being reset, restored, copied or deleted", "/docs/protocol.md")
 	return true
-}
-
-// whoseData names id for people.
-func (b *Broker) whoseData(id nsID) string {
-	switch {
-	case id.pkey != "":
-		return b.partitionNSLabel(id)
-	case id.dep != util.MainDeployment:
-		return deploymentOf(id.scope, id.dep)
-	}
-	return id.scope
 }
 
 // endSeeds cuts off the seeds of scope's data for act, which can't be done

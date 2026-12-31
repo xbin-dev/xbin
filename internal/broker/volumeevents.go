@@ -2,8 +2,8 @@ package broker
 
 // volumeevents.go: what the gocryptfs of an encrypted volume says of its files
 // (resenc.Event) is a line in xbind's log. For files that can't be read it is an
-// alert for the admins too, one for each volume, until one of them dismisses it.
-// However many files a volume has lost, it hides no other volume's.
+// alert for the admins too, one for each volume, until one of them dismisses it:
+// however many files a volume has lost, it hides no other volume's.
 //
 // A file that can't be read is told once while xbind runs: a page of a database
 // that nobody but a backup reads stays so for months, though the database is
@@ -32,7 +32,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 const (
@@ -40,10 +39,9 @@ const (
 	unreadableDismiss = "/unreadable-files/dismiss"
 	unreadableDocs    = "/docs/resources.md"
 
-	mostTold    = 1000 // files of one volume: a disk that dies has more than anybody wants to read
-	mostInAlert = 3    // of them by name in an alert, the others are counted
-	mostShown   = 10   // volumes with an alert of their own at once, the others are counted
-	mostOfWhy   = 600  // letters of what gocryptfs said
+	mostTold  = 1000 // files of one volume: a disk that dies has more than anybody wants to read
+	mostShown = 10   // volumes with an alert of their own at once, the others are counted
+	mostOfWhy = 600  // letters of what gocryptfs said
 )
 
 // unreadableFiles is the files that couldn't be read since xbind started.
@@ -53,27 +51,27 @@ type unreadableFiles struct {
 }
 
 type unreadableVolume struct {
-	volumeOwner
-	res  string          // the volume's resource
-	told map[string]bool // its files that were told
-	open []string        // those of them that no admin has dismissed
-}
-
-// volumeOwner says whose a volume is.
-type volumeOwner struct {
-	words      string // for admins
-	scope, dep string // the tile's, "" for the workspace's own; the deployment beyond main
-	named      bool   // its files may be named
+	id    nsID // whose it is
+	of    string
+	named bool            // its files may be named
+	res   string          // the volume's resource
+	told  map[string]bool // its files that were told
+	open  []string        // those of them that no admin has dismissed
 }
 
 // volumeEvent takes what a volume's gocryptfs says (resenc.Manager.OnEvent).
 func (b *Broker) volumeEvent(e resenc.Event) {
-	owner, path, msg := b.volumeOwnerOf(e.ScopeKey), printable(e.Path), ""
+	id, known := b.volumeNS(e.ScopeKey)
+	v := unreadableVolume{id: id, of: b.whoseData(id), named: known && id.pkey == "", res: e.Name} // named only where it is certain that it is no person's
+	if !known {
+		v.of = e.ScopeKey
+	}
+	path, msg := printable(e.Path), ""
 	switch e.Kind {
 	case "up":
 		return
 	case resenc.Unreadable:
-		if !b.lostFiles.add(e.ScopeKey+"/"+e.Name, owner, e.Name, path) {
+		if !b.lostFiles.add(e.ScopeKey+"/"+e.Name, v, path) {
 			return
 		}
 		msg = "a file can't be read"
@@ -95,38 +93,15 @@ func (b *Broker) volumeEvent(e resenc.Event) {
 	default: // of a later gocryptfs
 		msg = "its gocryptfs says: " + printable(e.Kind)
 	}
-	slog.Warn("resource encryption: "+msg, "of", owner.words, "file", owner.file(e.Name, path), "block", e.Block)
+	slog.Warn("resource encryption: "+msg, "of", v.of, "file", v.file(path), "block", e.Block)
 }
 
-// volumeOwnerOf says whose the volume with directory key dirKey is. What is in
-// it may be named only where it is certain that it is no person's.
-func (b *Broker) volumeOwnerOf(dirKey string) volumeOwner {
-	if scope, dep, pkey, ok := partitionNS(strings.TrimSuffix(dirKey, "/fs")); ok {
-		o := volumeOwner{words: b.partitionNSLabel(nsID{scope: scope, dep: dep, pkey: pkey}), scope: scope}
-		if dep != util.MainDeployment {
-			o.words, o.dep = o.words+" in deployment "+dep, dep
-		}
-		return o
+// file is what may be said of v's file at path. ("": it is about the volume.)
+func (v unreadableVolume) file(path string) string {
+	if !v.named || path == "" {
+		return v.res
 	}
-	if scope, dep, ok := nsVolume(dirKey); ok {
-		return volumeOwner{words: scope + "'s deployment " + dep, scope: scope, dep: dep, named: true}
-	}
-	if scope := b.Reg.ScopeKeyHolder(dirKey); scope != "" {
-		return volumeOwner{words: scope, scope: scope, named: true}
-	}
-	if dirKey == "workspace" {
-		return volumeOwner{words: "the workspace", named: true}
-	}
-	return volumeOwner{words: dirKey}
-}
-
-// file is what may be said of the file at path in the volume of res. ("": it is
-// about the volume.)
-func (o volumeOwner) file(res, path string) string {
-	if !o.named || path == "" {
-		return res
-	}
-	return res + "/" + strings.TrimPrefix(path, "/") // (its top folder is "/")
+	return v.res + "/" + strings.TrimPrefix(path, "/") // (its top folder is "/")
 }
 
 // printable is a name for a line of text: any program may have made it.
@@ -143,50 +118,38 @@ func printable(name string) string {
 	return name
 }
 
-// add takes a file of volume, owner's, that can't be read. It answers false if
-// that was told before.
-func (u *unreadableFiles) add(volume string, owner volumeOwner, res, path string) bool {
+// add takes a file of volume, which is v, that can't be read. It answers false
+// if that was told before.
+func (u *unreadableFiles) add(volume string, v unreadableVolume, path string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	v := u.of[volume]
-	if v == nil {
-		if u.of == nil {
-			u.of = map[string]*unreadableVolume{}
-		}
-		v = &unreadableVolume{volumeOwner: owner, res: res, told: map[string]bool{}}
-		u.of[volume] = v
+	if u.of == nil {
+		u.of = map[string]*unreadableVolume{}
 	}
-	if v.told[path] || len(v.told) >= mostTold {
+	if u.of[volume] == nil {
+		v.told = map[string]bool{}
+		u.of[volume] = &v
+	}
+	was := u.of[volume]
+	if was.told[path] || len(was.told) >= mostTold {
 		return false
 	}
-	v.told[path] = true
-	v.open = append(v.open, path)
+	was.told[path] = true
+	was.open = append(was.open, path)
 	return true
 }
 
-// text is the alert's message: how many files, and the first few by name.
+// text is the alert's message, with the first few files by name.
 func (v *unreadableVolume) text() string {
-	n := len(v.open)
-	what, whole := fmt.Sprintf("%d files of %s", n, v.words), " A database may be whole all the same."
-	switch {
-	case len(v.told) >= mostTold: // the others weren't counted
-		what = "At least " + what
-	case n == 1 && strings.HasSuffix(v.open[0], "/"):
-		what, whole = "A folder of "+v.words, ""
-	case n == 1:
-		what = "A file of " + v.words
+	what := " (resource " + v.res + ")"
+	if v.named {
+		var names []string
+		for _, path := range v.open {
+			names = append(names, v.file(path))
+		}
+		what = ": " + few(names, 0)
 	}
-	if !v.named {
-		return fmt.Sprintf("%s can't be read (resource %s).%s", what, v.res, whole)
-	}
-	var names []string
-	for _, path := range v.open[:min(n, mostInAlert)] {
-		names = append(names, v.file(v.res, path))
-	}
-	if n > mostInAlert {
-		names = append(names, fmt.Sprintf("%d more in xbind's log", n-mostInAlert))
-	}
-	return fmt.Sprintf("%s can't be read: %s.%s", what, strings.Join(names, ", "), whole)
+	return "Files of " + v.of + " can't be read" + what + ". A database may be whole all the same."
 }
 
 // volumeAlerts is what admins, and the shell an admin drives, see of encrypted
@@ -205,8 +168,8 @@ func (u *unreadableFiles) alerts() (out []Alert) {
 		case len(out) == mostShown:
 			more++
 		default:
-			out = append(out, Alert{Level: "warn", Kind: unreadableKind, Tile: v.scope, Deployment: v.dep, Message: v.text(),
-				Dismiss: unreadableDismiss + "?volume=" + url.QueryEscape(key) + "&files=" + strconv.Itoa(len(v.open))})
+			out = append(out, v.id.alert(Alert{Level: "warn", Kind: unreadableKind, Message: v.text(),
+				Dismiss: unreadableDismiss + "?volume=" + url.QueryEscape(key) + "&files=" + strconv.Itoa(len(v.open))}))
 		}
 	}
 	if more > 0 {
@@ -230,7 +193,7 @@ func (b *Broker) unmountable() (out []Alert) {
 	}
 	of := map[string][]string{} // why → the volumes
 	for key, err := range b.resenc.Failures() {
-		if o := b.volumeOwnerOf(path.Dir(key)); o.scope != "" && !b.Reg.HasScope(o.scope) {
+		if id, known := b.volumeNS(path.Dir(key)); known && !b.Reg.HasScope(id.scope) {
 			continue // its tile is gone
 		}
 		if inner := errors.Unwrap(err); inner != nil {
@@ -257,9 +220,8 @@ func (b *Broker) unmountable() (out []Alert) {
 			names = append(names, b.volumeWords(key))
 		}
 		a := Alert{Level: "warn", Kind: unmountableKind, Message: few(names, 0) + " couldn't be mounted when last needed: " + why}
-		if len(names) == 1 {
-			o := b.volumeOwnerOf(path.Dir(of[why][0]))
-			a.Tile, a.Deployment = o.scope, o.dep
+		if id, known := b.volumeNS(path.Dir(of[why][0])); known && len(names) == 1 {
+			a = id.alert(a)
 		}
 		out = append(out, a)
 	}

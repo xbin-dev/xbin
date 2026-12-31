@@ -31,6 +31,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // actWait is how long an act waits for who has a volume, or writes. Those that
@@ -191,25 +192,58 @@ func (b *Broker) stopScopeSandboxes(scope, why string) {
 	b.stopMountedSandboxes(func(s string) bool { return s == scope }, why+": stopped, state kept")
 }
 
+// volumeNS is whose data the volume with directory key dirKey is; ok is false
+// where that can't be told, and it may be a person's.
+func (b *Broker) volumeNS(dirKey string) (id nsID, ok bool) {
+	if scope, dep, pkey, ok := partitionNS(strings.TrimSuffix(dirKey, "/fs")); ok {
+		return partNS(scope, dep, pkey), true
+	}
+	if scope, dep, ok := nsVolume(dirKey); ok {
+		return nsOf(scope, dep), true
+	}
+	scope := b.Reg.ScopeKeyHolder(dirKey)
+	return nsOf(scope, util.MainDeployment), scope != "" || dirKey == "workspace"
+}
+
 // volumeWords names a volume for people by its key: "apps/crm's db", "db of
 // apps/crm's deployment dev", "db of apps/crm's user:ada partition".
 func (b *Broker) volumeWords(key string) string {
 	i := strings.LastIndexByte(key, '/')
-	dirKey, name := key[:max(i, 0)], key[i+1:]
-	if scope, dep, pkey, ok := partitionNS(strings.TrimSuffix(dirKey, "/fs")); ok {
-		return name + " of " + b.partitionNSLabel(partNS(scope, dep, pkey))
+	id, ok := b.volumeNS(key[:max(i, 0)])
+	switch {
+	case !ok:
+		return key
+	case id.main():
+		return b.whoseData(id) + "'s " + key[i+1:]
 	}
-	if scope, dep, ok := nsVolume(dirKey); ok {
-		return name + " of " + deploymentOf(scope, dep)
+	return key[i+1:] + " of " + b.whoseData(id)
+}
+
+// whoseData names id for people.
+func (b *Broker) whoseData(id nsID) string {
+	switch {
+	case id.scope == "":
+		return "the workspace"
+	case id.main():
+		return id.scope
+	case id.pkey == "":
+		return deploymentOf(id.scope, id.dep)
+	case id.dep != util.MainDeployment:
+		return b.partitionNSLabel(id) + " in deployment " + id.dep
 	}
-	if scope := b.Reg.ScopeKeyHolder(dirKey); scope != "" {
-		return scope + "'s " + name
-	}
-	return key
+	return b.partitionNSLabel(id)
 }
 
 // deploymentOf names a tile's deployment for people.
 func deploymentOf(tile, dep string) string { return tile + "'s deployment " + dep }
+
+// alert is a, about id's data.
+func (id nsID) alert(a Alert) Alert {
+	if a.Tile = id.scope; id.dep != util.MainDeployment {
+		a.Deployment = id.dep
+	}
+	return a
+}
 
 // inWorkspace is an error whose words name paths from the workspace's root on,
 // not where that lies on the server.
