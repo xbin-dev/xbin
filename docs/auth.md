@@ -27,8 +27,8 @@ xbin has two planes with different rules:
 | An LLM key's holder | `Authorization: Bearer xbl_…`, on the LLM connector's routes only (§The LLM connector) | — (it calls no tile) |
 
 Callees never verify any of this themselves: xbind strips inbound
-`X-XBin-*` headers and injects the verified `X-XBin-From` and
-`X-XBin-Role`. If those headers are present, they're true.
+`X-XBin-*` headers, `X_XBin_*` and any other spelling too, and injects the
+verified `X-XBin-From` and `X-XBin-Role`. If those headers are present, they're true.
 
 A tile's backend, frontend and terminal/agent credentials each act in one
 **deployment** of the tile (§Tile deployments below): the backend

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // admit is what authed asks of a principal once a credential resolved to
@@ -48,11 +49,9 @@ func (s *Server) ServeAPIAs(w http.ResponseWriter, r *http.Request, p auth.Princ
 		WriteError(w, http.StatusBadRequest, "ServeAPIAs serves xbind's own API (/api/xbin/…) only")
 		return
 	}
-	for k := range r.Header {
-		if k == "Authorization" || k == "Cookie" || strings.HasPrefix(http.CanonicalHeaderKey(k), "X-Xbin-") {
-			r.Header.Del(k)
-		}
-	}
+	r.Header.Del("Authorization")
+	r.Header.Del("Cookie")
+	util.StripIdentity(r.Header)
 	if s.admit(w, r, p) {
 		s.handleAPI(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 	}

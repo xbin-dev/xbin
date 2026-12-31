@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/ingress"
 )
 
 // A backend learns who is calling from headers xbind sets after stripping
@@ -36,6 +37,35 @@ func TestIdentifyHeaders(t *testing.T) {
 			t.Errorf("%s: viewed-by %q, want %q", tc.name, got, tc.viewed)
 		}
 	}
+}
+
+// X_XBin_User is X-XBin-User to a backend behind WSGI, PHP or Rack: neither
+// an authenticated caller nor a public visitor gets it past xbind.
+func TestIdentityInAnySpelling(t *testing.T) {
+	forged := func(target string) *http.Request {
+		r := httptest.NewRequest("GET", target, nil)
+		for _, h := range []string{"X_XBin_User", "X_XBin_From", "X-XBin_User_Level", "x_xbin-role", "X.XBin.User"} {
+			r.Header.Set(h, "forged")
+		}
+		return r
+	}
+	none := func(way string, r *http.Request) {
+		t.Helper()
+		for k, v := range r.Header {
+			if strings.Contains(strings.Join(v, ","), "forged") {
+				t.Errorf("%s: the backend gets %s: %q", way, k, v)
+			}
+		}
+	}
+	r := forged("/api/apps/t/x")
+	(&Proxy{}).identify(r, auth.Principal{Component: "apps/other", Via: "instance"}, "reader", "apps/t")
+	none("a tile's call", r)
+	r = forged("http://shop.example.com/")
+	newDLWorld(t).px.ForwardIngress(httptest.NewRecorder(), r, ingress.Route{Component: "apps/t", Slot: "web", Paths: []string{"/*"}, Source: "runtime", Host: "shop.example.com"}, false)
+	if got := r.Header.Get(HeaderFrom); got != auth.IngressFrom {
+		t.Fatalf("a public visitor is %q", got)
+	}
+	none("a public visitor", r)
 }
 
 // xbind's own credentials never reach a backend (review): a link followed

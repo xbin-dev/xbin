@@ -122,8 +122,9 @@ c.Agent, c.ByAgent()         // X-XBin-Agent: the call is User's workspace agent
                              // never admin: "user:" does NOT mean an admin
 ```
 
-Headers are trustworthy: xbind strips inbound `X-XBin-*` and injects
-verified values ([auth.md](/docs/auth.md)).
+Headers are trustworthy: xbind strips inbound `X-XBin-*`, however they
+are spelled (`X_XBin_User` is the same variable to WSGI, PHP and Rack), and
+injects verified values ([auth.md](/docs/auth.md)).
 
 **A GET or a socket under `Preview` (or `ViewedBy`) changes nothing.**
 xbind can render a tile or a screen for the person who asks, in a browser

@@ -598,11 +598,7 @@ const previewUserLevel = "read"
 // caller — an admin included — beyond any grant. Everything else (the
 // tile's own cookies, a non-bearer Authorization) passes.
 func (px *Proxy) identify(r *http.Request, p auth.Principal, role, tile string) {
-	for k := range r.Header {
-		if strings.HasPrefix(http.CanonicalHeaderKey(k), "X-Xbin-") {
-			r.Header.Del(k)
-		}
-	}
+	util.StripIdentity(r.Header)
 	stripCookies(r, auth.CookieName, auth.SessionCookieHostName, auth.TileCookieName, auth.HostTileCookieName)
 	if h := r.Header.Get("Authorization"); len(h) >= 7 && strings.EqualFold(h[:7], "Bearer ") || auth.IsDelegateRequest(r) {
 		r.Header.Del("Authorization") // a delegate's too: the callee would replay it as the person's agent

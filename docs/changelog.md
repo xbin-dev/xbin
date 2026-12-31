@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-31
 
+- **Security: a caller can't pose as somebody else with `X_XBin_User`**
+  ([changes/2026-12-31-identity-headers-in-any-spelling.md](changes/2026-12-31-identity-headers-in-any-spelling.md)).
+  xbind tells a backend who calls in `X-XBin-*` headers and strips the ones a caller sent, but
+  only with dashes, in every version up to v0.3.111. To a backend in PHP, behind Python's WSGI,
+  Rack or CGI the name with underscores is the same variable, so a visitor of a public tile
+  could be anybody to it. They are stripped however they are spelled now. Backends in Go and
+  Node were never open to this. Nothing changes for tiles; install this version soon.
+
 - **Security. BREAKING for a backend that uses the kernel's ciphers: it gets no `AF_ALG` socket any more**
   ([changes/2026-12-30-kernel-interfaces.md](changes/2026-12-30-kernel-interfaces.md)).
   On a server whose kernel lacks the fix for CVE-2026-31431 (April 2026) a program with such a

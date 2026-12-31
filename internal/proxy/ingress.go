@@ -6,7 +6,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
@@ -60,11 +59,7 @@ func (px *Proxy) ForwardIngress(w http.ResponseWriter, r *http.Request, rt ingre
 	// outside client or a compromised terminator can't claim an identity),
 	// and the workspace session cookie never reaches a tile backend (same
 	// apex domain would otherwise leak it to whatever the tile runs).
-	for k := range r.Header {
-		if strings.HasPrefix(http.CanonicalHeaderKey(k), "X-Xbin-") {
-			r.Header.Del(k)
-		}
-	}
+	util.StripIdentity(r.Header)
 	stripCookie(r, auth.CookieName)
 	stripCookie(r, auth.SessionCookieHostName)
 	r.Header.Set(HeaderFrom, auth.IngressFrom)
