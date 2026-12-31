@@ -1523,7 +1523,12 @@ like password ones.
 Decision: D93. The xbin app (iOS first) signs in to a workspace with a
 **device key**: a P-256 key generated in the phone's Secure Enclave, unlocked
 with Face ID / Touch ID, one per workspace. It never leaves the device; the
-server keeps only its public key, on your user row. Device login needs a user
+server keeps only its public key, on your user row. Beside it the app keeps a
+second key of the same kind, **ML-DSA-65**, made for when P-256 is no longer
+safe enough: it makes that key by itself, signs with both in one Face ID
+prompt, and `GET /api/xbin/devices` says `mldsa65` for a device that does.
+Today the P-256 signature is what counts, so a phone without the second key,
+or with an app from before it, signs in as ever. Device login needs a user
 account — the bootstrap owner token has none.
 
 - **Adding a device.** The shell's top bar → its last button → **Settings** → **Devices** →

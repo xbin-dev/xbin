@@ -87,11 +87,13 @@ POST   /web-ticket                the app's device-key session (via
                                    per device (429 + Retry-After); audited
 GET    /devices                   a signed-in user. {devices: [{id, name,
                                    platform, origin, created, lastUsed,
-                                   lastIP, current, tunnel?}], limit,
-                                   count} — own app devices; current marks
-                                   the device behind the calling app
+                                   lastIP, current, tunnel?, mldsa65?}],
+                                   limit, count} — own app devices; current
+                                   marks the device behind the calling app
                                    session, tunnel one paired with the app
-                                   tunnel (D204); limit: how many they may
+                                   tunnel (D204), mldsa65 one that signs in
+                                   with its post-quantum key, too (POST
+                                   /login/device); limit: how many they may
                                    have, count: how many they have (past
                                    the limit only when it was lowered)
 DELETE /devices/<id>              the device's user, or admin/xbin:users
@@ -290,10 +292,11 @@ POST   /notify                           element: a tile's backend (instance
 POST   /devices/push                     a signed-in person (the app's device
                                          session; not a tile). body {deviceId,
                                          handle, publicKey, kinds?,
-                                         startHandle?} → {device: {deviceId,
-                                         kinds, created, updated, lastSent?,
-                                         pushToStart?, activities?},
-                                         workspace, enabled}.
+                                         startHandle?, exchange?} → {device:
+                                         {deviceId, kinds, created, updated,
+                                         lastSent?, pushToStart?, activities?,
+                                         secretId?}, workspace, enabled,
+                                         exchange?}.
                                          Registers (or refreshes) where this
                                          user's pushes go: handle = the push
                                          relay's handle for this app install and
@@ -323,21 +326,38 @@ POST   /devices/push                     a signed-in person (the app's device
                                          agentStartHandle: the same for the
                                          workspace agent's card, whose
                                          ActivityKit type has its own token
-                                         (D241; below)
-GET    /devices/push                     a signed-in person. {workspace, enabled,
+                                         (D241; below).
+                                         exchange: a new secret to seal its
+                                         pushes with (push-secret/1): an X-Wing
+                                         public key (ML-KEM-768 and X25519,
+                                         1216 bytes, base64url) the phone made
+                                         for this; the answer's exchange is the
+                                         encapsulated key, 1120 bytes. Used from
+                                         the look (GET, below) that names it. 400
+                                         for anything that is no such key
+GET    /devices/push?secrets=<id>,…      a signed-in person. {workspace, enabled,
                                          devices:[{deviceId, kinds, created,
                                          updated, lastSent?, needsNewHandle?,
                                          relayError?, pushToStart?,
                                          activities?: [session], agentStart?,
                                          agentActivity?, lastTry?, lastResult?,
-                                         lastWords?, sent?, failed?}],
+                                         lastWords?, sent?, failed?,
+                                         secretId?}],
                                          features} — your
-                                         own. features: what this xbind's push
+                                         own. secrets: which secrets the calling
+                                         app holds for its own registration, the
+                                         ids; its pushes are sealed with none
+                                         but those, and with none at all when it
+                                         doesn't say (an app from before them).
+                                         secretId: the one in use; absent: the
+                                         X25519 key alone.
+                                         features: what this xbind's push
                                          plane does beyond the first version
                                          ("agent-push/1", "agent-actions/1",
                                          "agent-activity/1": the workspace
                                          agent's notifications, their actions'
-                                         rule, its card; "inbox/1", "inbox/2":
+                                         rule, its card; "push-secret/1":
+                                         exchange, secrets; "inbox/1", "inbox/2":
                                          protocol/notifications.md §Feature
                                          detection — absent on an older
                                          xbind, which has none of them).
@@ -496,9 +516,13 @@ DELETE /push/devices/<user>/<deviceId>   admin. Revoke one (a lost phone) →
 key, maps an opaque handle to the device, and never sees content. An admin turns push on per
 workspace (`PUT /push/config`, or `XBIN_PUSH_RELAY` + `XBIN_PUSH_RELAY_KEY`,
 docs/config.md); the app registers each device with `POST /devices/push`.
-Each notification is sealed to the device's X25519 key — ephemeral X25519,
-HKDF-SHA256 (salt = ephemeral public key ‖ device public key, info
-`xbin-push-v1`), AES-256-GCM — over the JSON payload `{v:1, ws, kind,
+Each notification is sealed to the device's X25519 key and with the secret of
+an exchange between phone and workspace, a hybrid of ML-KEM-768 and X25519
+(HPKE with X-Wing), so that a relay that kept it can't read it once X25519 is
+broken — ephemeral X25519,
+HKDF-SHA256 (over secret ‖ agreement, salt = ephemeral public key ‖ device
+public key, info `xbin-push-v2`; without a secret, for an app from before them,
+the agreement alone and info `xbin-push-v1`), AES-256-GCM — over the JSON payload `{v:1, ws, kind,
 title, body, link, collapseId}` (with the inbox, D347, also `id`, `level`,
 `group` and `badge`, a tile's buttons without what they do, D423, and its
 icon and picture, D438: the

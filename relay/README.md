@@ -352,7 +352,9 @@ more.
 Device tokens, which handle belongs to which workspace id, when each was last
 used, and the SHA-256 of each workspace key. It does not know workspace URLs,
 users, or anything a notification says: the envelope is sealed on the xbind
-side to a key that lives only in the app (X25519 + HKDF-SHA256 + AES-256-GCM).
+side to a key that lives only in the app (X25519 + HKDF-SHA256 + AES-256-GCM),
+with a secret app and xbind made between them (ML-KEM-768 and X25519), which
+the relay never hears of: an envelope looks the same with and without it.
 Logs never carry envelopes. A push APNs refuses is logged (Warn) with Apple's
 reason, its status and the handle's first 8 characters — never the handle,
 the device token or anything of the envelope (D392); a failed connection to
