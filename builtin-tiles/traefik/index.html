@@ -52,6 +52,7 @@
 
 <script type="module">
   import '/vendor/bx-icons.js'; // <bx-icon name> (D184)
+  import { late } from './model.js';
   const $ = (id) => document.getElementById(id);
   const self = xbin.self;
   $('self').textContent = self;
@@ -66,7 +67,7 @@
       $('status').innerHTML = '<span class="facts">'
         + `${s.running ? `<span class="ok"><bx-icon name="ok"></bx-icon>Traefik ${s.version || ''} running</span>` : '<span class="err"><bx-icon name="error"></bx-icon>traefik not running</span>'}`
         + `<span>${s.routes?.length ?? 0} route(s)</span><span>${s.settings?.noTls ? 'plain HTTP mode' : (s.acmeReady ? 'ACME TLS on' : 'TLS pending setup')}</span>`
-        + (s.wanted ? `<span class="warn"><bx-icon name="warning"></bx-icon>${s.wanted} isn't installed yet</span>` : '')
+        + (late(s) ? `<span class="warn"><bx-icon name="warning"></bx-icon>${late(s)}</span>` : '')
         + (s.error ? `<span class="err"><bx-icon name="error"></bx-icon>${s.error}</span>` : '') + '</span>';
       $('email').value = s.settings?.email ?? '';
       $('staging').checked = !!s.settings?.staging;
