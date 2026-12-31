@@ -199,7 +199,7 @@ func (b *Broker) kvAccess(w http.ResponseWriter, r *http.Request, want string) (
 			if !b.quotaOK(w, k.quotaKey(), want) {
 				return resKeys{}, "", nil, false
 			}
-			release, ok := b.nsEnterReach(w, ra, want)
+			release, ok := b.nsEnterReach(w, p, ra, want)
 			return k, key, release, ok
 		}
 		i := strings.LastIndex(probe, "/")
@@ -382,7 +382,7 @@ func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string)
 				server.WriteError(w, http.StatusBadRequest, "bad path")
 				return "", "", nil, false
 			}
-			gate, ok := b.nsEnterReach(w, ra, want)
+			gate, ok := b.nsEnterReach(w, p, ra, want)
 			if !ok {
 				return "", "", nil, false
 			}

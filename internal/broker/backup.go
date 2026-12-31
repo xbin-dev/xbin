@@ -400,9 +400,11 @@ func (b *Broker) StopBackendSafe(comp string) {
 // its source + terminal env layer). It NEVER removes anything before the archive
 // PUT is confirmed. full=false keeps source + term-env (LC-1: two depths).
 // Every deployment stops, and every data namespace of comp's deployments is
-// archived, under its write gate, before anything is removed (08-data
-// §11.5); beyond main only the kv files go, which a deployment archive holds
-// whole.
+// archived before anything is removed (08-data §11.5); beyond main only the kv
+// files go, which a deployment archive holds whole. Nothing is written in
+// between: what was said to be stored would be in no archive, and gone. So the
+// offload goes as an act does (volumeacts.go), behind the tile's backup lock:
+// flag, stop, write gate, and all of them until it is over.
 //
 // full takes the terminal layer out of use first (HoldTermEnv: its sessions
 // killed, the layer held so none mounts it until the offload is done) — a
@@ -418,13 +420,26 @@ func (b *Broker) offload(comp string, full bool, archived func() error) error {
 	if err := cmpErr(b.partitionOffloadCheck(comp), b.sandboxOffloadCheck(comp)); err != nil { // partitioned tiles (partitionops.go)
 		return err // nothing archived, nothing stopped (tilesbx_hooks.go)
 	}
+	const act = "an offload"
+	if _, err := b.takeBackups(act, comp); err != nil {
+		return err
+	}
+	defer b.backupLock(comp).backs()()
+	ids := b.offloadedNS(comp)
+	for _, id := range ids {
+		release, err := b.holdNS(id, nsCopied) // (as a copy that is made: its own backup reads it)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	b.StopBackendSafe(comp)
-	written, err := b.gateNamespaces(comp)
+	written, err := b.gates(act, ids...)
 	if err != nil {
 		return err
 	}
 	defer written()
-	_, versions, err := b.backupTile(comp, true)
+	_, versions, err := b.backupTileHeld(comp, true)
 	if err != nil {
 		return fmt.Errorf("archive before offload failed (nothing removed): %w", err)
 	}

@@ -66,6 +66,11 @@ func (l *backupLock) set(ctx context.Context, cut context.CancelCauseFunc) {
 func (b *Broker) holdBackups(tile string) (release func()) {
 	l := b.backupLock(tile)
 	l.Lock()
+	return l.backs()
+}
+
+// backs is holdBackups once its caller has the lock.
+func (l *backupLock) backs() (release func()) {
 	ctx, cut := context.WithCancelCause(context.Background())
 	l.set(ctx, cut)
 	return func() {

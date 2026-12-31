@@ -821,7 +821,15 @@ POST   /lifecycle                  admin, the tile's user-owner, or an
                                    Offloading archives every deployment's
                                    data before removing anything; beyond main
                                    it frees the kv data, and file resources
-                                   stay on disk.
+                                   stay on disk. From the first archive to the
+                                   end nobody writes to that data: its kv and
+                                   blob requests answer 503 with Retry-After,
+                                   and once the tile is offloaded its own writes
+                                   are 409 until it is enabled, for what the
+                                   archive has comes back over them. A backup of
+                                   the tile that is under way is cut off after a
+                                   while; 409 when something else has its
+                                   backups (an erase of its keys).
                                    Every state but enabled also stops the tile
                                    sandboxes the tile manages (state kept), and
                                    an offload is refused 409 — nothing archived

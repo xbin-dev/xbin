@@ -163,14 +163,14 @@ func (at once) Next(now time.Time) time.Time {
 // sealed workspace's data archives go with the main archives that name
 // them (pruneData). All of it under the tile's backup lock.
 func (b *Broker) runScheduledBackup(s backupSchedule) {
-	if b.offloadedRefusal(s.Component) != nil {
-		return
-	}
 	b.scheduled(s.Component, s.Component, func() error { return b.scheduledBackup(s) })
 }
 
 func (b *Broker) scheduledBackup(s backupSchedule) error {
 	defer b.holdBackups(s.Component)()
+	if b.offloadedRefusal(s.Component) != nil {
+		return nil // (asked under the lock: the offload may be what it waited for)
+	}
 	_, archives, parts, err := b.backupTileWith(s.Component, false)
 	if err = cmpErr(err, context.Cause(b.backupCtx(s.Component))); err != nil {
 		return err
@@ -347,8 +347,11 @@ func (b *Broker) putDeploymentArchives(c *registry.Component, provider string, e
 }
 
 // putDeploymentArchive archives deployment dep's data of root tile c under
-// dep's own key.
+// dep's own key. Its caller has the tile's backup lock.
 func (b *Broker) putDeploymentArchive(c *registry.Component, provider, dep string) (string, error) {
+	if err := b.offloadedRefusal(c.Path); err != nil {
+		return "", err // (as backupTileWith)
+	}
 	declared, err := b.declaredIn(c.Path, dep)
 	if err != nil {
 		slog.Warn("backup: resources left out of a deployment archive", "tile", c.Path, "deployment", dep, "err", err)
@@ -361,19 +364,20 @@ func (b *Broker) putDeploymentArchive(c *registry.Component, provider, dep strin
 	return b.putArchive(provider, archiveKey(c.Path, dep), deploymentSeal(c.Path, dep), func(bw *backup.Writer) error { return b.writeDeploymentArchive(bw, c, dep, data) })
 }
 
-// gateNamespaces has the write gate of every namespace beyond main an offload
-// of comp archives, so no API write lands between its archive and its removal;
-// the caller releases them.
-func (b *Broker) gateNamespaces(comp string) (release func(), err error) {
+// offloadedNS are the data namespaces an offload of comp archives: main's and
+// each other deployment's, of a tile that roots its scope.
+func (b *Broker) offloadedNS(comp string) (ids []nsID) {
 	c, ok := b.Reg.Component(comp)
 	if !ok {
-		return func() {}, nil
+		return nil
 	}
-	var ids []nsID
+	if _, isRoot := b.Reg.Scope(comp); isRoot {
+		ids = append(ids, nsOf(comp, util.MainDeployment))
+	}
 	for _, dep := range b.archivedDeployments(c, true) {
 		ids = append(ids, nsOf(comp, dep))
 	}
-	return b.gates("an offload", ids...)
+	return ids
 }
 
 // dropNamespaceKV removes the kv file of each namespace beyond main an
@@ -606,7 +610,7 @@ func (b *Broker) runDeploymentBackup(tile, dep string) {
 	}
 	b.scheduled(tile, deploymentOf(tile, dep), func() error {
 		defer b.holdBackups(tile)()
-		if !b.hasDeployment(tile, dep) {
+		if !b.hasDeployment(tile, dep) || b.offloadedRefusal(tile) != nil {
 			return nil // it went meanwhile
 		}
 		_, err := b.putDeploymentArchive(c, provider, dep)

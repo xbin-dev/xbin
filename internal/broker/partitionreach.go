@@ -191,10 +191,24 @@ func (ra reach) nsID() nsID { return partNS(ra.rt.Scope, ra.dep, ra.pkey) }
 // keys are ra's physical keys in the namespace it reaches.
 func (b *Broker) reachKeys(ra reach) (resKeys, error) { return b.resKeysIn(ra.rt, ra.dep, ra.pkey) }
 
-// nsEnterReach is nsEnter for the namespace ra reaches: a writer's first
+// nsEnterReach is nsEnter for the namespace ra reaches, for p: a writer's first
 // write into a user partition's namespace records whose it is first, and
 // its kv file is marked in use until release (the idle close skips it).
-func (b *Broker) nsEnterReach(w http.ResponseWriter, ra reach, want string) (release func(), ok bool) {
+//
+// A tile that was offloaded doesn't write its own data: what the archive has
+// comes back over it when the tile is enabled. A page that is still open tries
+// to, and so does a write that waited while the tile went.
+func (b *Broker) nsEnterReach(w http.ResponseWriter, p auth.Principal, ra reach, want string) (release func(), ok bool) {
+	release, ok = b.nsEnterOwn(w, ra, want)
+	if st := b.Reg.LifecycleState(p.Component); ok && want == "writer" && ra.own && p.Component != "" && registry.IsOffloaded(st) {
+		release()
+		server.WriteError(w, http.StatusConflict, p.Component+" is "+st+": what it writes now would be lost when it is enabled. Enable it first", "/docs/protocol/tiles.md")
+		return nil, false
+	}
+	return release, ok
+}
+
+func (b *Broker) nsEnterOwn(w http.ResponseWriter, ra reach, want string) (release func(), ok bool) {
 	id := ra.nsID()
 	if ra.pkey != "" && ra.who != nil && want == "writer" {
 		if err := b.notePartitionNS(id, *ra.who); err != nil {
