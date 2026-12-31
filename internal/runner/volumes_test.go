@@ -657,7 +657,8 @@ func TestAGuestThatFailsGivesWayToTheOneBefore(t *testing.T) {
 	}
 }
 
-// A deploy goes on after a stop, and a stop doesn't see the version it starts.
+// A deploy goes on after a stop, but where its tile may not run any more: then
+// the stop ends the version it starts, too, and waits for no health check.
 // Whatever comes of that, the tile isn't failed for it, and serves with its
 // files or not at all: the next request starts what the record names. (Each of
 // these left an error that answered every request until somebody saved or
@@ -680,6 +681,9 @@ func TestADeployThatMeetsAStop(t *testing.T) {
 		"its data is reset as it comes up":                              {at: PhaseSwap, meets: act},
 		"a restart, and its data is reset as it comes up":               {at: PhaseSwap, meets: act, restart: true, tape: []string{bs, bo}},
 		"its view goes as it is about to serve":                         {at: PhaseSwap, back: true, meets: func(g *volRig) { g.vs.k.Die(g.dir("db")) }}, // (or by a seal that is over again)
+		"its data is reset as it is spawned":                            {at: "spawned", meets: act},
+		"its data is reset as it starts":                                {at: "starts", meets: func(g *volRig) { act(g); g.vs.nobody() }},
+		"a restart, and its data is reset as it starts":                 {at: "starts", meets: func(g *volRig) { act(g); g.vs.nobody() }, restart: true, tape: []string{bs, bo}},
 		"it is stopped as its record is written, which doesn't take it": {meets: func(g *volRig) { g.r.Stop("apps/x") }},
 		"it is stopped as the one before gets its place back":           {at: "back", meets: func(g *volRig) { g.r.Stop("apps/x") }},
 	} {
@@ -690,6 +694,27 @@ func TestADeployThatMeetsAStop(t *testing.T) {
 			code, commit := Code{Tree: tree("c1")}, func() error { return nil }
 			if tc.restart {
 				code = Code{WorkTree: true}
+			}
+			start, healthy := g.r.engine.start, g.r.engine.healthy
+			g.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+				inst, err := start(c, bin, gen)
+				if tc.at == "spawned" && gen == 2 {
+					tc.meets(g)
+				}
+				return inst, err
+			}
+			g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+				if tc.at == "spawned" && inst.gen == 2 {
+					t.Error("its health is waited for")
+				}
+				err := healthy(c, inst)
+				if tc.at == "starts" && inst.gen == 2 {
+					tc.meets(g) // before it answers
+				}
+				if !alive(inst) {
+					return errExited // as waitHealthy says it
+				}
+				return err
 			}
 			switch tc.at {
 			case "":

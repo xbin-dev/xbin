@@ -26,7 +26,10 @@ var errStoppedWait = fmt.Errorf("%w: the backend was stopped meanwhile", errRetr
 type stops struct {
 	n     int       // how often it was stopped
 	began int       // …and had been when its build, or its deploy, was taken
-	comes *instance // the version that build has spawned and not installed
+	comes *instance // the version that build, or that deploy, has spawned and not installed
+	// deploys: a deploy has. A stop ends that one only where its tile may not
+	// run any more (takeDown).
+	deploys bool
 }
 
 // A rebuild that a change asks for follows what runs. Where that has been
@@ -79,16 +82,22 @@ func (r *Runner) spawned(s *state, inst *instance) error {
 	s.mu.Lock()
 	stopped := s.stoppedLocked()
 	if !stopped && s.pt == nil {
-		s.stops.comes = inst
+		s.stops.comes, s.stops.deploys = inst, false
 	}
 	s.mu.Unlock()
 	if !stopped {
 		return nil
 	}
+	r.endLate(s, inst)
+	return errStoppedWait
+}
+
+// endLate ends inst, a version of s that a stop came too early for: whoever
+// stopped it goes on already.
+func (r *Runner) endLate(s *state, inst *instance) {
 	r.revoke(inst.token)
 	r.stopGen(inst, 2*time.Second)
-	r.live.letLooseGo(s.comp) // volumes.go: the stop came too early for it
-	return errStoppedWait
+	r.live.letLooseGo(s.comp) // volumes.go: he wants its volumes
 }
 
 // stoppedOf: a stop has found inst, and ends it.
