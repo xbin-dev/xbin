@@ -101,6 +101,18 @@ pub fn transport() -> QuicTransportConfig {
         .build()
 }
 
+/// A custom relay's URL without its path. A setting may have one
+/// ("https://relay.example.org/relay"): iroh up to 1.4 looked for the relay
+/// at the root all the same, newer ones look under the path, where there is
+/// nothing and every phone would be cut off.
+fn relay_url(raw: &str) -> Result<RelayUrl, String> {
+    RelayUrl::from_str(raw)
+        .map_err(|e| e.to_string())
+        .and_then(|u| u.join("/").map_err(|e| e.to_string()))
+        .map(RelayUrl::from)
+        .map_err(|e| format!("relay url {raw:?}: {e}"))
+}
+
 /// The endpoint builder for a relay mode: N0's preset for n0; Minimal plus
 /// exactly the one custom relay (token, QUIC address discovery) for
 /// custom; Minimal on loopback with no relay for disabled (tests).
@@ -108,9 +120,7 @@ pub fn builder(relay: &Relay) -> Result<iroh::endpoint::Builder, String> {
     match relay.mode.as_str() {
         "n0" => Ok(Endpoint::builder(presets::N0)),
         "custom" => {
-            let url = RelayUrl::from_str(&relay.url)
-                .map_err(|e| format!("relay url {:?}: {e}", relay.url))?;
-            let mut cfg = RelayConfig::from(url);
+            let mut cfg = RelayConfig::from(relay_url(&relay.url)?);
             if !relay.token.is_empty() {
                 cfg = cfg.with_auth_token(relay.token.clone());
             }
@@ -194,7 +204,7 @@ impl Server {
 
     fn home_relay(&self) -> Option<RelayUrl> {
         if self.relay.mode == "custom" {
-            return RelayUrl::from_str(&self.relay.url).ok();
+            return relay_url(&self.relay.url).ok();
         }
         self.ep
             .home_relay_status()
@@ -737,6 +747,22 @@ mod tests {
             VERSION.ends_with(&format!("+iroh{pin}")),
             "{VERSION}, {pin}"
         );
+    }
+
+    #[test]
+    fn relay_urls_are_the_relays_root() {
+        for (set, want) in [
+            ("https://relay.example.org", "https://relay.example.org/"),
+            ("https://relay.example.org/", "https://relay.example.org/"),
+            (
+                "https://relay.example.org/relay",
+                "https://relay.example.org/",
+            ),
+            ("http://127.0.0.1:3340/a/b/", "http://127.0.0.1:3340/"),
+        ] {
+            assert_eq!(relay_url(set).unwrap().as_str(), want, "{set}");
+        }
+        assert!(relay_url("relay.example.org").is_err());
     }
 
     /// An app of today and this sidecar agree on the post-quantum hybrid;

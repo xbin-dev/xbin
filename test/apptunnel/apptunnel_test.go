@@ -874,6 +874,13 @@ func TestTunnelCustomRelay(t *testing.T) {
 	if id := ph2.current(); id != e.DeviceID {
 		t.Fatalf("back with the right token: %q", id)
 	}
+
+	// a relay set with a path (iroh up to 1.4 left it out, so somebody's
+	// settings may have one) is the relay at its root
+	r.put(map[string]any{"enabled": false})
+	r.put(map[string]any{"enabled": true, "relay": map[string]string{"mode": "custom", "url": url + "/relay"}})
+	r.d.Must(t, "POST", "/api/xbin/app-tunnel/relay-tokens", map[string]string{"action": "set-current", "token": token}, 200)
+	r.waitRunning(func(v view) bool { return v.RelayConnected && strings.HasPrefix(v.HomeRelay, url) })
 }
 
 // An xbind as a release builds it, the sidecar embedded: extracted to a
