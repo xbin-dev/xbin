@@ -5,11 +5,11 @@ package resenc
 // the view taken from under him, and nobody would name him. Each goes with
 // its last caller.
 //
-//	Hold, Ensure, Touch, Expire → Use, Held.Release, Held.Drop
-//	Unmount                     → Exclude
-//	UnmountIdle                 → CloseIdle, WatchIdle
-//	Encrypted                   → Made
-//	AtMountLimit                → LastFailure
+//	Hold, Ensure, Touch → Use, Held.Release, Held.Drop
+//	Unmount             → Exclude
+//	UnmountIdle         → CloseIdle, WatchIdle
+//	Encrypted           → Made
+//	AtMountLimit        → LastFailure
 
 import (
 	"errors"
@@ -66,16 +66,6 @@ func (m *Manager) Touch(scopeKey, name string) bool {
 	}
 	vol.used, vol.view.shared = m.now(), true
 	return true
-}
-
-// Expire ends a mounted view's idle clock at once, unless something holds it:
-// a view mounted for one pass only is then due at the next UnmountIdle.
-func (m *Manager) Expire(scopeKey, name string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if vol := m.volumes[scopeKey+"/"+name]; vol != nil && len(vol.holds) == 0 {
-		vol.used = time.Time{}
-	}
 }
 
 // UnmountIdle unmounts every user partition's view that nobody holds and

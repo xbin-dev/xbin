@@ -295,6 +295,13 @@ before this ships (§14.2). Non-`main` mounts must never be placed outside
 
 ### 3.6 Mounting and sealing
 
+> **Since 2026-12-30** a volume is mounted by whoever uses it, and only while he
+> does and for a while after, `main`'s as every other: `internal/resenc` counts,
+> `internal/broker/volumes.go` says who gets which. `MountEncrypted` is gone,
+> the spawn hold mounts nothing, and a `cap:containers` change stops whoever has
+> a volume in the old mode first (`volumemode.go`). The rest of this section is
+> as it was built.
+
 - **`main`'s volumes mount as today.** `MountEncrypted` mounts every
   file-backed resource of `D(S, main)` at provision, unseal and
   `cap:containers` changes (`resources.go:65`; `broker.go:219`, `:227`,

@@ -692,25 +692,11 @@ func TestPartitionsSmoke(t *testing.T) {
 		if r.Status != 503 || !strings.Contains(string(r.Body), "too many people's instances of "+psTile) {
 			t.Errorf("dave past the cap: %d %s", r.Status, r)
 		}
-		// I2: the gate mounted dave's volumes for that start (his first: it
-		// initialized them), and a start turned away lets them go at the
-		// disk monitor's next pass (45 s) instead of after the idle hour
+		// a start that is turned away makes and mounts nothing (I2)
 		dk := util.PartitionKey("dave", e.uid(t, "dave"))
-		if _, err := os.Stat(filepath.Join(e.partDir(psTile, dk), "fs", "files", "gocryptfs.conf")); err != nil {
-			t.Errorf("dave's refused start never reached his volumes (the case this checks): %v", err)
+		if _, err := os.Stat(filepath.Join(e.partDir(psTile, dk), "fs")); err == nil || psVolumeProcs(dk) != 0 {
+			t.Errorf("dave's refused start made his volumes (%v), and %d gocryptfs serve them", err, psVolumeProcs(dk))
 		}
-		// … even though a sandbox started meanwhile keeps a copy of their
-		// mounts: the owner's terminal, whose recursive workspace bind
-		// carries them in. Unmounting them in xbind's namespace alone left
-		// their gocryptfs serving that copy until the terminal ended (I2)
-		term := w2OpenTerm(t, d, psPlain, xbindtest.H("X-Test-Case", "caps"))
-		if out, _ := term.run(t, "grep -c '/"+dk+"/fs/' /proc/self/mountinfo", time.Minute); out == "0" {
-			t.Log("the disk monitor unmounted dave's volumes before the terminal started: no copy to pin them this run")
-		}
-		xbindtest.Eventually(t, 2*time.Minute, "dave's volumes unmounted after his refused start", func() (bool, string) {
-			n := psVolumeProcs(dk)
-			return n == 0, fmt.Sprintf("%d gocryptfs processes of his partition", n)
-		})
 		if w := e.who(t, "/api/"+psTile+"/who", e.fr(t, psTile, "alice")); w.Boot != boots["alice"] {
 			t.Errorf("alice's instance changed (boot %s → %s) under the cap", boots["alice"], w.Boot)
 		}
@@ -718,11 +704,28 @@ func TestPartitionsSmoke(t *testing.T) {
 		if w := e.who(t, "/api/"+psTile+"/who", e.fr(t, psTile, "dave")); w.Env != "user:dave" {
 			t.Errorf("dave after the cap was cleared: %+v", w)
 		}
-		// his start mounted them again: one gocryptfs per volume, never a
-		// second beside one the terminal kept alive
+		// his start mounted them: one gocryptfs for each volume
 		vols, _ := filepath.Glob(filepath.Join(e.partDir(psTile, dk), "fs", "*", "gocryptfs.conf"))
 		if n := psVolumeProcs(dk); len(vols) == 0 || n != len(vols) {
 			t.Errorf("dave's %d volumes run %d gocryptfs processes", len(vols), n)
+		}
+		// They go a while after his instance, even though a sandbox that
+		// started meanwhile keeps a copy of their mounts: the owner's terminal,
+		// whose recursive workspace bind carries them in. Unmounting them in
+		// xbind's namespace alone left their gocryptfs serving that copy until
+		// the terminal ended (I2). His next start mounts them anew, never a
+		// second gocryptfs beside one that such a copy keeps.
+		term := w2OpenTerm(t, d, psPlain, xbindtest.H("X-Test-Case", "caps"))
+		if out, _ := term.run(t, "grep -c '/"+dk+"/fs/' /proc/self/mountinfo", time.Minute); out == "0" {
+			t.Error("the terminal carries no copy of dave's mounts: the check below would pass vacuously")
+		}
+		d.Must(t, "POST", "/api/xbin/partitions/stop", map[string]string{"tile": psTile, "partition": "user:dave"}, 200, e.as("dave")...)
+		xbindtest.Eventually(t, 2*time.Minute, "dave's volumes unmounted after his instance", func() (bool, string) {
+			n := psVolumeProcs(dk)
+			return n == 0, fmt.Sprintf("%d gocryptfs processes of his partition", n)
+		})
+		if w := e.who(t, "/api/"+psTile+"/who", e.fr(t, psTile, "dave")); w.Env != "user:dave" || psVolumeProcs(dk) != len(vols) {
+			t.Errorf("dave again: %+v, with %d gocryptfs for %d volumes", w, psVolumeProcs(dk), len(vols))
 		}
 		// with no number set memory decides, by what the instances take: read
 		// from their processes once they have settled, and not the 96 MB of a
@@ -960,6 +963,10 @@ func TestPartitionsSmoke(t *testing.T) {
 		if r := e.mode(t, "bob", sw(map[string]any{"confirm": psTile})); r.Status != 403 {
 			t.Errorf("bob (a reader) switches: %d %s", r.Status, r)
 		}
+		// all three run, so that all of the tile's volumes are mounted
+		e.who(t, "/api/"+psTile+"/who") // the global instance
+		e.who(t, "/api/"+psTile+"/who", e.fr(t, psTile, "bob"))
+		tokens["alice"] = e.who(t, "/api/"+psTile+"/who", e.fr(t, psTile, "alice")).Token
 		old := xbindtest.H("Authorization", "Bearer "+tokens["alice"])
 		volumes := func() []string { // the tile's volumes' gocryptfs: main's and people's
 			return append(e.gocryptfs("data/resources-enc/apps~pt/"), e.gocryptfs("data/resources-enc/.partitions/apps~pt/")...)

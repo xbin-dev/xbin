@@ -21,6 +21,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -172,6 +173,20 @@ func (b *Broker) writeScopeData(bw *backup.Writer, scopePath string, scope *regi
 		k, err := b.resKeys(resTarget{Scope: scopePath, Name: name}, util.MainDeployment)
 		if err != nil {
 			return err
+		}
+		if fileBackedType(res.Type) {
+			// STAND-IN until step0/vol-acts is merged: main's volumes aren't
+			// mounted by themselves any more, and this read them where they were.
+			if made, err := b.resenc.Made(k.DirKey, k.Name); err != nil {
+				return err
+			} else if !made {
+				continue
+			}
+			held, err := b.resenc.Use(resenc.Volume{Label: k.FSLabel, ScopeKey: k.DirKey, Name: k.Name, SingleTenant: b.resSingleTenant(scopePath, res.Type), AsMounted: true}, "a backup", 0, nil)
+			if err != nil {
+				return fmt.Errorf("%s can't be mounted to be archived: %w", name, err)
+			}
+			defer held.Release()
 		}
 		switch res.Type {
 		case "sqlite":

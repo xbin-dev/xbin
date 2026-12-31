@@ -48,7 +48,8 @@ plan (D110):
   under home dirs, `/mnt`, `/media`, `/tmp` and `/run/user/<uid>`, so every
   gocryptfs mount under `/opt/xbin/workspace/.xbin/resenc/` fails
   `fusermount3: mount failed: Permission denied` and the tiles using
-  file-backed resources stay held. Where AppArmor is on and the profile has
+  file-backed resources don't start (xbind's log says so from the unseal on: it
+  tries one mount there). Where AppArmor is on and the profile has
   its `include if exists <local/fusermount3>` hook, the system installer
   owns one marked block in `/etc/apparmor.d/local/fusermount3`:
 
@@ -72,7 +73,7 @@ plan (D110):
   further FUSE mount once the server has `mount_max` of them
   (`/etc/fuse.conf`, openSUSE's `/etc/fuse3.conf`; 1,000 where it doesn't
   say), everybody's counted. Each
-  encrypted volume of a tile is one (a sandbox's root isn't: it is mounted
+  encrypted volume in use is one (a sandbox's root isn't: it is mounted
   inside the sandbox). The installer appends `mount_max = 20000` where the
   file has none or a lower one (its last one counts), and `user_allow_other`,
   which container stores need. It keeps a higher number, -1 (no limit) and
@@ -209,8 +210,8 @@ terminal.
 | `/dev/net/tun` | the egress relay / terminal internet scope | no component egress, no terminal internet |
 | cgroup v2 | per-component limits/accounting | non-fatal; limits unavailable |
 | `/dev/kvm` usable by the xbind user (the `kvm` group) + the bundle's `firecracker`, `vmlinux`, `xbin-vmagent`, `mkfs.erofs` | VM sandboxes (D89; the installer turns them on where no policy exists, D110) | VMs run emulated instead (D90: the bundle's `qemu-system-x86_64` + blobs and `vhost-device-vsock`; much slower), or report "unavailable" with the reason when those are missing too; everything else unchanged |
-| AppArmor's `fusermount3` profile (Ubuntu) allowing `<workspace>/.xbin/resenc/**/` | encrypted resources (gocryptfs mounts) | `fusermount3: mount failed: Permission denied` — tiles using `filesystem`/`sqlite`/`blob` resources stay held; the system installer writes the rule (above), xbind's error names it |
-| `mount_max` in `/etc/fuse.conf` (1,000 where it isn't set) | encrypted resources: each volume is a FUSE mount | at the limit the tile whose volume comes next is held and says so; the system installer sets 20,000 (above), `bx doctor` says when it is near |
+| AppArmor's `fusermount3` profile (Ubuntu) allowing `<workspace>/.xbin/resenc/**/` | encrypted resources (gocryptfs mounts) | `fusermount3: mount failed: Permission denied` — tiles using `filesystem`/`sqlite` resources don't start and say so when they are used, `blob` calls answer 503; the system installer writes the rule (above), xbind's error names it |
+| `mount_max` in `/etc/fuse.conf` (1,000 where it isn't set) | encrypted resources: each volume in use is a FUSE mount | at the limit the tile whose volume comes next doesn't start and says so; the system installer sets 20,000 (above), `bx doctor` says when it is near |
 | `fs.inotify.max_user_watches=524288` | watching every workspace dir | rescans silently miss changes; the #1 support issue — `bx doctor` checks it |
 
 ## Network posture
@@ -353,7 +354,9 @@ checkpoints, extracted trees and kept builds count against a 10 GiB per-tile
 quota ([/docs/isolation.md](/docs/isolation.md)).
 
 Other env: `XBIN_VAULT_PASSPHRASE`, `XBIN_SDK_PATH`, `XBIN_BIN` (where `bx`
-lives), `XBIN_FUSE_OVERLAYFS`, `XBIN_GOCRYPTFS`, `XBIN_LIMIT_MEM` (per-tile
+lives), `XBIN_FUSE_OVERLAYFS`, `XBIN_GOCRYPTFS`, `XBIN_VOLUME_IDLE` (how long an
+encrypted volume stays mounted once nobody uses it; default 5 minutes, and an
+hour for one made before v0.3.107), `XBIN_LIMIT_MEM` (per-tile
 memory cap), `XBIN_SESSION_IDLE_TTL`/`XBIN_SESSION_MAX_TTL` (login session
 windows; default 12h idle / 30d absolute), `XBIN_SANDBOX_DEBUG=1` (init step
 trace when a sandbox dies before its entrypoint).

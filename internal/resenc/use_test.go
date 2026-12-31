@@ -720,6 +720,15 @@ func TestMade(t *testing.T) {
 			t.Errorf("%s/%s: made %v, %v; want %v, an answer %v", c.scope, c.name, made, err, c.made, c.says)
 		}
 	}
+	// one that somebody makes between the two looks is a yes
+	r.OnStep(func(at string) {
+		if at == "made: no settings yet" {
+			r.use(resenc.Volume{Label: "apps~x/new", ScopeKey: "apps~x", Name: "new"}, "apps/x").Release()
+		}
+	})
+	if made, err := r.Made("apps~x", "new"); !made || err != nil {
+		t.Errorf("made while it is asked: made %v, %v", made, err)
+	}
 	if os.Getuid() == 0 {
 		return // root reads what it may not
 	}

@@ -695,7 +695,8 @@ panel's tile-wide **Non-primary access** table does both):
   lan-ingress interface slots, a net bound to a provider tile, and a
   workspace-level filesystem or sqlite resource on a workspace-scope tile. A
   provider makes a custom role clampable by declaring
-  `implies: {"<role>": ["reader"]}`.
+  `implies: {"<role>": ["reader"]}`. (`main` keeps such a file resource while
+  another deployment is the primary; the two work on the same files then.)
 - **What that costs, plainly.** llm-gw runs completions for `writer`, so an
   LLM-using tile's non-primary deployments can list models but can't run a
   turn. The agent tile reaches its sandbox managers through a custom role,

@@ -50,7 +50,7 @@ func (st *State) wirePartitionRunner() {
 	}
 	run.PartitionLoweredFor = brk.PartitionLowered
 	run.PartitionIdleFor = func(tile string) time.Duration { return st.Sealed.Limits(tile).IdleStop }
-	run.PartitionTurnedAway = brk.IdlePartitionVolumes // the hold check above mounted them for a start admission refused (I2)
+	run.PartitionTurnedAway = brk.IdlePartitionVolumes // their volumes go with an instance that is put out (I2)
 	run.PartitionVolumes = brk.PartitionVolumes        // what serves them counts as the person's instance's
 	brk.SetPartitionRoom(run.PartitionRoom)
 	brk.SetPartitionRunner(run.PartitionRunning, run.StopPartitions, st.Auth.RevokePartitionInstances)

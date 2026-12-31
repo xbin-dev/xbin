@@ -12,7 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -28,20 +27,8 @@ import (
 // seal detaches the view, the holder lets go, the gocryptfs exits, and
 // the seal answers nil.
 func TestSealEndsAVolumeInUse(t *testing.T) {
-	bin := os.Getenv("XBIN_GOCRYPTFS")
-	if fi, err := os.Stat(bin); bin == "" || err != nil || fi.Mode()&0o111 == 0 {
-		t.Skip("XBIN_GOCRYPTFS names no gocryptfs binary: skipping the FUSE test")
-	}
-	if _, err := os.Stat("/dev/fuse"); err != nil {
-		t.Skip("/dev/fuse absent: skipping the FUSE test")
-	}
 	b, f := newNSBroker(t)
-	root := b.Reg.Root
-	b.resenc = resenc.New(root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	if err := b.UnsealOrInit("namespace-pass"); err != nil {
-		t.Fatal(err)
-	}
+	realGocryptfs(t, b)
 	cpDev := nsCheckpoint(t, calDevScope)
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": cpDev})
 	cal, _ := b.Reg.Component(fxCalendar)
@@ -49,11 +36,8 @@ func TestSealEndsAVolumeInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.DeploymentEnv(v, "dev")
+	defer startOf(t, b, fxCalendar, v, "dev", "").Release()
 	const dirKey = ".deployments/apps~calendar/dev/fs"
-	if !b.resenc.Mounted(dirKey, "db") {
-		t.Skip("dev's db volume didn't mount: no FUSE mount allowed here?")
-	}
 	mnt := b.resenc.MountDir(dirKey, "db")
 	held, err := os.Create(filepath.Join(mnt, "db.sqlite"))
 	if err != nil {

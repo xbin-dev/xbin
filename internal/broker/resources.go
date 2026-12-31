@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -15,7 +17,9 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
+	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -40,10 +44,11 @@ import (
 // the namespace of the deployment that follows the work tree: main's here,
 // and a deployment beyond main's through its declared set, which is read
 // from its code when asked. A namespace beyond main has nothing to
-// provision on disk: its kv file is made by its first write and its volumes
-// on their first use (08-data §3.6, §3.7). A resource no longer declared is
-// kept: nothing here removes data. A checkpoint that is about to start gets
-// what it declares before main's record names it (PrepareStart).
+// provision on disk: its kv file is made by its first write (08-data §3.7).
+// Volumes, main's as everybody's, are made and mounted by who first uses them
+// (volumes.go), never here. A resource no longer declared is kept: nothing
+// here removes data. A checkpoint that is about to start gets what it declares
+// before main's record names it (PrepareStart).
 func (b *Broker) Provision() {
 	b.provisionMain("", b.Reg.Workspace().Resources)
 	for scope, sm := range b.Reg.Scopes() {
@@ -59,7 +64,6 @@ func (b *Broker) Provision() {
 		}
 		b.provisionMain(scope, res)
 	}
-	b.MountEncrypted() // mount any (new) encrypted file resources when unsealed
 }
 
 // EnvFor is installed into the runner: resource env for a component instance.
@@ -75,38 +79,29 @@ func (b *Broker) Provision() {
 // path.
 func (b *Broker) EnvFor(c *registry.Component) []string {
 	dep := b.viewDeployment(c)
+	vols, _ := b.volumesOf(c, dep, "") // the folders it has (a person's are at the same paths); one that makes no volume ends its start
 	var env []string
 	for _, u := range c.Manifest.Uses {
 		rt, res, ok := b.envTarget(c, dep, u.Target)
-		if !ok {
+		if !ok || !b.versionHolds(c, rt) {
 			continue
-		}
-		if _, granted := b.grantedRole(c.Path, rt.String()); !granted {
-			if _, granted = b.ownUse(c.Path, c.CodeRoot, rt); !granted {
-				continue
-			}
-		}
-		if backendBound(res.Type) && rt.Scope == c.Scope && dep == util.MainDeployment && !b.recordMainHanded(rt, res.Type) {
-			continue // main's binds are these paths: its volume is recorded as the backend's first, or not handed
 		}
 		key := "XBIN_RES_" + envName(rt.Name)
 		switch {
-		case res.Type == "filesystem" && rt.Scope == c.Scope:
-			// A rw directory the backend owns — XBIN_RES_<N> is the DIR path
-			// (put a db, files, a cache… anything). xbind binds it rw. When
-			// encrypted this is the decrypted gocryptfs mount (resenc).
-			if p := b.fsResPath(rt.Scope, rt.Name, false); p != "" {
+		case backendBound(res.Type):
+			// A rw directory the backend owns: XBIN_RES_<N> is the DIR path (put
+			// a db, files, a cache… anything), the decrypted view that
+			// HoldVolumes mounts and the runner binds. `sqlite` is a convenience
+			// over `filesystem`: XBIN_RES_<N> points at a .sqlite FILE in that
+			// dir. Another scope's is deliberately not shared; the owning scope
+			// should expose an API (docs/resources.md).
+			if i := slices.IndexFunc(vols, func(v volumeUse) bool { return v.rt == rt }); i >= 0 {
+				p := vols[i].path
+				if res.Type == "sqlite" {
+					p = filepath.Join(p, rt.Name+".sqlite")
+				}
 				env = append(env, key+"="+p)
 			}
-		case res.Type == "sqlite" && rt.Scope == c.Scope:
-			// Convenience over `filesystem`: XBIN_RES_<N> points at a .sqlite
-			// FILE in that dir (the dir is still what's bound rw).
-			if p := b.fsResPath(rt.Scope, rt.Name, true); p != "" {
-				env = append(env, key+"="+p)
-			}
-		case res.Type == "filesystem" || res.Type == "sqlite":
-			// Cross-scope direct filesystem is deliberately not shared; the
-			// owning scope should expose an API (docs/resources.md).
 		default:
 			env = append(env, key+"="+rt.String())
 		}
@@ -332,20 +327,24 @@ func (b *Broker) apiKVDelete(w http.ResponseWriter, r *http.Request) {
 // --- blob ------------------------------------------------------------------
 
 // blobAccess parses /blob/{res-target}/{path...} and authorizes, answering
-// the decrypted volume of the data namespace the caller reaches (reachRes)
-// and the blob's path in it, clean and slash-separated ("" for the volume
-// itself). A volume beyond main mounts on its first use; one nothing ever
-// wrote answers "" for every request but a PUT, which reads as empty and
-// creates nothing (08-data §3.6, §3.7). A held namespace answers 503 before
-// anything mounts; a writer holds its write gate until release (nsEnter). A
-// volume a backend had bound — ever mounted as a filesystem or sqlite
-// resource — answers 409 (blobKindRefusal).
+// the volume of the data namespace the caller reaches (reachRes), open, and
+// the blob's path in it, clean and slash-separated ("" for the volume itself).
+// The request has the volume until release: it isn't unmounted for idleness
+// however long an answer takes, and an act that needs it waits. A volume that
+// nothing ever wrote answers "" for every request but a PUT, which reads as
+// empty and creates nothing (08-data §3.6, §3.7). A held namespace answers 503
+// before anything mounts. A writer has its write gate until release too
+// (nsEnter), and takes it first, as an act does: the other way round each
+// would wait for the other. A volume a backend had bound — ever handed out as
+// a filesystem or sqlite resource — answers 409 (blobKindRefusal).
 //
-// The volume is xbind's path; what is in it is not: a backend that had it
-// bound, or anything re-typed from a filesystem resource, may have left
-// links, FIFOs and directories there. Each handler opens rel beneath the
-// volume following no link (blobfs.go), never by the joined path.
-func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string) (dir, rel string, release func(), ok bool) {
+// vol names the folder by the descriptor it was opened on: what is written
+// there never lands on the disk in plain, beside a view that a seal took. What
+// is in it is not xbind's: a backend that had it bound, or anything re-typed
+// from a filesystem resource, may have left links, FIFOs and directories
+// there. Each handler opens rel beneath the volume following no link
+// (blobfs.go), never by the joined path.
+func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string) (vol, rel string, release func(), ok bool) {
 	rest := strings.Trim(r.PathValue("rest"), "/")
 	p := auth.PrincipalOf(r)
 	probe := rest
@@ -366,48 +365,24 @@ func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string)
 				server.WriteError(w, http.StatusNotFound, err.Error(), "/docs/resources.md")
 				return "", "", nil, false
 			}
-			if !b.quotaOK(w, k.quotaKey(), want) || !b.nsAvailableID(w, ra.nsID()) {
+			if !b.quotaOK(w, k.quotaKey(), want) {
 				return "", "", nil, false
 			}
-			held := b.holdPartitionVolume(k) // before it mounts: never unmounted as idle under the request
-			if k.NS != "" && b.encryptionReady() {
-				if !b.resenc.Encrypted(k.DirKey, k.Name) && r.Method != http.MethodPut {
-					held()
-					return "", rel, func() {}, true // never written: reads as empty, creates nothing
-				}
-				if ra.who != nil && b.notePartitionNS(ra.nsID(), *ra.who) != nil {
-					held()
-					server.WriteError(w, http.StatusInternalServerError, "the partition's data namespace can't be recorded", "/docs/partitions.md")
-					return "", "", nil, false
-				}
-				b.ensureVolume(k, ra.rt.Scope, ra.res.Type)
-			}
-			// blob is always an encrypted gocryptfs mount; refuse until it's up
-			// (vault sealed / gocryptfs missing) so we never read or write plaintext
-			// into the bare mountpoint.
-			if !b.fsReady(k) {
-				held()
-				server.WriteError(w, http.StatusServiceUnavailable, "resource unavailable — vault sealed or encryption not ready", "/docs/auth.md")
-				return "", "", nil, false
-			}
-			if msg := b.blobKindRefusal(k, ra.rt); msg != "" {
-				held()
-				server.WriteError(w, http.StatusConflict, msg, "/docs/resources.md")
-				return "", "", nil, false
-			}
-			base := b.resMount(k, false) // decrypted gocryptfs mount
-			_, clean, err := util.SafeJoin(base, rel)
+			_, clean, err := util.SafeJoin("/", rel)
 			if err != nil {
-				held()
 				server.WriteError(w, http.StatusBadRequest, "bad path")
 				return "", "", nil, false
 			}
-			release, ok := b.nsEnterReach(w, ra, want)
+			gate, ok := b.nsEnterReach(w, ra, want)
 			if !ok {
-				held()
 				return "", "", nil, false
 			}
-			return base, clean, func() { release(); held() }, true
+			vol, done, ok := b.blobVolume(w, r, ra, k)
+			if !ok {
+				gate()
+				return "", "", nil, false
+			}
+			return vol, clean, func() { done(); gate() }, true
 		}
 		i := strings.LastIndex(probe, "/")
 		if i < 0 {
@@ -417,6 +392,63 @@ func (b *Broker) blobAccess(w http.ResponseWriter, r *http.Request, want string)
 	}
 	server.WriteError(w, http.StatusNotFound, "no such blob resource", "/docs/resources.md")
 	return "", "", nil, false
+}
+
+// blobVolume has ra's volume, of keys k, mounted for request r until done, and
+// answers a path to it ("": nothing was ever written to it, and r writes
+// nothing). ok false: the refusal is written, 503 whenever the volume can't be
+// had, never an answer that says there is nothing in it.
+func (b *Broker) blobVolume(w http.ResponseWriter, r *http.Request, ra reach, k resKeys) (vol string, done func(), ok bool) {
+	no := func(why string, err error) (string, func(), bool) {
+		if why != "" {
+			slog.Error("resource encryption: "+why, "res", k.FSLabel, "err", err)
+		}
+		server.WriteError(w, http.StatusServiceUnavailable, "resource unavailable — vault sealed or encryption not ready", "/docs/auth.md")
+		return "", nil, false
+	}
+	if !b.encryptionReady() {
+		return no("", nil)
+	}
+	switch made, err := b.resenc.Made(k.DirKey, k.Name); {
+	case err != nil:
+		return no("whether a blob volume was ever made can't be said", err)
+	case !made && r.Method != http.MethodPut:
+		return "", func() {}, true
+	}
+	who := "a download"
+	if r.Method == http.MethodPut {
+		who = "an upload"
+	}
+	v := resenc.Volume{Label: k.FSLabel, ScopeKey: k.DirKey, Name: k.Name, AsMounted: true}
+	h, err := b.resenc.Use(v, who, 0, func() error { return b.volumeAdmits(ra.nsID()) })
+	if underAct(err) { // it began meanwhile
+		w.Header().Set("Retry-After", nsRetryAfter)
+		server.WriteError(w, http.StatusServiceUnavailable, err.Error(), "/docs/protocol.md")
+		return "", nil, false
+	} else if err != nil {
+		return no("", nil) // (a mount that failed is in the log)
+	}
+	switch typ := b.volumeType(k); {
+	case backendBound(typ):
+		h.Release()
+		server.WriteError(w, http.StatusConflict, blobKindWords(typ, ra.rt), "/docs/resources.md")
+		return "", nil, false
+	case typ == "" && !b.recordHanded(k, ra.rt.Scope, ra.res.Type):
+		h.Release()
+		return no("", nil)
+	}
+	root, err := h.Root()
+	if err != nil {
+		h.Release()
+		return no("a blob volume can't be opened", err)
+	}
+	defer root.Close()
+	dir, err := root.Open(".")
+	if err != nil {
+		h.Release()
+		return no("a blob volume can't be opened", err)
+	}
+	return fsutil.PathOf(dir), func() { _ = dir.Close(); h.Release() }, true
 }
 
 func (b *Broker) apiBlobGet(w http.ResponseWriter, r *http.Request) {

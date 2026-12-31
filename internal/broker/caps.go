@@ -58,9 +58,15 @@ func (b *Broker) capChanged(tile, capTarget string) {
 // workspace/org policy row, a permission set, a tile's transfer to a new
 // owner — and each of those mutations ends in usersEvent, which calls this.
 // It is stateless, so it repeats for a row that stays stripped; the hook is
-// idempotent (stopping a tile with nothing running is a no-op).
+// idempotent (stopping a tile with nothing running is a no-op). A ceiling
+// that takes cap:containers, or gives it back, also changes how volumes are
+// mounted (volumemode.go).
 func (b *Broker) capSweep() {
-	if b.OnCapChange == nil || b.Reg == nil {
+	if b.Reg == nil {
+		return
+	}
+	b.modesChanged()
+	if b.OnCapChange == nil {
 		return
 	}
 	type key struct{ tile, capTarget string }

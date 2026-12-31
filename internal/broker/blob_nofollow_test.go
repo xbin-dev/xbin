@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
-	"github.com/xbin-dev/xbin/internal/resenc"
 )
 
 // The blob plane and what is in a volume (the sweep of 2026-11-27, C2). A
@@ -42,9 +41,7 @@ func newBlobFx(t *testing.T) *blobFx {
 	fx.token = filepath.Join(fx.root, ".xbin", "token")
 	fx.outside = filepath.Join(fx.root, "data", "outside")
 	nsWrite(t, fx.root, map[string]string{".xbin/token": "OWNER-TOKEN", "data/outside/victim": "VICTIM"})
-	if !b.fsReady(fx.keys(t, "pics")) || !b.fsReady(fx.keys(t, "files")) {
-		t.Fatal("fixture: apps/calendar's volumes aren't mounted")
-	}
+	useMain(t, b) // the tests put files into the views by their paths
 	return fx
 }
 
@@ -290,7 +287,7 @@ func TestBlobSwapRace(t *testing.T) {
 
 // retype declares apps/calendar's resource name as typ in its scope.json —
 // what the tile's writers can do from a terminal — and lets xbind see it
-// (a rescan and its provision).
+// (a rescan and its provision). No backend is started for it.
 func (fx *blobFx) retype(t *testing.T, name, typ string) {
 	t.Helper()
 	p := filepath.Join(fx.root, "apps", "calendar", "scope.json")
@@ -317,6 +314,18 @@ func (fx *blobFx) retype(t *testing.T, name, typ string) {
 	if got := fx.b.resType(fxCalendar, name); got != typ {
 		t.Fatalf("fixture: %s is a %q after the rescan, want %q", name, got, typ)
 	}
+}
+
+// starts has apps/calendar's backend start once, and end: it is handed what
+// its scope declares then.
+func (fx *blobFx) starts(t *testing.T) {
+	t.Helper()
+	c, _ := fx.b.Reg.Component(fxCalendar)
+	h, err := fx.b.HoldVolumes(c, "", "", fxCalendar, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Release()
 }
 
 // covers C2 (sweep 2026-11-27) — the attack as a tile writer does it: the
@@ -351,9 +360,10 @@ func TestBlobRetypedVolumeRefused(t *testing.T) {
 }
 
 // covers C2 (sweep 2026-11-27) — the record of a volume's type, each way:
-// a blob re-declared as a filesystem resource is one from then on (its
-// backend may write it), so declared a blob again it is refused; sqlite
-// and filesystem are both a backend's, and the blob plane is unaffected by
+// a blob re-declared as a filesystem resource is one once its backend has had
+// it (and may have written it), so declared a blob again it is refused; one
+// that no backend started with meanwhile is a blob still. sqlite and
+// filesystem are both a backend's, and the blob plane is unaffected by
 // a change between them. A volume with no record — every volume before
 // this fix — takes the type it is declared with now, and is recorded so;
 // a record of a volume since removed and made again (another
@@ -365,11 +375,19 @@ func TestBlobVolumeTypeRecord(t *testing.T) {
 	}
 	fx.retype(t, "pics", "filesystem")
 	fx.retype(t, "pics", "blob")
+	if code, body := fx.call(t, "GET", "res:apps/calendar/pics/a.txt", ""); code != 200 || body != "A" {
+		t.Errorf("a blob that was declared a filesystem resource for a moment, and no backend had it: %d %s", code, body)
+	}
+	fx.retype(t, "pics", "filesystem")
+	fx.starts(t)
+	fx.retype(t, "pics", "blob")
 	if code, body := fx.call(t, "GET", "res:apps/calendar/pics/a.txt", ""); code != http.StatusConflict || !strings.Contains(body, "filesystem") {
-		t.Errorf("a blob that was a filesystem resource meanwhile: %d %s, want 409", code, body)
+		t.Errorf("a blob that was a backend's filesystem resource meanwhile: %d %s, want 409", code, body)
 	}
 	fx.retype(t, "files", "sqlite")
+	fx.starts(t)
 	fx.retype(t, "files", "filesystem")
+	fx.starts(t)
 	if got := fx.b.volumeType(fx.keys(t, "files")); got != "filesystem" && got != "sqlite" {
 		t.Errorf("files recorded as %q after filesystem → sqlite → filesystem", got)
 	}
@@ -379,7 +397,6 @@ func TestBlobVolumeTypeRecord(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(fx.root, "data", "resource-types")); err != nil {
 		t.Fatal(err)
 	}
-	fx.b.Provision()
 	if code, body := fx.call(t, "GET", "res:apps/calendar/pics/a.txt", ""); code != 200 || body != "A" {
 		t.Errorf("a volume with no record, declared a blob: %d %q", code, body)
 	}
@@ -389,6 +406,7 @@ func TestBlobVolumeTypeRecord(t *testing.T) {
 
 	// a record of another volume at the same keys (removed, made again)
 	fx.retype(t, "pics", "filesystem")
+	fx.starts(t)
 	diriv := filepath.Join(fx.b.resenc.CipherDir(k.DirKey, k.Name), "gocryptfs.diriv")
 	if err := os.WriteFile(diriv, []byte("another volume.."), 0o400); err != nil {
 		t.Fatal(err)
@@ -440,26 +458,13 @@ func TestSeedBlobRefusesABackendsVolume(t *testing.T) {
 // and no FIFO, and a PUT over a link replaces it. The record names the
 // volume by its gocryptfs.diriv.
 func TestBlobRealVolume(t *testing.T) {
-	bin := os.Getenv("XBIN_GOCRYPTFS")
-	if fi, err := os.Stat(bin); bin == "" || err != nil || fi.Mode()&0o111 == 0 {
-		t.Skip("XBIN_GOCRYPTFS names no gocryptfs binary: skipping the FUSE test")
-	}
-	if _, err := os.Stat("/dev/fuse"); err != nil {
-		t.Skip("/dev/fuse absent: skipping the FUSE test")
-	}
 	b, _ := newNSBroker(t)
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	if err := b.UnsealOrInit("namespace-pass"); err != nil {
-		t.Fatal(err)
-	}
+	realGocryptfs(t, b)
+	useMain(t, b)
 	fx := &blobFx{b: b, root: b.Reg.Root}
 	fx.token = filepath.Join(fx.root, ".xbin", "token")
 	fx.outside = filepath.Join(fx.root, "data", "outside")
 	nsWrite(t, fx.root, map[string]string{".xbin/token": "OWNER-TOKEN", "data/outside/victim": "VICTIM"})
-	if !b.resenc.Mounted(fx.keys(t, "files").DirKey, "files") || !b.resenc.Mounted(fx.keys(t, "pics").DirKey, "pics") {
-		t.Skip("the volumes didn't mount: no FUSE mount allowed here?")
-	}
 	raw, err := os.ReadFile(filepath.Join(fx.root, "data", "resource-types", "apps~calendar", "files.json"))
 	if err != nil || !strings.Contains(string(raw), `"type":"filesystem"`) || strings.Contains(string(raw), `"volume":""`) {
 		t.Errorf("files' record: %s %v — want filesystem, named by its diriv", raw, err)

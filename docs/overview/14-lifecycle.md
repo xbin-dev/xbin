@@ -554,9 +554,10 @@ Two rules connect this system to the vault barrier
 
 - **A tile whose encrypted state is inaccessible does not spawn.**
   `EncryptionHold` is composed into the runner's spawn gate alongside the
-  lifecycle state: a sealed vault (kv values undecodable) or an unmounted
-  encrypted file resource holds the backend rather than letting it run
-  against missing or ciphertext data.
+  lifecycle state: a sealed vault (kv values undecodable, volumes that can't be
+  mounted) holds the backend rather than letting it run against missing or
+  ciphertext data. A start mounts the file resources it gets before anything
+  runs, and is refused where one can't be.
 - **Backups and restores refuse while sealed** — both directions need the
   decrypted view, and every archive is sealed under a backup key the vault's
   data key wraps (§Sealed archives). Unseal first; the error says exactly

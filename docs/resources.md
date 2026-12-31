@@ -71,11 +71,27 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
 
 - **If encryption can't run, the resource is unavailable — never plaintext.** A
   component that uses a `filesystem`/`sqlite`/`blob`/`kv` resource is **held**
-  (won't spawn) while the vault is sealed, gocryptfs is missing or the
-  resource's mount failed, and `kv`/`blob` API calls return `503`. A call
-  to a held component's backend answers `502` naming the resource and the
-  cause ("component apps/x is held: it uses the encrypted resource
-  res:apps/x/db, and …"). Everything resumes on unseal.
+  (won't spawn) while the vault is sealed or gocryptfs is missing, and
+  `kv`/`blob` API calls return `503`. A call to a held component's backend
+  answers `502` naming the resource and the cause ("component apps/x is held:
+  it uses the encrypted resource res:apps/x/db, and …"). Everything resumes on
+  unseal. Where a `filesystem` or `sqlite` resource of its own can't be
+  mounted, a start of the component answers the same, a version that runs
+  goes on, and the next request tries again: it works once the cause is gone,
+  and nobody has to save or restart anything. A `blob` that can't be mounted
+  holds nobody; the calls for it answer `503`.
+- **A volume is mounted while something uses it**, and for five minutes after:
+  while a backend or a tile sandbox runs that has it, and while a blob is read
+  or written or a backup is made. Neither unsealing the vault nor saving a file
+  mounts one. A tile that nobody used for a while so answers its first request
+  a little later, by the time its volumes take to mount (about a twentieth of a
+  second). A volume made before v0.3.107 takes longer, and stays mounted for an
+  hour. `XBIN_VOLUME_IDLE` sets another time for all of them, or keeps what was
+  mounted once until the vault is sealed ([config.md](/docs/config.md)).
+- **The decrypted views are xbind's.** They are mounted under the workspace's
+  `.xbin/resenc/` while they are in use, and the rest of the time there is no
+  folder. A script on the server that wants a tile's files asks the tile for
+  them, or takes them from a [backup](/docs/overview/14-lifecycle.md).
 - **Sealing ends every decrypted view.** The components using one are
   stopped first. A view that something still has then (a backup or a blob
   download reads a file in it, a sandbox hasn't ended) is detached at once,
@@ -87,9 +103,10 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   gocryptfs mounts through `fusermount3`, whose AppArmor profile allows FUSE
   mount points only under home dirs, `/mnt`, `/media` and `/tmp`. With the
   workspace elsewhere (the installer's `/opt/xbin/workspace`) every mount
-  fails, those components stay held, and xbind logs `resource encryption:
+  fails, those components don't start, and xbind logs `resource encryption:
   mount failed … fusermount3: mount failed: Permission denied` followed by
-  the fix. The system installer adds the rule for you (D110,
+  the fix. It logs it when the vault is unsealed, where it tries one mount of
+  its own. The system installer adds the rule for you (D110,
   [operations](/docs/overview/15-operations.md)); by hand, as root, for a
   workspace at `/srv/ws`:
 
@@ -103,25 +120,24 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   sudo apparmor_parser -r /etc/apparmor.d/fusermount3
   ```
 
-  then restart xbind (`sudo systemctl restart xbin`) so it mounts them now
-  rather than at its next reprovision.
-- **A server has a limit of FUSE mounts, and each volume is one.**
+  The tiles then work at their next request. xbind needn't be restarted.
+- **A server has a limit of FUSE mounts, and each mounted volume is one.**
   `fusermount3` refuses a user that isn't root another mount once the server
   has `mount_max` of them (`/etc/fuse.conf`, on openSUSE `/etc/fuse3.conf`),
-  everybody's counted: 1,000 where the file doesn't say. The tile whose volume
-  would come next is held and says "the server's limit of FUSE mounts is
-  reached: mount_max in /etc/fuse.conf". The system installer sets 20,000, at
-  an upgrade too, and keeps a higher number; for a user install root adds the
-  line once:
+  everybody's counted: 1,000 where the file doesn't say. At the limit xbind
+  closes the volumes that nobody has used for longest. Where all are in use, the
+  tile whose volume would come next doesn't start and says "the server's limit
+  of FUSE mounts is reached: mount_max in /etc/fuse.conf". The system installer
+  sets 20,000, at an upgrade too, and keeps a higher number; for a user install
+  root adds the line once:
 
   ```sh
   printf '\nmount_max = 20000\n' | sudo tee -a /etc/fuse.conf
   ```
 
-  The file is read at every mount: a volume that was refused is mounted at
-  xbind's next reprovision, when a tile's files change, or at once after a
-  restart. `bx doctor` and the admin console (runtime → resources) say how
-  near the limit is. An xbind that runs as root has none.
+  The file is read at every mount: a volume that was refused is mounted at the
+  tile's next request. `bx doctor` and the admin console (runtime → resources)
+  say how near the limit is. An xbind that runs as root has none.
 - **Backups are sealed.** `bx backup` reads the *decrypted* data and xbind
   seals every archive itself under a backup key the vault's data key wraps
   (AES-256-GCM), so the archiver tile only ever holds ciphertext; a plain
@@ -234,8 +250,8 @@ xbind records what each volume was mounted and handed to a backend as —
 before any backend gets a bind on it — in its own state
 (`data/resource-types/`, laid out as `data/resources-enc/` is; the record
 goes where its volume goes), never in the volume. A volume with no record —
-every volume before 2026-11-27 — takes the type it is declared with when
-it is next mounted.
+every volume before 2026-11-27 — takes the type it is declared with at the
+vault's next unseal, or where `main` doesn't declare it when it is next mounted.
 
 ## bus — cross-app reactivity
 
@@ -353,8 +369,8 @@ sandbox and backs it up.
 // component: { "uses": [{ "target": "res:apps/thing/store", "role": "writer" }] }
 ```
 
-Same-scope components get `XBIN_RES_STORE` = a **directory** path under
-`data/resources/`. **Write only inside it** — anywhere else is the backend's
+Same-scope components get `XBIN_RES_STORE` = a **directory** path.
+**Write only inside it** — anywhere else is the backend's
 throwaway overlay (lost on restart, not backed up).
 
 ```go
@@ -383,9 +399,14 @@ real I/O must refuse. So **filesystem resources of a scope holding
   scope's sandboxes — which already share the resource read-write — so
   reaching it *is* the access decision. Nothing outside the sandbox can see
   the decrypted view (the mountpoint sits under xbind's 0700 runtime dir).
-- **Same on-disk format.** Granting or revoking `cap:containers` just
-  remounts the store in the other mode; existing files keep working (files
-  written pre-grant appear with their real attributes).
+- **Same on-disk format.** Granting or revoking `cap:containers` changes how
+  the store is mounted, and existing files keep working (files written pre-grant
+  appear with their real attributes). A mount has one mode at a time, so
+  whatever has the scope's filesystem resources stops for it: the backend of
+  every tile of the scope, of each deployment and person, and the tile sandboxes
+  that mount one. The backends that ran start again at once, a moment later;
+  a sandbox keeps its state, and its manager starts it again. An org's policy
+  that takes `cap:containers` away does the same.
 
 Requirements (checked by `bx doctor`): the xbin-built gocryptfs (`make build`
 applies the patchset — a stock binary refuses with a pointed error, never a
@@ -548,12 +569,10 @@ What each partition sees:
   `data/resources-enc/.partitions/<scope>/<deployment>/<partition id>/`
   (its `kv.db`, `fs/<resource>/` per volume and `ns.json`, which names
   the person), beside the tile's own data, which keeps today's keys and is
-  the global instance's. Its volumes mount on first use and unmount, their
-  gocryptfs processes ending with them, once
-  nobody has used them for an hour while none of that person's instances
-  runs (and, like every volume, when the vault is sealed) — or within a
-  minute when the start that mounted them was turned away at the running
-  caps ([partitions.md](/docs/partitions.md) §How people's partitions run).
+  the global instance's. Its volumes are mounted while an instance of that
+  person runs or something else uses them, and for five minutes after, as every
+  volume is — or for half a minute at most when xbind stopped the instance to
+  make room ([partitions.md](/docs/partitions.md) §How people's partitions run).
 - **Other tiles' access** is today's grants: an unpartitioned tile, or the
   global instance of a partitioned one, reaches the tile's own (global's)
   data; a person's partition of another partitioned tile reaches that same

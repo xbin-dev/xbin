@@ -59,7 +59,7 @@ func newSeedFx(t *testing.T) *seedFx {
 	nsFakeVolumes(t, b)
 	f := &seedFx{nsFx: &nsFx{t: t, b: b, root: b.Reg.Root}, plane: plane}
 	plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
-	b.MountEncrypted()
+	useMain(t, b)
 	prevFree, prevRun := seedDiskFree, seedRun
 	seedDiskFree = func(string) (int64, int64) { return 900 << 30, 1000 << 30 }
 	seedRun = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {

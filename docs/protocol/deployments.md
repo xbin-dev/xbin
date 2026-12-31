@@ -789,10 +789,10 @@ that have a deployment of the same name.
 - Resource ids and `XBIN_RES_*` values are the same in every deployment, and
   file resources are bound at the same paths, so code that stores absolute
   paths keeps working. kv, blob and bus publish calls resolve in the caller's
-  deployment's data, with no wire change; volumes beyond `main` mount on
-  first use. A start whose code declares a file resource its deployment has
-  no data for fails with `no data namespace for <deployment>'s resource
-  XBIN_RES_<NAME>`.
+  deployment's data, with no wire change. A volume is made and mounted by
+  whoever first uses it, `main`'s too. A start whose code declares a file
+  resource its deployment has no data for fails with `no data namespace for
+  <deployment>'s resource XBIN_RES_<NAME>`.
 - What a checkpoint declares is made between a deploy's phases `build` and
   `swap`, before its backend starts; until the swap only that backend's own
   calls reach it. A deploy whose resources can't be made ends `failed` with

@@ -180,7 +180,7 @@ func (s sandboxMounts) ResourceMount(tile, res string) (tilesbx.MountSource, err
 }
 
 func (s sandboxMounts) HoldMount(tile, res, who string, wait time.Duration) (*resenc.Held, error) {
-	return s.b.StandInHoldMount(tile, res, who, wait) // (a stand-in: broker/holdvolumes_standin.go)
+	return s.b.HoldResourceMount(tile, res, who, wait)
 }
 
 type sandboxVault struct{ b *broker.Broker }

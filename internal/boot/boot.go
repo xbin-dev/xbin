@@ -581,6 +581,7 @@ func (st *State) stepBroker() error {
 		return err
 	}
 	brk.Settings = st.settings // the partitioned tiles' switches (D180), the store the server serves
+	brk.ProbeMounts = true     // a server that lets xbind mount nothing says so at the unseal, not at the first tile
 	brk.SetKernelUse(st.Run.KernelUse, st.kernelUnwatched)
 	// Tile deployments: the tile-life hooks (transfer, creation, leftovers)
 	// and the server's deployment questions answer from the plane.
@@ -770,7 +771,7 @@ func (st *State) stepProxy() error {
 		View: dp.View, Materialize: dp.Materialize, Prepare: brk.PrepareStart,
 		EnvFor:    func(c *registry.Component, dep string) []string { env, _ := brk.DeploymentEnv(c, dep); return env },
 		LimitsFor: dp.LimitsFor, Retained: dp.RetainedTrees}
-	run.HoldVolumes = brk.StandInHoldVolumes   // (a stand-in: broker/holdvolumes_standin.go)
+	run.HoldVolumes = brk.HoldVolumes          // its files and databases, mounted while it runs
 	run.AlwaysOnSwitched = dp.AlwaysOnSwitched // a non-primary deployment's alwaysOn switch (07-runtime §11)
 	// Approving a net:*/res:*/gpu:* grant restarts the caller so the new egress
 	// policy / resource env / GPU devices (all captured at spawn) take effect now:
@@ -782,10 +783,11 @@ func (st *State) stepProxy() error {
 	}
 	brk.Sealed = broker.SealedHooks{DataFormat: st.Sealed.DataFormat, RestoreRefusal: st.Sealed.RestoreRefusal} // backups of sealed components (D227)
 	brk.StopBackend = run.Stop                                                                                  // lifecycle: disabling stops the backend now
+	brk.PauseBackends = st.pauseBackends                                                                        // stopped, and what ran starts again (volumes.go)
 	brk.WakeBackends = run.WakeAlwaysOn
 	brk.BuildsWith = run.BuildsWith // whose code a tile's build takes: an access line's power rule (D246)
 	// A component may spawn only if enabled AND its encrypted tile state is
-	// currently accessible (vault unsealed + mounts up) — see plans/vault-data.md
+	// currently accessible (the vault unsealed) — see plans/vault-data.md
 	// — and its primary isn't paused by its partition mode (pending or
 	// invalid, plans/partitions/01 §2.3).
 	refused := func(comp string) string {

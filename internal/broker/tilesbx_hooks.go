@@ -22,8 +22,8 @@ import (
 //   - a removed tile's sandboxes are leftovers of its path (pathLeftovers);
 //   - sealing the vault stops every sandbox with a resource mounted before
 //     the views unmount, a cap:containers flip stops those of the scope
-//     before the remount, and a res: grant change re-checks the tile's
-//     running mounts (resenc_wire.go, broker.go's grantRestart);
+//     that have one mounted the old way (volumemode.go), and a res: grant
+//     change re-checks the tile's running mounts (broker.go's grantRestart);
 //   - diskmon counts sandbox bytes for disk pressure only, and tells the
 //     runtime when the disk is low (diskmon.go).
 
@@ -127,16 +127,11 @@ func (b *Broker) sandboxGrantChanged(g registry.Grant) {
 	}
 }
 
-// stopScopeMounts is the cap:containers flip's share: the scope's
-// filesystem resources are about to be remounted in another mode, so the
-// running sandboxes that mount one — their binds hold the old view — stop
-// first.
-func (b *Broker) stopScopeMounts(tile string) {
-	c, ok := b.Reg.Component(tile)
-	if !ok {
-		return
-	}
-	b.stopMountedSandboxes(func(scope string) bool { return scope == c.Scope },
+// stopScopeMounts is a change of mode's share (volumemode.go): the running
+// sandboxes that mount a resource of scope have it as it was mounted before,
+// and stop.
+func (b *Broker) stopScopeMounts(scope string) {
+	b.stopMountedSandboxes(func(s string) bool { return s == scope },
 		"its tile's scope changed how its resources are mounted (cap:containers): stopped, state kept — start it again")
 }
 

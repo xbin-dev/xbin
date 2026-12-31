@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -31,6 +30,7 @@ func recordExists(t *testing.T, b *Broker, k resKeys) bool {
 func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 	b, f := newNSBroker(t)
 	nsFakeVolumes(t, b)
+	useMain(t, b)
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
 	key := func(name, dep, pkey string) resKeys {
 		k, err := b.resKeysIn(resTarget{Scope: fxCalendar, Name: name}, dep, pkey)
@@ -112,23 +112,10 @@ func TestVolumeTypeRecordFollowsTheVolume(t *testing.T) {
 // again at the same keys is another volume — a new gocryptfs.diriv — so a
 // record of the old one, were it left, reads as none.
 func TestVolumeIdentityAfterReinit(t *testing.T) {
-	bin := os.Getenv("XBIN_GOCRYPTFS")
-	if fi, err := os.Stat(bin); bin == "" || err != nil || fi.Mode()&0o111 == 0 {
-		t.Skip("XBIN_GOCRYPTFS names no gocryptfs binary: skipping the FUSE test")
-	}
-	if _, err := os.Stat("/dev/fuse"); err != nil {
-		t.Skip("/dev/fuse absent: skipping the FUSE test")
-	}
 	b, _ := newNSBroker(t)
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	if err := b.UnsealOrInit("namespace-pass"); err != nil {
-		t.Fatal(err)
-	}
+	realGocryptfs(t, b)
+	useMain(t, b)
 	k, _ := b.resKeys(resTarget{Scope: fxCalendar, Name: "files"}, util.MainDeployment)
-	if !b.resenc.Mounted(k.DirKey, k.Name) {
-		t.Skip("the volume didn't mount: no FUSE mount allowed here?")
-	}
 	old, err := os.ReadFile(b.volumeTypePath(k))
 	if err != nil || b.volumeType(k) != "filesystem" || b.volumeID(k) == "" {
 		t.Fatalf("fixture: %s %v %q", old, err, b.volumeID(k))
