@@ -832,7 +832,8 @@ func TestAPartitionsResetUnderADownload(t *testing.T) {
 }
 
 // A backup has one person's volumes mounted at a time, however many there are,
-// and leaves none. It left all of them for ten minutes.
+// and leaves none. Everybody's were up by its end, and stayed until the disk
+// monitor's next round.
 func TestABackupMountsOnePersonAtATime(t *testing.T) {
 	quickActs(t)
 	f := newPartBk(t)
