@@ -157,6 +157,8 @@ func cmdRestorePartition(args []string) error {
 	if s, _ := out["vaultSkipped"].(string); s != "" {
 		fmt.Fprintln(os.Stderr, "bx: "+s)
 	}
+	lacks, _ := out["unreadable"].(string)
+	notRestored{Unreadable: lacks}.warn()
 	return nil
 }
 
