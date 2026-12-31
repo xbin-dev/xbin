@@ -220,29 +220,41 @@ func nsVolume(dirKey string) (scope, dep string, ok bool) {
 	return scope, parts[1], ok
 }
 
+// sealStops is how long a seal waits for who it told to stop, before it takes the
+// views. A stop has an end of its own, but it can be that of a start which waits
+// for a mount on a drive that hangs, a minute and more; everybody else's files
+// would stay readable for as long. A variable, for tests.
+var sealStops = 20 * time.Second
+
 // SealResources stops the components that depend on file resources and unmounts
 // every decrypted view, so a sealed vault leaves only ciphertext on disk. Called
 // from the seal API after the barrier is sealed. A tile stops when any of its
 // deployments addresses a file-backed volume; StopBackend stops every
 // deployment of it. The tile sandboxes with a resource mounted are stopped
 // too, and waited for, before the views go: a sandbox's bind would keep one
-// alive (tilesbx_hooks.go). A view still in use then is detached and its
-// gocryptfs ended (resenc.UnmountAll); one that would not end is the
+// alive (tilesbx_hooks.go). A view still in use then (sealStops) is detached and
+// its gocryptfs ended (resenc.UnmountAll); one that would not end is the
 // error, logged here and answered by the seal (resourcesError).
 func (b *Broker) SealResources() error {
 	if b.resenc == nil {
 		return nil
 	}
-	b.sealSandboxes()
+	var stops sync.WaitGroup // all at once: each may take some seconds to end
+	stops.Go(b.sealSandboxes)
 	if b.StopBackend != nil {
-		var stopped sync.WaitGroup // all at once: each may take some seconds to end
 		for _, c := range b.Reg.Components() {
 			_, deps := b.deploymentsOf(c.Path)
 			if slices.ContainsFunc(deps, func(dep string) bool { return b.componentUsesFileRes(c, dep) }) {
-				stopped.Go(func() { b.StopBackend(c.Path) })
+				stops.Go(func() { b.StopBackend(c.Path) })
 			}
 		}
-		stopped.Wait()
+	}
+	stopped := make(chan struct{})
+	go func() { stops.Wait(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(sealStops):
+		slog.Warn("vault seal: a backend or a tile sandbox takes long to stop: its files are taken from it")
 	}
 	if err := b.resenc.UnmountAll(); err != nil {
 		slog.Error("vault seal: a resource's decrypted view could not be ended", "err", err)
