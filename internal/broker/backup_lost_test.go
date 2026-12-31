@@ -309,7 +309,7 @@ func TestAnUndecodableValueIsLeftOut(t *testing.T) {
 		}
 	}
 	f.b.barrier.Seal()
-	if _, err := f.b.dumpKV(f.key("dev", "events"), func(key string) { t.Errorf("sealed: %s is left out", key) }); err == nil {
+	if _, err := f.b.dumpKV(map[string]resKeys{"events": f.key("dev", "events")}, func(_, key string) { t.Errorf("sealed: %s is left out", key) }); err == nil {
 		t.Error("sealed: no error")
 	}
 }

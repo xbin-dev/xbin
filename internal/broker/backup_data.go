@@ -142,21 +142,23 @@ func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 			return fmt.Errorf("%s: %w", v.what, b.hostErr(err))
 		}
 	}
-	kv := map[string]map[string]string{}
-	for _, name := range slices.Sorted(maps.Keys(d.declared)) {
-		if d.declared[name].Type != "kv" {
+	kvs := map[string]resKeys{}
+	for name, res := range d.declared {
+		if res.Type != "kv" {
 			continue
 		}
 		k, err := b.resKeysIn(resTarget{Scope: d.id.scope, Name: name}, d.id.dep, d.id.pkey)
 		if err != nil {
 			return err
 		}
-		if d.id.pkey != "" {
-			defer b.usePartitionKV(k.NS)() // the idle close leaves it meanwhile
-		}
-		if kv[name], err = b.dumpKV(k, func(key string) { bw.Lacks(backup.KVPrefix + name + "/" + key) }); err != nil {
-			return fmt.Errorf("%s: %w", b.volumeWords(k.volume()), err)
-		}
+		kvs[name] = k
+	}
+	if d.id.pkey != "" {
+		defer b.usePartitionKV(nsFolder(d.id))() // the idle close leaves it meanwhile
+	}
+	kv, err := b.dumpKV(kvs, func(name, key string) { bw.Lacks(backup.KVPrefix + name + "/" + key) })
+	if err != nil {
+		return err
 	}
 	if len(kv) == 0 {
 		return nil
@@ -165,31 +167,46 @@ func (b *Broker) writeData(bw *backup.Writer, d *archiveData) error {
 	return bw.File(backup.KVName, 0o644, j)
 }
 
-// dumpKV reads every key of one kv resource's bucket into {key:
-// base64(value)}. A value that doesn't decrypt is left out, and lost is told its
-// key. (It ended main's dump: the archive lacked every key after it, too, and
-// said nothing. For the others it was the end of the backup.)
-func (b *Broker) dumpKV(k resKeys, lost func(key string)) (map[string]string, error) {
-	out := map[string]string{}
-	db, err := b.kvDB(k, false)
-	if err != nil {
-		return nil, err
+// dumpKV reads the kv resources of one namespace, whose keys are ks by their
+// names: name → {key: base64(value)}. All of them as they are at one moment, for
+// they are in one file: an act on the data waits for whoever has a volume of it,
+// and a tile that has kv alone holds none. So a restore that came between two of
+// them would have left one from before it in the archive and one from after. A
+// value that doesn't decrypt is left out, and lost is told its key. (It ended
+// main's dump: the archive lacked every key after it, too, and said nothing. For
+// the others it was the end of the backup.)
+func (b *Broker) dumpKV(ks map[string]resKeys, lost func(name, key string)) (map[string]map[string]string, error) {
+	out := map[string]map[string]string{}
+	var db *bolt.DB
+	for name, k := range ks {
+		var err error
+		if db, err = b.kvDB(k, false); err != nil { // (the same for each)
+			return nil, fmt.Errorf("%s: %w", b.volumeWords(k.volume()), err)
+		}
+		out[name] = map[string]string{}
 	}
 	return out, kvView(db, func(tx *bolt.Tx) error {
-		bk := tx.Bucket([]byte(k.Bucket))
-		if bk == nil {
-			return nil
-		}
-		return bk.ForEach(func(key, v []byte) error {
-			switch pv, err := b.decodeKV(k.KVLabel, append([]byte(nil), v...)); {
-			case errors.Is(err, vault.ErrSealed):
-				return err // they all are, for now
-			case err != nil:
-				lost(string(key))
-			default:
-				out[string(key)] = base64.StdEncoding.EncodeToString(pv)
+		for _, name := range slices.Sorted(maps.Keys(ks)) {
+			k := ks[name]
+			bk := tx.Bucket([]byte(k.Bucket))
+			if bk == nil {
+				continue
 			}
-			return nil
-		})
+			err := bk.ForEach(func(key, v []byte) error {
+				switch pv, err := b.decodeKV(k.KVLabel, append([]byte(nil), v...)); {
+				case errors.Is(err, vault.ErrSealed):
+					return err // they all are, for now
+				case err != nil:
+					lost(name, string(key))
+				default:
+					out[name][string(key)] = base64.StdEncoding.EncodeToString(pv)
+				}
+				return nil
+			})
+			if err != nil {
+				return fmt.Errorf("%s: %w", b.volumeWords(k.volume()), err)
+			}
+		}
+		return nil
 	})
 }
