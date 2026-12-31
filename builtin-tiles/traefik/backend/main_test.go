@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,7 +89,8 @@ func TestStaticConfig(t *testing.T) {
 func TestDynamicConfig(t *testing.T) {
 	routes := []route{{Host: "a.example.com", Component: "apps/a", Slot: "web"}, {Host: "b.example.com", Component: "apps/b", Slot: "web"}}
 	got := dynamicConfig(routes, settings{}, "http://127.0.0.1:8080")
-	want := "[http.services.xbin.loadBalancer]\n" +
+	want := "[http.routers.ready]\n  rule = \"Host(`ready.xbin.invalid`)\"\n  entryPoints = [\"web\"]\n  service = \"noop@internal\"\n\n" +
+		"[http.services.xbin.loadBalancer]\n" +
 		"  [[http.services.xbin.loadBalancer.servers]]\n    url = \"http://127.0.0.1:8080\"\n\n" +
 		"[http.routers.r0]\n  rule = \"Host(`a.example.com`)\"\n  entryPoints = [\"websecure\"]\n  service = \"xbin\"\n  [http.routers.r0.tls]\n    certResolver = \"le\"\n\n" +
 		"[http.routers.r0_http]\n  rule = \"Host(`a.example.com`)\"\n  entryPoints = [\"web\"]\n  service = \"xbin\"\n  middlewares = [\"to-https\"]\n\n" +
@@ -101,8 +104,8 @@ func TestDynamicConfig(t *testing.T) {
 	if strings.Contains(plain, "websecure") || strings.Contains(plain, "to-https") || !strings.Contains(plain, "entryPoints = [\"web\"]") {
 		t.Errorf("--noTls must route :80 only, no redirect:\n%s", plain)
 	}
-	if empty := dynamicConfig(nil, settings{}, "http://x"); strings.Contains(empty, "to-https") {
-		t.Errorf("no routes ⇒ no redirect middleware:\n%s", empty)
+	if empty := dynamicConfig(nil, settings{}, "http://x"); strings.Contains(empty, "to-https") || !strings.Contains(empty, readyHost) {
+		t.Errorf("no routes ⇒ no redirect middleware, and the ready route:\n%s", empty)
 	}
 	// one tile under several hostnames (xbind D79): a router — and so a
 	// certificate — per host, all to the same xbind door
@@ -112,5 +115,30 @@ func TestDynamicConfig(t *testing.T) {
 		if !strings.Contains(multi, want) {
 			t.Errorf("two hostnames of one tile: missing %q in\n%s", want, multi)
 		}
+	}
+}
+
+// Traefik listens before it has read its routes, and answers every host with
+// its 404 meanwhile: the tile isn't up until the ready route is there.
+func TestServesOnceTheRoutesAreThere(t *testing.T) {
+	routes := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != readyHost {
+			t.Errorf("a tile's site is asked: %s", r.Host)
+		}
+		if routes {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	defer func(a string) { webAddr = a }(webAddr)
+	webAddr = srv.Listener.Addr().String()
+	if serves("") {
+		t.Error("up with no route read")
+	}
+	if routes = true; !serves("") {
+		t.Error("not up with the routes read")
 	}
 }

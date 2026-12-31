@@ -176,6 +176,7 @@ func staticConfig(dir string, s settings) string {
 // tile's public paths, so a rogue config here can't reroute anything.
 func dynamicConfig(routes []route, s settings, forwardURL string) string {
 	var b strings.Builder
+	fmt.Fprintf(&b, "[http.routers.ready]\n  rule = \"Host(`%s`)\"\n  entryPoints = [\"web\"]\n  service = \"noop@internal\"\n\n", readyHost)
 	fmt.Fprintf(&b, "[http.services.xbin.loadBalancer]\n")
 	fmt.Fprintf(&b, "  [[http.services.xbin.loadBalancer.servers]]\n    url = %q\n\n", forwardURL)
 	for i, r := range routes {
@@ -319,8 +320,8 @@ func reconcile(ctx context.Context) {
 	}
 }
 
-// awaitTraefik returns once traefik serves the certificates that are there, or
-// ctx ends. As soon as this backend answers, a visitor's connection comes: the
+// awaitTraefik returns once traefik has its routes and serves the certificates
+// that are there, or ctx ends. As soon as this backend answers, a visitor's connection comes: the
 // one that started the tile, or the next after a change to it. Traefik listens
 // before it has read its routes, and gives a certificate of its own meanwhile,
 // which browsers warn of, or none.
@@ -342,14 +343,30 @@ func awaitTraefik(ctx context.Context) {
 	}
 }
 
-// serves: traefik answers, with host's own certificate where it has one.
+// readyHost is a route that traefik answers by itself (418). It reads the
+// file with the routes as one, so where this one is, all are: until then every
+// host gets its 404. No tile is asked, for that would start it.
+const readyHost = "ready.xbin.invalid"
+
+var webAddr = "127.0.0.1:80" // (a test's own)
+
+// serves: traefik has its routes, and host's own certificate where it has one.
 func serves(host string) bool {
+	r, err := http.NewRequest("GET", "http://"+webAddr+"/", nil)
+	if err != nil {
+		return false
+	}
+	r.Host, r.Close = readyHost, true
+	res, err := (&http.Client{Timeout: time.Second}).Do(r)
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusTeapot {
+		return false
+	}
 	if host == "" || st.withoutTLS() {
-		c, err := net.DialTimeout("tcp", "127.0.0.1:80", time.Second)
-		if err != nil {
-			return false
-		}
-		return c.Close() == nil
+		return true
 	}
 	// (whether it is a good one is the visitor's to say, not whether it is served)
 	c, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", "127.0.0.1:443", &tls.Config{ServerName: host, InsecureSkipVerify: true})
