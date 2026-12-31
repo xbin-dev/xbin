@@ -24,6 +24,15 @@ unauthenticated route here counts failures against the login throttle
 - Signatures: **ECDSA with SHA-256**, encoded as **ASN.1 DER**
   (CryptoKit: `signature.derRepresentation`), base64url. A raw `r‖s`
   signature (`rawRepresentation`, WebCrypto's form) is refused.
+- **A second key** beside it, one per workspace too: **ML-DSA-65** (FIPS 204),
+  generated in the Secure Enclave (`SecureEnclave.MLDSA65.PrivateKey`, from
+  iOS 26 on) with the same access control. It is for the day a P-256
+  signature is no longer enough. The app makes it at its first sign-in, not
+  at enrollment, and never lets a sign-in fail for it (§3). Its public key
+  (1952 bytes) and signature (3309 bytes, an empty context) go in FIPS 204's
+  encodings (CryptoKit: `publicKey.rawRepresentation`, `signature(for:)`),
+  base64url. The P-256 key signs for it (§4, `proof`): xbind takes a second
+  key on the first key's word alone.
 
 ## 2. Enrollment
 
@@ -131,11 +140,16 @@ POST /login/device/challenge
   404  unknown device — it was removed (or never enrolled here): enroll again
 ```
 
-Sign `message` (§4) with the enclave key (this is the Face ID prompt), then:
+Sign `message` (§4) with the enclave key (this is the Face ID prompt), the
+same bytes with the second key, and with the first key again what says that
+the second is this device's (§4), all on the same `LAContext`: one prompt for
+the three. Then:
 
 ```
 POST /login/device
-{"deviceId": "dev-…", "nonce": "<nonce as received>", "signature": "<der>"}
+{"deviceId": "dev-…", "nonce": "<nonce as received>", "signature": "<der>",
+ "mldsa65": {"publicKey": "<the second key>", "signature": "<its signature>",
+             "proof": "<der, the first key's>"}}                                (optional)
 → 200 {"token": "…", "tokenType": "Bearer",
        "user": {"id", "name", "role"},
        "deviceId": "dev-…",
@@ -150,6 +164,28 @@ POST /login/device
 
 The nonce is consumed by the first `POST /login/device` naming it, success or
 not. Ask for a fresh challenge per attempt; don't cache one.
+
+**`mldsa65`.** The app sends it with every sign-in, to any xbind: an older one
+ignores it. The key goes along each time, so nothing has to be registered: the
+device row keeps the SHA-256 of the key its last such sign-in came with, `GET
+/devices` then says `mldsa65: true`, and the audit line which keys signed
+(`keys=p256+mldsa65`). xbind takes the key only with `proof`, the P-256
+key's signature over the second key's message (§4). Without it whoever can
+change a sign-in on its way, a proxy that ends TLS for one, could put a key of
+their own beside a signature they can't make, and it would be the device's key
+on the day the second one counts.
+
+**It is the P-256 signature that lets a device in, and it is enough.** A
+sign-in without `mldsa65`, or with one that doesn't verify or has no good
+`proof`, goes through, and what xbind knows of the device's second key stays
+as it was: the
+app may be from before it or have been put back to such a version, the second
+key may be lost, or it couldn't sign without a prompt of its own. xbind says
+so in its log when it knows a second key of that device. A device that made a
+new one is known by the new one from then on. So the second key makes nothing
+safer yet: who can sign with the P-256 key signs in, and can name a second
+key. It is there so that P-256 alone can be refused one day, for the devices
+that have one by then.
 
 **SSO-only accounts.** For an account whose only way in is SSO — a
 non-admin in a workspace with password sign-in disabled, or, whenever SSO is
@@ -178,6 +214,17 @@ xbin-device-login-v1\n<origin>\n<deviceId>\n<nonce>
   address a login request arrives on.
 - `deviceId` — as returned at enrollment.
 - `nonce` — the challenge string exactly as received (base64url, 43 chars).
+
+**The second key's message** is what the P-256 key signs for `mldsa65.proof`
+(ECDSA with SHA-256, ASN.1 DER, as above): the same bytes and two more lines,
+
+```
+xbin-device-login-v1\n<origin>\n<deviceId>\n<nonce>\nxbin-device-second-key-v1\n<digest>
+```
+
+`digest` is the SHA-256 of the second key's 1952 bytes, base64url without
+padding (43 chars). It has the sign-in's nonce in it, so it is good for that
+sign-in alone, and six lines, so it is never taken for a sign-in's message.
 
 ## 5. In-app sign-in (before a device exists)
 
@@ -240,8 +287,9 @@ POST /login/ticket
   view). The device stays
   enrolled; removing it is `DELETE /api/xbin/devices/<deviceId>`.
 - The device list: `GET /api/xbin/devices` → `{"devices": [{"id", "name",
-  "platform", "origin", "created", "lastUsed", "lastIP", "current"}]}`
-  (`current`: the device this session signed in with).
+  "platform", "origin", "created", "lastUsed", "lastIP", "current",
+  "mldsa65"?}]}` (`current`: the device this session signed in with;
+  `mldsa65`: its second key is known, §3).
 
 **Opening a page of the workspace signed in (a chrome tile).** Only a
 device-key session (§3) may do this — not the §5 password/SSO session:
@@ -311,6 +359,15 @@ SHA-256(message) (hex)
 signature (ASN.1 DER, base64url)
   MEUCIBivy2f2ukCTylHbrik4FnmCw9rGMMivDcsqDMYb5YjHAiEA1o7xq4pOOITOwO4bUHKXsLICRr2_E2ey7sm8tvcGi54
 ```
+
+**The second key's part** is in the app's copy of the vector alone (its
+signature is 4,412 characters): `mldsa65` in `native/ios/Packages/XbinCore/
+Tests/XbinCoreTests/Resources/device-login-v1.json` has the key's 32-byte
+seed, its public key, a signature over the same message (the deterministic
+variant: ML-DSA made again from the seed gives the same bytes), the digest
+xbind keeps, the second key's message (`proofMessage`) and the P-256 key's
+signature over it (`proof`; randomized: verify it)
+(`TestDeviceLoginSecondKeyVector`).
 
 Checks a client test should make: its message builder produces those bytes
 (hash matches); `P256.Signing.PublicKey(derRepresentation:)` of the SPKI

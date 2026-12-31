@@ -35,6 +35,16 @@ public enum DeviceLogin {
         return Data((domain + "\n" + origin + "\n" + deviceId + "\n" + nonce).utf8)
     }
 
+    /// The line that begins what ``secondKeyMessage(_:publicKey:)`` adds.
+    public static let secondKeyDomain = "xbin-device-second-key-v1"
+
+    /// The bytes the P-256 key signs for its second key (device-login.md
+    /// §4): the sign-in's `message`, then that line and the key's SHA-256.
+    /// It is the first key's word that the second is this device's.
+    public static func secondKeyMessage(_ message: Data, publicKey: Data) -> Data {
+        message + Data("\n\(secondKeyDomain)\n\(Base64URL.encode(Data(SHA256Hex.digest(publicKey))))".utf8)
+    }
+
     /// The bytes the device signs, for `server`.
     public static func message(server: ServerOrigin, deviceId: String, nonce: String) throws -> Data {
         try message(origin: server.origin, deviceId: deviceId, nonce: nonce)

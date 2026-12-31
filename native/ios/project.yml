@@ -96,6 +96,7 @@ targets:
     sources:
       - path: NotificationService
       - path: Shared/PushCrypto.swift
+      - path: Shared/PushSecret.swift
       - path: Shared/Keychain.swift
       - path: Shared/AgentNoticeStore.swift
       - path: Shared/AgentNoticeDraw.swift
@@ -125,6 +126,7 @@ targets:
     sources:
       - path: Widgets
       - path: Shared/Keychain.swift
+      - path: Shared/PushSecret.swift
     dependencies:
       - package: XbinAgent
     settings:

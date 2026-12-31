@@ -677,9 +677,11 @@ func TestFitAndLinks(t *testing.T) {
 	if err != nil || len(pt) > maxPlain {
 		t.Fatalf("fit: %d bytes, %v", len(pt), err)
 	}
-	env, _ := Seal(mustEphemeral().PublicKey().Bytes(), pt)
-	if len(env.CT) > 3200 {
-		t.Fatalf("sealed ct %d characters — over the relay's limit", len(env.CT))
+	for _, secret := range [][]byte{nil, fixed("fit", 32)} { // with a secret as without: not a byte more
+		env, _ := Seal(mustEphemeral().PublicKey().Bytes(), secret, pt)
+		if len(env.CT) > 3200 {
+			t.Fatalf("sealed ct %d characters — over the relay's limit", len(env.CT))
+		}
 	}
 	var p Payload
 	_ = json.Unmarshal(pt, &p)

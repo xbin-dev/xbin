@@ -219,7 +219,9 @@ since libcurl here has no WebSockets; `APPLIVE_WORKSPACE=<dir>` adds a file
 change → the open tile's reload), the web ticket through its "Continue as"
 page to a cookie session (or its fallback), minting a code that enrolls a
 second device, a tile page by frame token, push
-registration and device removal. Before touching an app file,
+registration, the secret pushes are sealed with (and, with a relay that
+spools, `APPLIVE_RELAY` and `APPLIVE_RELAY_SPOOL`, notifications opened with
+it), the second sign-in key and device removal. Before touching an app file,
 `swiftc -frontend -parse <file>` at least catches syntax errors here; for
 `App/Terminal`, `native/tools/term-stubcheck/run.sh` (and `--sdk-27-1`)
 type-checks the whole directory against stubs, as the renderer's stubcheck
@@ -2440,7 +2442,10 @@ plans/push-diagnostics.md's app part; native/spec/push.md §4.3:
 - **`Shared/PushReceived.swift`** (the app and the extension) — the record
   in the shared Keychain group, one item per writer (`nse`, `app`), and
   `PushUnseal` (the extension's opening, with its reason; Debug's in-app
-  draw uses it). **`App/Push/PushDiagnostics.swift`** — the permission read
+  draw uses it). **`Shared/PushSecret.swift`** — the secrets of a workspace
+  in the push key ring, when the app makes another (`PushManager.
+  maintainSecret`) and how many it keeps (native/spec/push.md §1.1).
+  **`App/Push/PushDiagnostics.swift`** — the permission read
   (every start, foreground and Settings visit), `cameToFront` (Apple asked
   again once allowed), Apple's refusal kept, Register again, the app's
   receipts (`here`, `removed`, `opened`, `dismissed`). **`App/Model/PushHealth.swift`** —

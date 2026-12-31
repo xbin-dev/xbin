@@ -355,7 +355,7 @@ func TestInboxClearPayloadFits(t *testing.T) {
 		t.Fatalf("payload: %s", pt)
 	}
 	k, _ := ecdh.X25519().GenerateKey(nil)
-	env, err := Seal(k.PublicKey().Bytes(), pt)
+	env, err := Seal(k.PublicKey().Bytes(), nil, pt)
 	if err != nil || len(env.CT) > 3200 {
 		t.Fatalf("sealed: %d %v", len(env.CT), err)
 	}

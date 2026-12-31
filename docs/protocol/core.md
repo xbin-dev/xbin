@@ -150,7 +150,8 @@ POST /login/device/challenge     {deviceId} → {nonce, expires}: a single-
                                  (60 s; docs/auth.md §Device login). 404:
                                  no such device (revoked — enroll again).
                                  Throttled
-POST /login/device               {deviceId, nonce, signature} → {token,
+POST /login/device               {deviceId, nonce, signature, mldsa65?:
+                                 {publicKey, signature, proof}} → {token,
                                  tokenType:"Bearer", user:{id,name,role},
                                  deviceId, expiresIdle, expiresMax}
                                  (unix seconds): signature = the device
@@ -159,7 +160,20 @@ POST /login/device               {deviceId, nonce, signature} → {token,
                                  "xbin-device-login-v1\n" + origin + "\n" +
                                  deviceId + "\n" + nonce, origin being the
                                  one the device enrolled with
-                                 (native/spec/device-login.md). Opens a
+                                 (native/spec/device-login.md). mldsa65:
+                                 the device's second, post-quantum key
+                                 (ML-DSA-65, 1952 bytes) and its signature
+                                 over the same bytes, base64url; proof:
+                                 the P-256 key's signature (ASN.1 DER,
+                                 base64url) over those bytes +
+                                 "\nxbin-device-second-key-v1\n" +
+                                 base64url(SHA-256(publicKey)), its word
+                                 that the key is the device's. Kept as
+                                 the device's (GET /devices → mldsa65)
+                                 only with a good proof; missing or wrong
+                                 it refuses nothing, and the P-256
+                                 signature alone lets the device in.
+                                 Opens a
                                  human session used as Authorization:
                                  Bearer — the same principal and TTLs as a
                                  browser session (Via "device"). 401: nonce

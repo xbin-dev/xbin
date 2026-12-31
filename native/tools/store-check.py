@@ -220,7 +220,7 @@ except OSError as e:
 # notification's picture. NoticeFetch is the one request the extension makes —
 # a GET of a link that is its own credential, at the workspace's own address,
 # no redirect followed — and the only file that may name URLSession.
-nse_allowed = {"NotificationService", "Shared/NoticePictures.swift", "Shared/NoticeFetch.swift", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
+nse_allowed = {"NotificationService", "Shared/NoticePictures.swift", "Shared/NoticeFetch.swift", "Shared/PushCrypto.swift", "Shared/PushSecret.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
                "Shared/PushDraw.swift", "Shared/PushReceived.swift", "Shared/NoticeCategories.swift",
                "Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift"}
 try:

@@ -64,7 +64,7 @@ final class InboxModel {
     func learn() async -> Bool? {
         if stands == true { return true }
         if !asked {
-            guard let j = try? await workspace.auth.json(APIRequest("GET", PushAPI.registrations)) else { return nil }
+            guard let j = try? await workspace.auth.json(PushManager.shared.look(workspace.id)) else { return nil }
             pushFeatures = PushAPI.features(j)
             asked = true
         }

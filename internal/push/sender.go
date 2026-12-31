@@ -260,7 +260,7 @@ func (d *sender) fanOut(n note) {
 			skipped = append(skipped, bad)
 			continue
 		}
-		env, err := Seal(pub, pt)
+		env, err := Seal(pub, dev.secret(), pt)
 		if err != nil {
 			d.failed.Add(1)
 			d.noteErr("seal: " + err.Error())

@@ -41,7 +41,7 @@ struct AgentSessionTransport: AgentTransport {
 struct EnclaveKeyStore: DeviceKeyStore {
     func createKey(workspace: String) async throws -> Data { Data() }
     func hasKey(workspace: String) async -> Bool { false }
-    func sign(_ message: Data, workspace: String, reason: String) async throws -> Data { Data() }
+    func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature { DeviceSignature(p256: Data()) }
     func deleteKey(workspace: String) async {}
 }
 enum Keychain {
@@ -147,6 +147,7 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
     // the diagnostics (D394): Push/PushManager.swift, Push/PushDiagnostics.swift
     private(set) var apnsToken: String?
     func state(_ ws: String) -> PushState { PushState() }
+    func look(_ ws: String) -> APIRequest { PushAPI.look(secrets: []) }
     func deviceID(_ w: WorkspaceModel) -> String { "" }
     var relayHost: String { "" }
     var relayOrigin: String? { nil }

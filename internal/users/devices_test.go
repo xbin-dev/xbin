@@ -45,7 +45,7 @@ func TestDevicesStoreOwned(t *testing.T) {
 	if u, _ := st.Get("ann"); len(u.Public().Devices) != 0 {
 		t.Fatal("Public() leaks device keys")
 	}
-	if err := st.TouchDevice(d.ID, "10.1.2.3"); err != nil {
+	if err := st.TouchDevice(d.ID, "10.1.2.3", "digest"); err != nil {
 		t.Fatal(err)
 	}
 	// Persisted, and reloaded intact.
@@ -54,7 +54,7 @@ func TestDevicesStoreOwned(t *testing.T) {
 		t.Fatal(err)
 	}
 	uid, got, ok := st2.FindDevice(d.ID)
-	if !ok || uid != "ann" || got.LastIP != "10.1.2.3" || got.LastUsed == 0 || got.Origin != "https://x.example" {
+	if !ok || uid != "ann" || got.LastIP != "10.1.2.3" || got.LastUsed == 0 || got.Origin != "https://x.example" || got.MLDSA65 != "digest" {
 		t.Fatalf("reloaded: %q %+v %v", uid, got, ok)
 	}
 	// Disabled accounts can't enroll.

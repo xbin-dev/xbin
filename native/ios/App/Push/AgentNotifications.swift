@@ -446,9 +446,7 @@ enum PushOpen {
               let json = try? JSONValue(parsing: data), let env = PushEnvelope(json: json) else { return nil }
         let ring = PushKeyring.load(group: group)
         let candidates = ring.entries.map { (appWorkspace: $0.workspace, pushWorkspace: $0.pushWorkspace) }
-        guard let o = PushOpener.open(env, candidates: candidates, open: { ws in
-            ring[ws].flatMap { PushCrypto.open(env, privateKey: $0.privateKey) }
-        }) else { return nil }
+        guard let o = PushOpener.open(env, candidates: candidates, open: { ring.open(env, $0) }) else { return nil }
         return Opened(appWorkspace: o.appWorkspace, payload: o.payload)
     }
 }

@@ -1922,6 +1922,28 @@ its last ([resources.md](/docs/resources.md#encryption-at-rest),
   empty list, and `404` for a name in it. The list of a tile's resources shows 0
   bytes for a resource that was never used; it was some hundred.
 
+## A phone's second sign-in key, and the secret of its notifications (2026-12-31)
+
+- **What an upgrade does to an existing workspace:** nothing. Every phone signs
+  in and gets its notifications as it did. One whose app knows both keys brings
+  its second one with its next sign-in and makes a secret with the workspace
+  the next time it is opened; nobody pairs or registers again.
+- **Additive wire.** `POST /login/device` takes `mldsa65` and `GET /devices`
+  says `mldsa65`; `POST /devices/push` takes `exchange` and answers it, `GET
+  /devices/push` takes `secrets`, a registration says `secretId`, and
+  `push-secret/1` is in its `features`. The relay sees the envelope it knows.
+- **An older app** signs in with its P-256 key alone, and its notifications are
+  sealed to its X25519 key alone. Put back on a phone whose newer app had made
+  a secret, it reads "New activity" for what comes before it is first opened,
+  and everything after.
+- **A newer app on an older xbind** sends `mldsa65`, which that ignores, and
+  makes no secret.
+- **Going back:** an older xbind drops `mldsa65` from `users.json` and `secret`
+  from `data/push/push.json` as it next writes them. The phones open what it
+  sends; after the next upgrade each makes a new secret as it is opened.
+- **Refusing the old way** (a P-256 signature alone, an X25519 key alone) is not
+  part of this. It would be said a release ahead (rule 11).
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

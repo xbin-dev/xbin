@@ -116,6 +116,7 @@ struct PushKeyring: Codable, Equatable {
         var workspace: String
         var pushWorkspace: String?
         var privateKey: Data
+        var secrets: [PushSecret]?
         var title: String?
         var address: String?
     }
@@ -123,7 +124,8 @@ struct PushKeyring: Codable, Equatable {
     static let service = "dev.xbin.push"
     static let account = "keyring"
     static func load(group: String?) -> PushKeyring { PushKeyring() }
-    func save(group: String?) {}
+    @discardableResult
+    func save(group: String?) -> Bool { true }
     subscript(workspace: String) -> Entry? { entries.first { $0.workspace == workspace } }
     mutating func upsert(_ e: Entry) {}
     mutating func remove(_ workspace: String) {}
@@ -132,5 +134,10 @@ struct PushKeyring: Codable, Equatable {
 enum PushCrypto {
     static func newKeyPair() -> (privateKey: Data, publicKey: Data) { (Data(), Data()) }
     static func publicKey(of privateKey: Data) -> Data? { nil }
-    static func open(_ env: PushEnvelope, privateKey raw: Data) -> Data? { nil }
+    static func open(_ env: PushEnvelope, privateKey raw: Data, secrets: [Data] = []) -> Data? { nil }
+    struct Exchange {
+        init() throws {}
+        var publicKey: Data { Data() }
+        func secret(from encapsulated: Data, at now: Double) throws -> PushSecret { PushSecret(id: "", key: Data(), made: now) }
+    }
 }

@@ -81,13 +81,45 @@ public protocol SessionStore: Sendable {
 /// The workspace's device key: a P-256 key in the Secure Enclave with
 /// `.biometryCurrentSet` in the app (a software key on the simulator and in
 /// tests). Public keys are SPKI DER; signatures ECDSA-SHA256, ASN.1 DER.
+/// Beside it an ML-DSA-65 key signs too, which the workspace learns with the
+/// sign-in (``DeviceSignature/mldsa65``).
 public protocol DeviceKeyStore: Sendable {
     /// Creates the workspace's key, replacing any old one; returns its SPKI.
     func createKey(workspace: String) async throws -> Data
     func hasKey(workspace: String) async -> Bool
-    /// Signs `message` — the biometric prompt, with `reason` as its text.
-    func sign(_ message: Data, workspace: String, reason: String) async throws -> Data
+    /// Signs `message` — one biometric prompt, with `reason` as its text.
+    func sign(_ message: Data, workspace: String, reason: String) async throws -> DeviceSignature
     func deleteKey(workspace: String) async
+}
+
+/// A sign-in's signatures over the one message (device-login.md §3).
+public struct DeviceSignature: Sendable, Equatable {
+    /// The ML-DSA-65 key's, and that key (FIPS 204's encodings).
+    public struct Second: Sendable, Equatable {
+        public var publicKey: Data
+        public var signature: Data
+        /// The P-256 key's signature over
+        /// ``DeviceLogin/secondKeyMessage(_:publicKey:)``, ASN.1 DER: its
+        /// word that this key is the device's. The workspace takes no
+        /// second key without it.
+        public var proof: Data
+
+        public init(publicKey: Data, signature: Data, proof: Data) {
+            self.publicKey = publicKey
+            self.signature = signature
+            self.proof = proof
+        }
+    }
+
+    /// The P-256 key's, ASN.1 DER: what lets the device in.
+    public var p256: Data
+    /// nil: this device has no such key, or it didn't sign. It signs in without.
+    public var mldsa65: Second?
+
+    public init(p256: Data, mldsa65: Second? = nil) {
+        self.p256 = p256
+        self.mldsa65 = mldsa65
+    }
 }
 
 /// Why signing in failed — each case is something the UI says differently.
@@ -169,8 +201,9 @@ public enum SignInEvent: Sendable, Equatable {
     /// The workspace answered: the device's key signs (Face ID), and the
     /// signature goes back.
     case signing(milliseconds: Int)
-    /// The key signed (how long Face ID took); the signature is on its way.
-    case signed(milliseconds: Int)
+    /// The key signed (how long Face ID took), `both`: the second one too;
+    /// the signature is on its way.
+    case signed(milliseconds: Int, both: Bool)
     case succeeded(milliseconds: Int)
     /// Its words (``SignInError``'s, or the transport's).
     case failed(String)
@@ -180,7 +213,8 @@ public enum SignInEvent: Sendable, Equatable {
         switch self {
         case .reaching: return "sign-in: asking the workspace for a challenge"
         case .signing(let ms): return "sign-in: the workspace answered in \(ms) ms; signing with this device's key"
-        case .signed(let ms): return "sign-in: signed in \(ms) ms; sending the signature"
+        case .signed(let ms, let both):
+            return "sign-in: signed in \(ms) ms with \(both ? "both keys (P-256, ML-DSA-65)" : "the P-256 key"); sending the signature"
         case .succeeded(let ms): return "sign-in: signed in (\(ms) ms)"
         case .failed(let why): return "sign-in: failed: \(why)"
         }
@@ -460,7 +494,7 @@ public actor WorkspaceAuth {
     /// A challenge and its signature: what holds the one prompt's turn. The
     /// challenge is asked for inside it — it is good for a minute, and
     /// another workspace's prompt may stand for longer.
-    private func signedChallenge(_ deviceId: String) async throws -> (nonce: String, signature: Data) {
+    private func signedChallenge(_ deviceId: String) async throws -> (nonce: String, signature: DeviceSignature) {
         let started = now()
         let ch = try await askChallenge(deviceId)
         switch ch.status {
@@ -480,7 +514,7 @@ public actor WorkspaceAuth {
             let signature = try await keys.sign(message, workspace: record.id,
                                                 reason: "Sign in to \(record.displayTitle)")
             let took = now().timeIntervalSince(answered)
-            notify(.signed(milliseconds: Int(took * 1000)))
+            notify(.signed(milliseconds: Int(took * 1000), both: signature.mldsa65 != nil))
             // (sent, the workspace would refuse it as it refuses a wrong key: "add the device again")
             guard took < Self.challengeGood else { throw SignInError.interrupted("the prompt stood for longer than a minute") }
             return (challenge.nonce, signature)
@@ -494,7 +528,7 @@ public actor WorkspaceAuth {
         guard let deviceId = record.deviceId else { throw SignInError.notEnrolled }
         // the way there first, outside the turn: a workspace that can't be reached keeps nobody else waiting
         try await transport.prepare()
-        let signed: (nonce: String, signature: Data)
+        let signed: (nonce: String, signature: DeviceSignature)
         if let gate {
             signed = try await gate.turn {
                 // while it waited: another workspace opened, or this one's own prompt was turned down
@@ -517,9 +551,15 @@ public actor WorkspaceAuth {
 
     private nonisolated let workspaceID: String
 
-    private func login(_ deviceId: String, _ nonce: String, _ signature: Data) async throws -> SessionCredential {
-        let body: JSONValue = ["deviceId": .string(deviceId), "nonce": .string(nonce),
-                               "signature": .string(Base64URL.encode(signature))]
+    private func login(_ deviceId: String, _ nonce: String, _ signature: DeviceSignature) async throws -> SessionCredential {
+        var fields: [String: JSONValue] = ["deviceId": .string(deviceId), "nonce": .string(nonce),
+                                           "signature": .string(Base64URL.encode(signature.p256))]
+        if let second = signature.mldsa65 { // (an xbind from before it ignores it)
+            fields["mldsa65"] = ["publicKey": .string(Base64URL.encode(second.publicKey)),
+                                 "signature": .string(Base64URL.encode(second.signature)),
+                                 "proof": .string(Base64URL.encode(second.proof))]
+        }
+        let body = JSONValue.object(fields)
         let r = try await ask(.json("POST", AppAuthRoute.deviceLogin, body),
                               words: "the workspace didn't answer this device's signature in \(Deadline.secondsText(Self.answerDeadline))")
         switch r.status {

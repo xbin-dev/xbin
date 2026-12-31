@@ -3,6 +3,7 @@ package auth
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -19,8 +20,9 @@ import (
 
 // Device login (plans/native.md §5, docs/auth.md §Device login,
 // native/spec/device-login.md). The native app holds a P-256 key in the
-// Secure Enclave per workspace; the server holds its public key on the user
-// row (internal/users/devices.go). Three short-lived, single-use secrets
+// Secure Enclave per workspace, and an ML-DSA-65 key beside it (SecondKey);
+// the server holds what it checks them by on the user row
+// (internal/users/devices.go). Three short-lived, single-use secrets
 // live here, in memory (an xbind restart drops them — every one is minutes
 // long, and sessions die on restart anyway):
 //
@@ -47,7 +49,7 @@ const (
 )
 
 // DeviceLoginContext is the first line of the signed message — the domain
-// separator (the key signs nothing else, but a versioned label keeps it so).
+// separator (the keys sign nothing else, but a versioned label keeps it so).
 const DeviceLoginContext = "xbin-device-login-v1"
 
 var (
@@ -385,6 +387,11 @@ func ParseDeviceKey(b64 string) (*ecdsa.PublicKey, string, error) {
 // base64url) over DeviceLoginMessage(origin, deviceID, nonce) with the
 // device's stored public key.
 func VerifyDeviceSignature(publicKeyB64, origin, deviceID, nonce, sigB64 string) bool {
+	return verifyDeviceKey(publicKeyB64, DeviceLoginMessage(origin, deviceID, nonce), sigB64)
+}
+
+// verifyDeviceKey checks the P-256 key's signature over msg.
+func verifyDeviceKey(publicKeyB64 string, msg []byte, sigB64 string) bool {
 	pub, _, err := ParseDeviceKey(publicKeyB64)
 	if err != nil {
 		return false
@@ -393,9 +400,70 @@ func VerifyDeviceSignature(publicKeyB64, origin, deviceID, nonce, sigB64 string)
 	if err != nil || len(sig) == 0 || len(sig) > 128 {
 		return false
 	}
-	digest := sha256.Sum256(DeviceLoginMessage(origin, deviceID, nonce))
+	digest := sha256.Sum256(msg)
 	return ecdsa.VerifyASN1(pub, digest[:], sig)
 }
+
+// SecondKey is what a device signs its login with beside the P-256 key: an
+// ML-DSA-65 key (FIPS 204) of the same enclave, and its signature over the
+// same message. It is for the day P-256 is no longer enough: until then the
+// P-256 signature alone lets a device in, and this one is checked where it
+// comes. The key travels with every login, so the device row keeps only its
+// digest, and a phone that lost it needs nothing but its next login.
+type SecondKey struct {
+	PublicKey string `json:"publicKey"` // FIPS 204's encoding, 1952 bytes, base64url
+	Signature string `json:"signature"` // 3309 bytes, base64url; an empty context
+	// Proof is the P-256 key's word that this key is the same device's: its
+	// signature (ASN.1 DER, base64url) over SecondKeyMessage. Without it
+	// whoever can change a login on its way (a proxy that ends TLS) could put
+	// a key of their own beside a signature they can't make, and be the
+	// device on the day the second key counts.
+	Proof string `json:"proof"`
+}
+
+// SecondKeyContext begins what SecondKeyMessage adds to the login's message.
+const SecondKeyContext = "xbin-device-second-key-v1"
+
+// SecondKeyMessage is what the P-256 key signs for the second key with this
+// digest (SHA-256 of the key, base64url): the login's message and two lines,
+//
+//	DeviceLoginMessage(origin, deviceID, nonce) + "\nxbin-device-second-key-v1\n" + digest
+//
+// No login message has six lines, so neither signature stands for the other.
+func SecondKeyMessage(origin, deviceID, nonce, digest string) []byte {
+	return append(DeviceLoginMessage(origin, deviceID, nonce), "\n"+SecondKeyContext+"\n"+digest...)
+}
+
+// Verify checks k's signature over DeviceLoginMessage(origin, deviceID,
+// nonce) and that first, the device's P-256 key (as stored), vouches for k;
+// it returns the key's digest (SHA-256, base64url).
+func (k SecondKey) Verify(first, origin, deviceID, nonce string) (digest string, err error) {
+	raw, err := DecodeB64URL(k.PublicKey)
+	if err != nil {
+		return "", err
+	}
+	pub, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
+	if err != nil {
+		return "", err
+	}
+	sig, err := DecodeB64URL(k.Signature)
+	if err != nil {
+		return "", err
+	}
+	if err := mldsa.Verify(pub, DeviceLoginMessage(origin, deviceID, nonce), sig, nil); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	digest = base64.RawURLEncoding.EncodeToString(sum[:])
+	if !verifyDeviceKey(first, SecondKeyMessage(origin, deviceID, nonce, digest), k.Proof) {
+		return "", ErrSecondKeyUnvouched
+	}
+	return digest, nil
+}
+
+// ErrSecondKeyUnvouched: the second key signed, but the P-256 key didn't say
+// that it is the device's (SecondKey.Proof).
+var ErrSecondKeyUnvouched = errors.New("the P-256 key doesn't vouch for this key (proof)")
 
 // NormalizeOrigin reduces a URL to the origin form devices sign:
 // lowercase scheme://host, the port only when it is not the scheme's

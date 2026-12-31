@@ -195,6 +195,12 @@ final class XbinPushDiagnosticsTests: XCTestCase {
             XCTAssertEqual(e.pdValue("pd-registered"), "Yes")
             XCTAssertEqual(e.pdValue("pd-needs-handle"), "No")
             XCTAssertTrue(e.pdValue("pd-kinds").contains("tile"), "the kinds: \(e.pdValue("pd-kinds"))")
+            // the secret the app made with this xbind once it was registered (push.md §1.1)…
+            XCTAssertEqual(e.pdValue("pd-encryption"), "ML-KEM-768 and X25519")
+            // …and the second key its sign-in was signed with, too (device-login.md §3)
+            let phones = try JSONSerialization.jsonObject(with: await s.send("GET", "/api/xbin/devices")) as? [String: Any]
+            let signed = (phones?["devices"] as? [[String: Any]] ?? []).filter { $0["mldsa65"] as? Bool == true }
+            XCTAssertFalse(signed.isEmpty, "this device signs in with both keys: \(phones ?? [:])")
             XCTAssertTrue(e.element("This workspace").exists || e.containing("This workspace").exists, "the section This workspace")
             // Received: the test push, shown
             let shown = e.app.descendants(matching: .any).matching(NSPredicate(

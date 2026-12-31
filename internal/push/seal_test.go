@@ -3,6 +3,7 @@ package push
 import (
 	"bytes"
 	"crypto/ecdh"
+	"crypto/hpke"
 	"crypto/sha256"
 	"encoding/json"
 	"os"
@@ -24,6 +25,7 @@ type vector struct {
 	EphemeralPublic  string   `json:"ephemeralPublic"`
 	Nonce            string   `json:"nonce"`
 	SharedSecret     string   `json:"sharedSecret"`
+	Secret           string   `json:"secret,omitempty"` // the registration's: an envelope of the second way
 	Key              string   `json:"key"`
 	Plaintext        string   `json:"plaintext"`
 	Envelope         Envelope `json:"envelope"`
@@ -35,14 +37,78 @@ type invalidVector struct {
 	Envelope         Envelope `json:"envelope"`
 }
 
+// exchangeVector is one exchange (exchange.go) as the phone sees it. What
+// the workspace answers is random: opened, never made again.
+type exchangeVector struct {
+	PhonePrivate string `json:"phonePrivate"` // the X-Wing key's 32-byte seed
+	PhonePublic  string `json:"phonePublic"`
+	Encapsulated string `json:"encapsulated"`
+	Secret       string `json:"secret"`
+	ID           string `json:"id"`
+}
+
 type vectorFile struct {
 	Format      string          `json:"format"`
 	Description string          `json:"description"`
 	Vectors     []vector        `json:"vectors"`
 	Invalid     []invalidVector `json:"invalid"`
+	Exchange    exchangeVector  `json:"exchange"`
+}
+
+// phoneSide is the phone's half of an exchange (the app's, in CryptoKit).
+func phoneSide(t *testing.T, k hpke.PrivateKey, enc string) Secret {
+	t.Helper()
+	e, err := b64.DecodeString(enc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := hpke.NewRecipient(e, k, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte("xbin-push-v2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err1 := ctx.Export("secret", 32)
+	id, err2 := ctx.Export("id", 12)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	return Secret{ID: b64.EncodeToString(id), Key: b64.EncodeToString(key)}
+}
+
+// exchangeFrom is the file's exchange, its values worked out anew from the
+// phone's key and the encapsulated key it has (a new one when it has none).
+func exchangeFrom(t *testing.T, have exchangeVector) exchangeVector {
+	t.Helper()
+	k, err := hpke.MLKEM768X25519().NewPrivateKey(fixed("exchange", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := b64.EncodeToString(k.PublicKey().Bytes())
+	if have.Encapsulated == "" {
+		if have.Encapsulated, _, err = exchange(pub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := phoneSide(t, k, have.Encapsulated)
+	return exchangeVector{PhonePrivate: b64.EncodeToString(fixed("exchange", 32)), PhonePublic: pub,
+		Encapsulated: have.Encapsulated, Secret: s.Key, ID: s.ID}
+}
+
+func readVectors(t *testing.T) (vf vectorFile, raw []byte) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "native", "spec", "push-vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &vf); err != nil {
+		t.Fatal(err)
+	}
+	return vf, raw
 }
 
 func intp(n int) *int { return &n }
+
+// withSecret begins the names of the vectors sealed with the exchange's secret.
+const withSecret = "with the secret: "
 
 // vectorIcon is a tile's icon as a payload carries it (tileicon's Small of
 // examples/calendar/icon.svg): 64 px, a palette, 117 bytes.
@@ -53,7 +119,7 @@ func fixed(label string, n int) []byte {
 	return h[:n]
 }
 
-func buildVectors(t *testing.T) vectorFile {
+func buildVectors(t *testing.T, x exchangeVector) vectorFile {
 	t.Helper()
 	cases := []struct {
 		name string
@@ -96,9 +162,18 @@ func buildVectors(t *testing.T) vectorFile {
 		// handled elsewhere — the two above, read on the web.
 		{"inbox clear, background", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindInboxClear, Badge: intp(1),
 			Inbox: &PayloadInbox{V: 1, IDs: []string{"n_0p6v3m8k4s2g000cq1x7", "n_0p6v3m8k4s2g000cq1x9"}, Seq: 120}}},
+		// Sealed with the exchange's secret (§3): an alert and a clearing push.
+		{withSecret + "tile notification", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: "tile.alert", Title: "Zürich 🚆 delay",
+			Body: "Your train is 5 min late — 次の電車 <b>&</b>\nplatform 7", Link: "c/apps/trains/#t=42"}},
+		{withSecret + "inbox clear, background", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindInboxClear, Badge: intp(1),
+			Inbox: &PayloadInbox{V: 1, IDs: []string{"n_0p6v3m8k4s2g000cq1x7"}, Seq: 121}}},
 	}
-	out := vectorFile{Format: "xbin-push-v1",
-		Description: "X25519 + HKDF-SHA256(salt = epk || recipientPublic, info = \"xbin-push-v1\") + AES-256-GCM, no AAD. All binary values base64url without padding; plaintext is the exact UTF-8 JSON that was sealed. See native/spec/push.md."}
+	secret, err := b64.DecodeString(x.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := vectorFile{Format: "xbin-push-v1", Exchange: x,
+		Description: "X25519 + HKDF-SHA256(salt = epk || recipientPublic, info = \"xbin-push-v1\") + AES-256-GCM, no AAD; a vector with a secret: the HKDF input is secret || sharedSecret, the info \"xbin-push-v2\". exchange: HPKE base mode, X-Wing + HKDF-SHA256 + AES-256-GCM, info \"xbin-push-v2\", exports \"secret\" (32) and \"id\" (12). All binary values base64url without padding; plaintext is the exact UTF-8 JSON that was sealed. See native/spec/push.md."}
 	for i, c := range cases {
 		rpriv, err := ecdh.X25519().NewPrivateKey(fixed("recipient/"+c.name, 32))
 		if err != nil {
@@ -113,16 +188,21 @@ func buildVectors(t *testing.T) vectorFile {
 		if err != nil {
 			t.Fatal(err)
 		}
-		env, err := seal(eph, nonce, rpriv.PublicKey().Bytes(), pt)
+		var with []byte
+		vecSecret := ""
+		if strings.HasPrefix(c.name, withSecret) {
+			with, vecSecret = secret, x.Secret
+		}
+		env, err := seal(eph, nonce, rpriv.PublicKey().Bytes(), with, pt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		shared, _ := eph.ECDH(rpriv.PublicKey())
-		key, _ := deriveKey(eph, rpriv.PublicKey().Bytes())
+		key, _ := deriveKey(eph, rpriv.PublicKey().Bytes(), with)
 		out.Vectors = append(out.Vectors, vector{Name: c.name,
 			RecipientPrivate: b64.EncodeToString(rpriv.Bytes()), RecipientPublic: b64.EncodeToString(rpriv.PublicKey().Bytes()),
 			EphemeralPrivate: b64.EncodeToString(eph.Bytes()), EphemeralPublic: b64.EncodeToString(eph.PublicKey().Bytes()),
-			Nonce: b64.EncodeToString(nonce), SharedSecret: b64.EncodeToString(shared), Key: b64.EncodeToString(key),
+			Nonce: b64.EncodeToString(nonce), SharedSecret: b64.EncodeToString(shared), Secret: vecSecret, Key: b64.EncodeToString(key),
 			Plaintext: string(pt), Envelope: env})
 		if i == 0 {
 			ct, _ := b64.DecodeString(env.CT)
@@ -138,22 +218,20 @@ func buildVectors(t *testing.T) vectorFile {
 }
 
 func TestVectorsFile(t *testing.T) {
-	want := buildVectors(t)
-	b, err := json.MarshalIndent(want, "", "  ")
+	have, got := readVectors(t)
+	b, err := json.MarshalIndent(buildVectors(t, exchangeFrom(t, have.Exchange)), "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	b = append(b, '\n')
-	path := filepath.Join("..", "..", "native", "spec", "push-vectors.json")
-	got, err := os.ReadFile(path)
 	if os.Getenv("UPDATE_VECTORS") != "" {
-		if err := os.WriteFile(path, b, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join("..", "..", "native", "spec", "push-vectors.json"), b, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	if err != nil || !bytes.Equal(got, b) {
-		t.Fatalf("native/spec/push-vectors.json is stale or missing (err %v) — UPDATE_VECTORS=1 go test ./internal/push -run TestVectorsFile, and review the diff", err)
+	if !bytes.Equal(got, b) {
+		t.Fatal("native/spec/push-vectors.json is stale — UPDATE_VECTORS=1 go test ./internal/push -run TestVectorsFile, and review the diff")
 	}
 }
 
@@ -161,14 +239,7 @@ func TestVectorsFile(t *testing.T) {
 // its plaintext with only the recipient's private key, every invalid one
 // fails.
 func TestVectorsOpen(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "native", "spec", "push-vectors.json"))
-	if err != nil {
-		t.Skip("no vectors file yet")
-	}
-	var vf vectorFile
-	if err := json.Unmarshal(raw, &vf); err != nil {
-		t.Fatal(err)
-	}
+	vf, _ := readVectors(t)
 	if len(vf.Vectors) < 3 || len(vf.Invalid) < 2 {
 		t.Fatalf("vectors file too small: %d / %d", len(vf.Vectors), len(vf.Invalid))
 	}
@@ -188,7 +259,15 @@ func TestVectorsOpen(t *testing.T) {
 		if b64.EncodeToString(k.PublicKey().Bytes()) != v.RecipientPublic {
 			t.Fatalf("%s: recipientPublic does not match its private key", v.Name)
 		}
-		pt, err := Open(k, v.Envelope)
+		var secrets [][]byte
+		if v.Secret != "" {
+			if _, err := Open(k, v.Envelope); err == nil {
+				t.Fatalf("%s: opened without the secret", v.Name)
+			}
+			s, _ := b64.DecodeString(v.Secret)
+			secrets = [][]byte{fixed("a former secret", 32), s}
+		}
+		pt, err := Open(k, v.Envelope, secrets...)
 		if err != nil || string(pt) != v.Plaintext {
 			t.Fatalf("%s: open = %q, %v", v.Name, pt, err)
 		}
@@ -207,16 +286,17 @@ func TestVectorsOpen(t *testing.T) {
 func TestSealRoundTripRandom(t *testing.T) {
 	dev, _ := ecdh.X25519().GenerateKey(nil)
 	msg := []byte(`{"v":1,"title":"hi"}`)
-	a, err := Seal(dev.PublicKey().Bytes(), msg)
+	secret := fixed("round trip", 32)
+	a, err := Seal(dev.PublicKey().Bytes(), nil, msg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := Seal(dev.PublicKey().Bytes(), msg)
+	b, _ := Seal(dev.PublicKey().Bytes(), secret, msg)
 	if a.EPK == b.EPK || a.N == b.N || a.CT == b.CT {
 		t.Fatal("two seals share randomness")
 	}
 	for _, e := range []Envelope{a, b} {
-		pt, err := Open(dev, e)
+		pt, err := Open(dev, e, secret)
 		if err != nil || !bytes.Equal(pt, msg) {
 			t.Fatalf("round trip: %q %v", pt, err)
 		}

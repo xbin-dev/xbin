@@ -122,10 +122,12 @@ public struct PushServerDevice: Sendable, Equatable {
     public var lastWords: String
     public var sent: Int?
     public var failed: Int?
+    /// Sealed with a secret of a hybrid exchange, too (`secretId`).
+    public var secret: Bool
 
     public init(deviceId: String, kinds: [String] = [], created: Double? = nil, updated: Double? = nil, lastSent: Double? = nil,
                 needsNewHandle: Bool = false, relayError: String = "", lastTry: Double? = nil, lastResult: String = "",
-                lastWords: String = "", sent: Int? = nil, failed: Int? = nil) {
+                lastWords: String = "", sent: Int? = nil, failed: Int? = nil, secret: Bool = false) {
         self.deviceId = deviceId
         self.kinds = kinds
         self.created = created
@@ -138,6 +140,7 @@ public struct PushServerDevice: Sendable, Equatable {
         self.lastWords = lastWords
         self.sent = sent
         self.failed = failed
+        self.secret = secret
     }
 
     public init?(json: JSONValue) {
@@ -147,8 +150,12 @@ public struct PushServerDevice: Sendable, Equatable {
                   updated: time("updated"), lastSent: time("lastSent"), needsNewHandle: json["needsNewHandle"]?.boolValue ?? false,
                   relayError: json["relayError"]?.stringValue ?? "", lastTry: time("lastTry"),
                   lastResult: json["lastResult"]?.stringValue ?? "", lastWords: json["lastWords"]?.stringValue ?? "",
-                  sent: json["sent"]?.intValue.map(Int.init), failed: json["failed"]?.intValue.map(Int.init))
+                  sent: json["sent"]?.intValue.map(Int.init), failed: json["failed"]?.intValue.map(Int.init),
+                  secret: !(json["secretId"]?.stringValue ?? "").isEmpty)
     }
+
+    /// What its notifications are encrypted with.
+    public var encryption: String { secret ? "ML-KEM-768 and X25519" : "X25519" }
 
     /// When it was last registered (xbind's `updated`, else `created`).
     public var registeredAt: Double? { updated ?? created }
@@ -625,7 +632,8 @@ public enum PushDiagnosticsReport {
                 "  Registered: \(i.registered.map { $0 ? "yes, \(t(i.device?.registeredAt))" : "no" } ?? "unknown")",
                 "  Registration, last step: \(step(i.steps.xbind))"]
         if let d = i.device {
-            out += ["  Kinds: \(d.kinds.isEmpty ? "all" : d.kinds.joined(separator: ", "))", "  Needs a new handle: \(W.yesNo(d.needsNewHandle))",
+            out += ["  Kinds: \(d.kinds.isEmpty ? "all" : d.kinds.joined(separator: ", "))", "  Encryption: \(d.encryption)",
+                    "  Needs a new handle: \(W.yesNo(d.needsNewHandle))",
                     "  Last sent: \(t(d.lastSent))",
                     "  Last result: \(d.lastResult.isEmpty ? "none" : d.lastResult)\(d.lastWords.isEmpty ? "" : ": \(d.lastWords)")"]
         }

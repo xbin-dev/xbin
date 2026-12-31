@@ -82,6 +82,13 @@ enum DeliveredAlertsStore {
     }
 }
 
+extension PushKeyring {
+    /// `env` opened with what this phone holds for `workspace` (nil: not its).
+    func open(_ env: PushEnvelope, _ workspace: String) -> Data? {
+        self[workspace].flatMap { PushCrypto.open(env, privateKey: $0.privateKey, secrets: ($0.secrets ?? []).map(\.key)) }
+    }
+}
+
 /// Opening a push with this phone's workspace keys, and why not when not
 /// (native/spec/push.md §4 steps 1–3): the extension's reading, which Debug's
 /// in-app draw (`-XbinDrawPushInApp`) uses too.
@@ -109,9 +116,7 @@ enum PushUnseal {
             return .unopened(.locked)
         }
         let candidates = ring.entries.map { (appWorkspace: $0.workspace, pushWorkspace: $0.pushWorkspace) }
-        let found = PushOpener.openReporting(env, candidates: candidates) { ws in
-            ring[ws].flatMap { PushCrypto.open(env, privateKey: $0.privateKey) }
-        }
+        let found = PushOpener.openReporting(env, candidates: candidates) { ring.open(env, $0) }
         switch found {
         case .opened(let o): return .opened(Opened(appWorkspace: o.appWorkspace, payload: o.payload, title: ring[o.appWorkspace]?.title,
                                                     address: ring[o.appWorkspace]?.address))

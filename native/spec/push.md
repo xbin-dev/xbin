@@ -16,9 +16,9 @@ Three parties:
 
 | Party | Holds | Sees |
 |---|---|---|
-| **app** (per workspace) | an X25519 key pair; the relay handle | everything, after decrypting |
+| **app** (per workspace) | an X25519 key pair; the last few secrets; the relay handle | everything, after decrypting |
 | **relay** (run by the xbin project) | the APNs key; handle → device token | handles, tokens, ciphertext sizes, timing |
-| **xbind** (self-hosted) | registrations: user, deviceId, handle, device public key | what it notifies about |
+| **xbind** (self-hosted) | registrations: user, deviceId, handle, device public key, secret | what it notifies about |
 
 ## 1. Keys and registration
 
@@ -29,6 +29,35 @@ Three parties:
    Service Extension, accessible `AfterFirstUnlock` (the extension runs while the
    phone is locked), and with it the workspace's name and the address the
    extension may fetch a notification's picture from (§2.4). Rotating it = registering again with the new public key.
+
+   **The secret** (`push-secret/1` in `features`). The relay and Apple see
+   every envelope and could keep them until X25519 is broken; all they would
+   need then is the phone's public key, which nobody guards. So phone and
+   workspace make a secret with one hybrid exchange, ML-KEM-768 and X25519,
+   once the phone is registered, and every envelope's key comes of both, the
+   secret and the X25519 agreement (§3):
+
+   ```
+   phone      k, K  = a fresh X-Wing key pair, for this exchange alone, in memory
+              POST /api/xbin/devices/push {…, "exchange": "<K, base64url, 1216 bytes>"}
+   workspace  enc, ctx = HPKE SetupBaseS(K, info = "xbin-push-v2")
+              → {…, "exchange": "<enc, base64url, 1120 bytes>"}
+   phone      ctx   = HPKE SetupBaseR(enc, k, info = "xbin-push-v2")
+   both       secret = ctx.Export("secret", 32)      id = ctx.Export("id", 12), base64url
+   ```
+
+   HPKE is RFC 9180 in base mode with KEM 0x647a (X-Wing: MLKEM768-X25519 of
+   draft-ietf-hpke-pq), KDF 0x0001 (HKDF-SHA256) and AEAD 0x0002
+   (AES-256-GCM); nothing is encrypted with it, only its exporter (§5.3) is
+   used. In CryptoKit: `XWingMLKEM768X25519.PrivateKey` and `HPKE.Recipient`
+   with `.XWingMLKEM768X25519_SHA256_AES_GCM_256`; in Go: `crypto/hpke`.
+
+   The phone keeps the secret beside the private key and **then** says so with
+   its next look (step 4). Until that look the workspace seals as it did
+   before. The phone keeps the last four, for notifications that are still on
+   their way (APNs holds one for a day) and for a workspace whose store came
+   back from a backup. It makes another when the workspace uses none that it
+   holds, and when the one in use is a week old.
 2. **Handle.** The app registers its APNs device token with the relay, **one
    handle per workspace**: `POST <relay>/v1/handles {apnsToken, topic, env}` →
    `{handle}` (`topic` = the app's bundle id; `env` = `production` |
@@ -53,10 +82,11 @@ Three parties:
    POST /api/xbin/devices/push
    {"deviceId": "<the app's device id>", "handle": "<relay handle>",
     "publicKey": "<X25519 public key, base64url, 32 bytes>",
-    "kinds": ["agent", "tile"]}                         (optional; none = all)
+    "kinds": ["agent", "tile"],                         (optional; none = all)
+    "exchange": "<X-Wing public key, base64url>"}       (optional: a new secret, step 1)
    → {"device": {"deviceId", "kinds", "created", "updated", "lastSent"?,
-                 "needsNewHandle"?, "relayError"?},
-      "workspace": "<ws id>", "enabled": true|false}
+                 "needsNewHandle"?, "relayError"?, "secretId"?},
+      "workspace": "<ws id>", "enabled": true|false, "exchange"?: "<enc, base64url>"}
    ```
 
    The app registers `["agent", "tile", "account", "test"]` (`account` since
@@ -73,7 +103,25 @@ Three parties:
    /api/xbin/push/test` sends a test push, `GET`/`PUT /api/xbin/push/prefs`
    read and set `{mutedTiles: [tile path]}`.
 4. **Keeping it working.** On launch and when coming to the foreground, per
-   workspace, `GET /api/xbin/devices/push` and find this `deviceId`:
+   workspace, `GET /api/xbin/devices/push?secrets=<id>,<id>,…` and find this
+   `deviceId`. `secrets` names every secret the phone holds, and an app that
+   knows secrets sends it with every such request, empty when it has none.
+   That is what the workspace goes by, for this login's own registration:
+   - the one made last is used from the first look that names it;
+   - the one in use stays in use while it is named;
+   - a look that names the one before it and not the one in use puts the one
+     before it in use again: the phone came back from a backup, or the look
+     was sent before the phone had the new one and came late. The workspace
+     keeps that one former secret for this;
+   - a look that names neither ends it: the phone came back from a backup
+     further back, or an app from before secrets was put back on it (its
+     look has no `secrets`). Its notifications are sealed to the X25519 key
+     alone again, which every app opens, until the next exchange. So does a
+     registration with another `publicKey`. xbind's log has a line for each
+     change, a warning for this one.
+
+   The answer's `secretId` is the one in use; none: the X25519 key alone. In
+   the list:
    - **missing** → register again (step 3). Registrations go when the user is
      signed out everywhere, disabled or deleted, when the device is removed
      (revoked on its own, `?devices=1` on sign-out-everywhere, a password
@@ -356,15 +404,17 @@ one request it makes):
 
 ## 3. Sealing
 
-Given the device's public key `R` (32 bytes) and the payload bytes `P`:
+Given the device's public key `R` (32 bytes), the secret in use `S` (32
+bytes, §1.1; a registration may have none) and the payload bytes `P`:
 
 ```
 e, E   = a fresh X25519 key pair (per notification)
 shared = X25519(e, R)                                  32 bytes; refuse all-zero
-key    = HKDF-SHA256(ikm = shared,
+key    = HKDF-SHA256(ikm = S || shared,                64 bytes
                      salt = E || R,                    64 bytes
-                     info = "xbin-push-v1",            ASCII
+                     info = "xbin-push-v2",            ASCII
                      length = 32)
+         without a secret: ikm = shared, info = "xbin-push-v1"
 n      = 12 random bytes
 ct     = AES-256-GCM-Seal(key, nonce = n, plaintext = P, aad = none)
                                                        ciphertext || 16-byte tag
@@ -378,23 +428,35 @@ The envelope:
 
 base64url is RFC 4648 §5 **without padding**. `ct` is at most 3200 characters
 (the relay refuses more); xbind trims `body`, then `title`, until the payload
-fits 2300 bytes.
+fits 2300 bytes. A secret takes no room, and an envelope looks the same with
+it: `v` stays 1, for the relay takes no other.
 
-Opening (the extension), with the device private key `r`:
+`S || shared` is a hybrid shared secret as NIST SP 800-56C Rev. 2 §2 has it.
+Whoever records envelopes needs `S`, which ML-KEM-768 protects. Whoever gets
+at `S` later, from the server's disk or a copy of it, still needs the
+agreement, whose `e` nobody has any more. Both together, a copy of the
+workspace's store and a way to break X25519, open what was recorded under
+the two secrets that copy holds, the one in use and the one before it: two
+weeks or so for a phone that is opened every week. A phone still opens what
+is sealed to its X25519 key alone, so the secret keeps envelopes closed; it
+does not prove who sealed one.
+
+Opening (the extension), with the device private key `r`, once with each
+secret the phone holds for the workspace and once without:
 
 ```
-shared = X25519(r, E);  key = HKDF-SHA256(shared, salt = E || R, info, 32)
-P      = AES-256-GCM-Open(key, n, ct)   — failure = not for this key
+shared = X25519(r, E);  key = HKDF-SHA256(S || shared, salt = E || R, info, 32)
+P      = AES-256-GCM-Open(key, n, ct)   — failure = not this secret, or not for this key
 ```
 
 In CryptoKit:
 
 ```swift
 let epk = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: e.epk)
-let shared = try priv.sharedSecretFromKeyAgreement(with: epk)
-let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self,
+let shared = try priv.sharedSecretFromKeyAgreement(with: epk).withUnsafeBytes { Data($0) }
+let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret + shared),
     salt: e.epk + priv.publicKey.rawRepresentation,
-    sharedInfo: Data("xbin-push-v1".utf8), outputByteCount: 32)
+    info: Data("xbin-push-v2".utf8), outputByteCount: 32)
 let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: e.n),
     ciphertext: e.ct.dropLast(16), tag: e.ct.suffix(16))
 let payload = try AES.GCM.open(box, using: key)
@@ -414,8 +476,9 @@ for 5 — it does for a quiet one —, expiration 24 h, `apns-collapse-id` = a h
 The Notification Service Extension:
 
 1. reads `userInfo["xbin"]`; absent or `v` ≠ 1 → leave the notification as is;
-2. tries each workspace's private key (a few at most; the GCM tag tells the
-   right one) — none opens it → leave "New activity";
+2. tries each workspace's private key, with each of its secrets and without
+   (a few at most; the GCM tag tells the right one) — none opens it → leave
+   "New activity";
 3. checks the payload's `v` = 1 and `ws` = the workspace whose key opened it
    (else treat as unopened);
 4. sets `title`, `body`, `threadIdentifier` = `ws` (grouping per workspace;
@@ -589,28 +652,39 @@ with its picture's fate), and `GET
 ## 5. Test vectors
 
 [push-vectors.json](push-vectors.json) (generated by
-`internal/push/seal_test.go`, checked by it and by an independent Node
-implementation): each vector gives the recipient and ephemeral private keys,
+`internal/push/seal_test.go`, checked by it and by the app's own code,
+native/tools/app-check): each vector gives the recipient and ephemeral private keys,
 the nonce, the intermediate `sharedSecret` and `key`, the exact `plaintext`, and
-the resulting `envelope`. A device implementation must (a) open every
-`vectors[i].envelope` with `recipientPrivate` to exactly `plaintext`, (b)
-reproduce `envelope.ct` from `ephemeralPrivate` + `nonce`, and (c) fail on every
-entry of `invalid`. The vectors after the first three carry the inbox row's
+the resulting `envelope`; one sealed with a secret gives that `secret`, too. A
+device implementation must (a) open every
+`vectors[i].envelope` with `recipientPrivate` (and `secret`) to exactly
+`plaintext`, and none that has a `secret` without it, (b)
+reproduce `envelope.ct` from `ephemeralPrivate` + `nonce`, (c) fail on every
+entry of `invalid`, and (d) make `exchange.secret` and `exchange.id` of
+`exchange.encapsulated` with the X-Wing key whose 32-byte seed is
+`exchange.phonePrivate`. The vectors after the first three carry the inbox row's
 fields (§2.2): an important tile notification with a group, an agent turn
 with xbind's group, a quiet one without a group; the first three are the
 payloads an older xbind sends, byte for byte. Then one with a tile's
 buttons (§2.3), one of each kind; three with pictures (§2.4): the tile's icon
 beside every other field of a row, a person's picture with its link, and a
 quiet agent turn. The last is an `inbox.clear`
-(§4.1) naming two of those rows.
+(§4.1) naming two of those rows; the two after it are sealed with the
+exchange's secret.
 
 ## 6. Versioning and security notes
 
-- The envelope and payload `v` are 1. A new format changes `v` and the HKDF
-  `info`; xbind will only send it to devices that registered for it.
+- The envelope and payload `v` are 1. A new way of sealing changes the HKDF
+  `info` (a new form of the envelope `v`, too: then the relay first); xbind
+  sends it only to a phone that said it can open it.
 - Each notification uses a fresh ephemeral key, but the device key is long-lived:
-  someone who later steals it can read notifications they recorded. Rotate by
-  registering a new public key (e.g. on every app update).
+  someone who later steals it, and the secrets with it, can read what they
+  recorded while the phone's last four secrets were in use, about four weeks
+  on a phone that is opened every week. Without a secret that is everything
+  since the phone was registered.
+- Sealing without a secret goes on for apps and workspaces from before it.
+  What it takes to end that: every phone that is still used opened once with an
+  app that makes secrets (`secretId` in `GET /push/devices`, for an admin).
 - The relay learns which handles a workspace notifies and when — not what. Its
   collapse ids are hashes; xbind never sends tile paths or session ids in
   clear.
