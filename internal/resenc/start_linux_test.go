@@ -48,7 +48,7 @@ func TestUnreadableBlockIsTold(t *testing.T) {
 	m, heard := eventManager(t)
 	mount := func() (string, string) {
 		t.Helper()
-		mnt, err := m.Ensure("res", "apps~x", "db", false)
+		mnt, err := had(m, "apps~x", "db")
 		if err != nil {
 			t.Skipf("gocryptfs mount failed (no FUSE perms here?): %v", err)
 		}
@@ -66,7 +66,7 @@ func TestUnreadableBlockIsTold(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mnt, "data", "notes.db"), make([]byte, 5*4096), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Unmount("apps~x", "db"); err != nil {
+	if err := down(m, "apps~x", "db"); err != nil {
 		t.Fatal(err)
 	}
 	// half of its fourth block is old: a power cut in the middle of a write
@@ -101,7 +101,7 @@ func TestUnreadableBlockIsTold(t *testing.T) {
 // everybody, and starts with sixteen processors at most.
 func TestVolumeHoldsLittle(t *testing.T) {
 	m, _ := eventManager(t)
-	mnt, err := m.Ensure("res", "apps~x", "db", false)
+	mnt, err := had(m, "apps~x", "db")
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no FUSE perms here?): %v", err)
 	}

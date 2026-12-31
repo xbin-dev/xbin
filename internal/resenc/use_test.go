@@ -28,6 +28,8 @@ var (
 	files = resenc.Volume{Label: "x/files", ScopeKey: "apps~x", Name: "files"}
 )
 
+func derive(label string) ([]byte, error) { return []byte(label + strings.Repeat(" ", 32))[:32], nil }
+
 func single(v resenc.Volume) resenc.Volume { v.SingleTenant = true; return v }
 func asIs(v resenc.Volume) resenc.Volume   { v.AsMounted = true; return v }
 func key(v resenc.Volume) string           { return v.ScopeKey + "/" + v.Name }
@@ -275,7 +277,7 @@ func TestWaitersGiveUp(t *testing.T) {
 			old := r.use(db, "apps/x")
 			waiter := make(chan error, 1)
 			go func() { _, err := r.Use(single(db), "apps/x's next", time.Hour, nil); waiter <- err }()
-			for r.Touch("apps~x", "db") { // until it waits for the mode: nobody is told the view any more
+			for !r.Closing("apps~x/db") { // until it waits for the mode: nobody is told the view any more
 				runtime.Gosched()
 			}
 			over := make(chan error, 1)

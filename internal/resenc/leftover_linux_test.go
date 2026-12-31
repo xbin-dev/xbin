@@ -20,14 +20,14 @@ func filesOfAVolume(t *testing.T) (m *Manager, files map[string][]byte, note str
 	}
 	m = New(t.TempDir(), bin, func(string) ([]byte, error) { return make([]byte, 32), nil })
 	t.Cleanup(m.Close)
-	mnt, err := m.Ensure("res", "apps~x", "db", false)
+	mnt, err := had(m, "apps~x", "db")
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no FUSE perms here?): %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(mnt, "notes.txt"), []byte("years of work"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Unmount("apps~x", "db"); err != nil {
+	if err := down(m, "apps~x", "db"); err != nil {
 		t.Fatal(err)
 	}
 	cipher := m.CipherDir("apps~x", "db")
@@ -74,12 +74,12 @@ func TestVolumeBroughtBackFileByFile(t *testing.T) {
 					}
 				}
 				bring(order[:n])
-				_, early := m.Ensure("res", "apps~x", name, false) // (it may well fail)
+				_, early := had(m, "apps~x", name) // (it may well fail)
 				bring(order[n:])
-				if err := m.Unmount("apps~x", name); err != nil {
+				if err := down(m, "apps~x", name); err != nil {
 					t.Fatal(err)
 				}
-				mnt, err := m.Ensure("res", "apps~x", name, false)
+				mnt, err := had(m, "apps~x", name)
 				if err != nil {
 					t.Fatalf("%q, a start after %d of them (%v): afterwards it can't be mounted: %v", order, n, early, err)
 				}
@@ -115,7 +115,7 @@ func TestVolumeCutShortCanBeUsed(t *testing.T) {
 				}
 			}
 			for i := range 2 { // the second time it is a volume with something in it
-				mnt, err := m.Ensure("res", "apps~x", name, false)
+				mnt, err := had(m, "apps~x", name)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -131,7 +131,7 @@ func TestVolumeCutShortCanBeUsed(t *testing.T) {
 				if b, err := os.ReadFile(file); err != nil || string(b) != "hello" {
 					t.Errorf("mount %d: what was stored reads as %q, %v", i+1, b, err)
 				}
-				if err := m.Unmount("apps~x", name); err != nil {
+				if err := down(m, "apps~x", name); err != nil {
 					t.Fatal(err)
 				}
 			}

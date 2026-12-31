@@ -423,7 +423,7 @@ func (m *Manager) cantMount(h *Held, v Volume, err error) error {
 	err = fmt.Errorf("gocryptfs mount %s: %w", v.Label, mountLimitErr(err))
 	was, now := h.vol.failed, m.now()
 	h.vol.failed, h.vol.failedAt = err, now
-	if h.who != oldCaller && (was == nil || was.Error() != err.Error() || now.Sub(h.vol.saidAt) >= failureSaid) { // (those say it themselves: old.go)
+	if was == nil || was.Error() != err.Error() || now.Sub(h.vol.saidAt) >= failureSaid {
 		h.vol.saidAt = now
 		slog.Error("resource encryption: mount failed", "res", v.Label, "err", err)
 	}

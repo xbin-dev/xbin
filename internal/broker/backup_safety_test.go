@@ -179,10 +179,9 @@ func TestRestoreNeverFollowsPlantedSymlinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mdir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, false)
-		if err != nil {
-			t.Fatal(err)
-		}
+		h := has(t, b, "the test", k, comp, "sqlite")
+		h.Release()
+		mdir := h.Dir // (it stays up)
 		mustSymlink(t, outside, filepath.Join(mdir, "sub"))
 		_, err = b.restore(comp, safetyArchive(t, man, archiveEntry{"data/sqlite/db/sub/pwned", "x"}), nil)
 		outsideUntouched(t, outside, nil)

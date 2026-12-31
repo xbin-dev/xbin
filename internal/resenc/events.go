@@ -13,7 +13,7 @@ import (
 
 // Event is one thing a volume's gocryptfs says.
 type Event struct {
-	ScopeKey string `json:"-"` // the volume it is about, as Ensure was given it
+	ScopeKey string `json:"-"` // the volume it is about, as Use was given it
 	Name     string `json:"-"`
 
 	// Kind is "up" (the first of each mount: Pid serves the volume),

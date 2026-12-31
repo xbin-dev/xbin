@@ -48,7 +48,7 @@ func TestVolumeThatWasNeverWhole(t *testing.T) {
 			}
 		}
 		for range 2 { // and what was put right stays as it is
-			_, err := m.Ensure("res", "apps~x", "db", false)
+			_, err := had(m, "apps~x", "db")
 			if err != nil && strings.Contains(err.Error(), "gocryptfs said that the view is mounted, and it isn't") {
 				err = nil // so far the stand-in goes
 			}

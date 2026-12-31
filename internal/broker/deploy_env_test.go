@@ -1308,12 +1308,14 @@ func TestMultiTileScopeDeclarationSource(t *testing.T) {
 // resource.
 func TestNamespaceVolumes(t *testing.T) {
 	m, _ := resenctest.New(t, t.TempDir(), func(string) ([]byte, error) { return make([]byte, 32), nil })
-	if _, err := m.Ensure(".deployments/apps~cal/dev/fs/files", ".deployments/apps~cal/dev/fs", "files", false); err != nil {
-		t.Errorf("resenc refuses a namespace's directory key: %v", err)
+	files, err := m.Use(resenc.Volume{ScopeKey: ".deployments/apps~cal/dev/fs", Name: "files"}, "the test", 0, nil)
+	if err != nil {
+		t.Fatalf("resenc refuses a namespace's directory key: %v", err)
 	}
+	files.Release()
 	for _, key := range []string{".deployments/apps~cal/dev", ".deployments/apps~cal/dev/other", ".deployments/.x/dev/fs",
 		".deployments/apps~cal/.d/fs", ".deployments", ".hidden", ".deployments/a/b/c/fs", ".deployments/../dev/fs"} {
-		if _, err := m.Ensure(key+"/x", key, "x", false); err == nil {
+		if _, err := m.Use(resenc.Volume{ScopeKey: key, Name: "x"}, "the test", 0, nil); err == nil {
 			t.Errorf("resenc takes directory key %q", key)
 		}
 	}

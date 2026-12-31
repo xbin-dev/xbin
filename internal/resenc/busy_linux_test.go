@@ -46,7 +46,7 @@ func TestUnmountWaitsForALook(t *testing.T) {
 			f.Close()
 		}
 	})
-	if err := m.Unmount(pinnedKey, "db"); err != nil {
+	if err := down(m, pinnedKey, "db"); err != nil {
 		t.Fatalf("a view looked at for a moment: %v", err)
 	}
 	if refused != 2 || isMounted(mnt) || !exited(fd, 0) {
@@ -65,22 +65,22 @@ func TestUnmountLeavesAViewInUse(t *testing.T) {
 	onRefused(m, func() { refused++ })
 	f := lookAt(t, mnt)
 
-	if out := m.UnmountIdle(time.Now().Add(time.Hour), time.Minute, nil); len(out) != 0 || refused != 1 {
+	if out := m.CloseIdle(time.Now().Add(time.Hour)); len(out) != 0 || refused != 1 {
 		t.Errorf("the idle unmount: %v after %d tries, want none after 1", out, refused)
 	}
 	busyGrace = time.Minute
-	if out := m.UnmountIdle(time.Now().Add(time.Hour), time.Minute, nil); len(out) != 0 || refused != 2 {
+	if out := m.CloseIdle(time.Now().Add(time.Hour)); len(out) != 0 || refused != 2 {
 		t.Errorf("the idle unmount, with a grace to wait: %v after %d tries, want none after 1 more", out, refused)
 	}
 	busyGrace = 0
-	if err := m.Unmount(pinnedKey, "db"); err == nil {
+	if err := down(m, pinnedKey, "db"); err == nil {
 		t.Error("a view in use was unmounted")
 	}
 	if err := os.WriteFile(filepath.Join(mnt, "still"), []byte("here"), 0o600); err != nil || !isMounted(mnt) {
 		t.Errorf("the view in use was touched: mounted %v, %v", isMounted(mnt), err)
 	}
 	f.Close()
-	if err := m.Unmount(pinnedKey, "db"); err != nil || isMounted(mnt) {
+	if err := down(m, pinnedKey, "db"); err != nil || isMounted(mnt) {
 		t.Errorf("let go: %v, mounted %v", err, isMounted(mnt))
 	}
 }

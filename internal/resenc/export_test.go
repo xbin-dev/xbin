@@ -17,6 +17,15 @@ func (m *Manager) Counts(key string) (holds, users int, up bool) {
 	return len(vol.holds), len(vol.users()), vol.view != nil
 }
 
+// Closing reports whether a volume's view is being taken down, or waits for
+// those who have it to be.
+func (m *Manager) Closing(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	vol := m.volumes[key]
+	return vol != nil && vol.closing
+}
+
 // SetPlaces sets how many cheap and dear volumes mount at a time.
 func (m *Manager) SetPlaces(few, dearOnes int) { m.places = [2]int{cheap: few, dear: dearOnes} }
 

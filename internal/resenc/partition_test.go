@@ -40,7 +40,7 @@ func TestPartitionDirKeys(t *testing.T) {
 func TestPartitionVolumeRoundTrip(t *testing.T) {
 	m, _ := testManager(t)
 	t.Cleanup(func() { m.UnmountAll() })
-	mnt, err := m.Ensure(partKey+"/files", partKey, "files", false)
+	mnt, err := had(m, partKey, "files")
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)
 	}
@@ -51,10 +51,10 @@ func TestPartitionVolumeRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mnt, "note"), []byte("alice's"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.UnmountIdle(time.Now().Add(2*time.Hour), time.Hour, nil); len(got) != 1 || m.Mounted(partKey, "files") {
+	if got := m.CloseIdle(time.Now().Add(2 * time.Hour)); len(got) != 1 || m.Mounted(partKey, "files") {
 		t.Fatalf("idle unmount: %+v, mounted %v", got, m.Mounted(partKey, "files"))
 	}
-	if _, err := m.Ensure(partKey+"/files", partKey, "files", false); err != nil {
+	if _, err := had(m, partKey, "files"); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(mnt, "note")); err != nil || string(b) != "alice's" {

@@ -41,7 +41,7 @@ func newKillable(t *testing.T) *killable {
 
 func (v *killable) mount() (mnt string, pid int) {
 	v.Helper()
-	mnt, err := v.m.Ensure("res", "apps~x", "db", false)
+	mnt, err := had(v.m, "apps~x", "db")
 	if err != nil {
 		v.Skipf("gocryptfs mount failed (no FUSE perms here?): %v", err)
 	}
@@ -54,7 +54,7 @@ func (v *killable) mount() (mnt string, pid int) {
 
 func (v *killable) unmount() {
 	v.Helper()
-	if err := v.m.Unmount("apps~x", "db"); err != nil {
+	if err := down(v.m, "apps~x", "db"); err != nil {
 		v.Fatal(err)
 	}
 }
@@ -223,7 +223,7 @@ func TestUndoLogThatCantBeOpened(t *testing.T) {
 	if err := os.Symlink(away, v.undo); err != nil { // (nobody opens that, root neither)
 		t.Fatal(err)
 	}
-	_, err := v.m.Ensure("res", "apps~x", "db", false)
+	_, err := had(v.m, "apps~x", "db")
 	if err == nil || !strings.Contains(err.Error(), v.undo) || !strings.Contains(err.Error(), "the volume isn't mounted, because its undo log") {
 		t.Errorf("mounted without its undo log, or without a word about it: %v", err)
 	}
