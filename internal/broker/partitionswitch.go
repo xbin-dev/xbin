@@ -456,14 +456,11 @@ func (b *Broker) runSwitch(t wipeTarget) (sum wipeSummary, gc string, err error)
 		b.stopScopeSandboxes(t.Scope, "its tile's partition mode is switching")
 		// before the first store goes: an upload or a download that won't end
 		// stops the switch while everything is still there
-		release, err := b.gates("a mode switch", b.wipeHeldNamespaces(t)...)
+		done, err := b.haveData("a mode switch", b.wipeHeldNamespaces(t), folders...)
 		if err != nil {
 			return sum, "", notSwitched{err}
 		}
-		release()
-		if err := b.waitForVolumes("a mode switch", folders...); err != nil {
-			return sum, "", notSwitched{err}
-		}
+		done()
 	}
 	for _, h := range wipeHooks {
 		if err := h.wipe(b, t, &sum); err != nil {

@@ -14,8 +14,8 @@ package broker
 //	exclude nobody has the volumes, or the act ends here, with nothing touched
 //	work    on the ciphertext, then on the records of the volumes' types
 //
-// The gate comes before the volumes, for a write by the API takes them in that
-// order too. Who has either and only waits for somebody else, a client or an
+// The gate comes before the volumes (haveData), for a write by the API takes
+// them in that order too. Who has either and only waits for somebody else, a client or an
 // archiver, is cut off after a while (cutoff.go).
 
 import (
@@ -121,15 +121,21 @@ func (b *Broker) gates(act string, ids ...nsID) (release func(), err error) {
 	}
 }
 
-// waitForVolumes waits until nobody has the volumes in folders: they are
-// excluded for a moment. Whoever comes afterwards is kept away by the act's
-// flag.
-func (b *Broker) waitForVolumes(act string, folders ...string) error {
-	done, err := b.excludeVolumes(act, folders...)
-	if err == nil {
-		done()
+// haveData has the data of ids for act until done: no write to it by the API is
+// under way (gates), and nobody has one of the volumes in folders. Who only wants
+// to know that nobody is at it lets go at once: whoever comes afterwards is kept
+// away by the act's flag.
+func (b *Broker) haveData(act string, ids []nsID, folders ...string) (done func(), err error) {
+	written, err := b.gates(act, ids...)
+	if err != nil {
+		return nil, err
 	}
-	return err
+	volumes, err := b.excludeVolumes(act, folders...)
+	if err != nil {
+		written()
+		return nil, err
+	}
+	return func() { volumes(); written() }, nil
 }
 
 // actVolume has k's volume, a resource of scope declared as typ, mounted for

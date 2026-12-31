@@ -415,9 +415,11 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (_ map[strin
 				vols = append(vols, r.from.volume())
 			}
 		}
-		if err := b.waitForVolumes("a seed", vols...); err != nil {
+		done, err := b.excludeVolumes("a seed", vols...)
+		if err != nil {
 			return nil, failAt("stopping "+pl.src.dep, err)
 		}
+		done() // (whoever comes now is kept away by the seed's flag)
 	}
 	if err := b.wipe(pl.id, "a seed"); err != nil {
 		return nil, failAt("wipe", err)

@@ -565,12 +565,7 @@ func (b *Broker) wipeNS(id nsID, act string, whole bool) error {
 	if err != nil {
 		return err
 	}
-	release, err := b.gates(act, id)
-	if err != nil {
-		return err
-	}
-	defer release()
-	done, err := b.excludeVolumes(act, k.NS)
+	done, err := b.haveData(act, []nsID{id}, k.NS)
 	if err != nil {
 		return err
 	}
