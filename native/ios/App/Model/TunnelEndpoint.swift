@@ -46,7 +46,7 @@ struct IrohTunnelDialer: TunnelDialer {
         } catch {
             throw Problem(description: "the tunnel's ticket is damaged (\(Self.text(error)))")
         }
-        guard let relay = addr.relayUrl(), !relay.isEmpty else { throw Problem(description: "the tunnel's ticket names no relay") }
+        guard let relay = addr.relayUrl().map(TunnelRelays.root), !relay.isEmpty else { throw Problem(description: "the tunnel's ticket names no relay") }
         let local = try SecretKey.fromBytes(bytes: irohSecret).public().toBytes()
         let map = RelayMap.empty()
         try map.insert(config: RelayConfig(url: relay, quicPort: nil, authToken: relayToken))

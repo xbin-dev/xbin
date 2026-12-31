@@ -17,6 +17,14 @@ import Testing
         #expect(TunnelRelays.others(than: Self.n0[1], known: Self.n0, token: "tok").isEmpty)
     }
 
+    @Test func aRelaysPathIsLeftOut() {
+        #expect(TunnelRelays.root("https://relay.example.org/relay") == "https://relay.example.org/")
+        #expect(TunnelRelays.root("http://127.0.0.1:3340/a/b/") == "http://127.0.0.1:3340/")
+        #expect(TunnelRelays.root("https://relay.example.org") == "https://relay.example.org/")
+        #expect(TunnelRelays.root(Self.n0[0]) == Self.n0[0])
+        #expect(TunnelRelays.root("not a url") == "not a url")
+    }
+
     /// What the race did, and gates the test opens.
     actor Script {
         var dialed: [String] = [], discarded: [String] = []
