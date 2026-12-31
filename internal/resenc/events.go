@@ -22,9 +22,10 @@ type Event struct {
 	// it right), "mended" (a block or a name that was lost is back), "cut" (the
 	// end of a database's log that was just being written is gone), "left" (such
 	// a file couldn't be put right; without a path: none could be, there was no
-	// way to use the undo log that is there) or "unprotected" (there is no undo
-	// log for databases now; without a path: in this mount). Another gocryptfs
-	// may know more.
+	// way to use the undo log that is there), "unprotected" (there is no undo
+	// log for databases now; without a path: in this mount) or "full" (the disk
+	// is, and what a write left half done is kept in gocryptfs's memory until
+	// there is room). Another gocryptfs may know more.
 	Kind string `json:"kind"`
 	Pid  int    `json:"pid"`
 	// Path is the file, relative to the volume; a folder's ends with a slash.

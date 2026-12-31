@@ -29,7 +29,8 @@
 #       0009  a mount ends when all that follows its unmount is done
 #       0010  an undo log for what SQLite adds to its journals and logs, so that
 #             a power cut or a kill in the middle of a write takes nothing that
-#             was synced before (-xbin-no-undo switches it off)
+#             was synced before (-xbin-no-undo switches it off);
+#             and no block of any file stays half written when the disk is full
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
