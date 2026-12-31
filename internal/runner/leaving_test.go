@@ -7,6 +7,8 @@ package runner
 
 import (
 	"errors"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -174,4 +176,53 @@ func TestAVersionThatServesAgain(t *testing.T) {
 		t.Errorf("%d leave, though the old version serves again", len(left))
 	}
 	goneAfter(t, func() { g.r.Stop("apps/x") }, first)
+}
+
+// A process can be stuck in the kernel, on a disk or an encrypted folder that
+// doesn't answer: killing it changes nothing. Who stops it doesn't wait for
+// good. (A seal did, and what it does next is what frees such a process.)
+func TestAVersionThatCantBeEnded(t *testing.T) {
+	defer func(d time.Duration) { killWait = d }(killWait)
+	killWait = 20 * time.Millisecond
+	cmd := exec.Command("sleep", "60")
+	if err := cmd.Start(); err != nil {
+		t.Skip("no sleep:", err)
+	}
+	r := &Runner{Root: t.TempDir(), states: map[string]*state{}}
+	inst := &instance{cmd: cmd, waitCh: make(chan struct{})} // its end isn't seen
+	r.stopGen(inst, time.Millisecond)
+	r.stopGen(inst, time.Millisecond) // somebody else's stop, meanwhile
+	if err := cmd.Wait(); err == nil || !strings.Contains(err.Error(), "signal") {
+		t.Errorf("it wasn't told, or killed: %v", err)
+	}
+
+	// it still has its files: no guest starts beside it
+	g := newVolRig(t, vmMan, "db")
+	g.up()
+	first, start, stop := g.r.state("apps/x").cur, g.r.engine.start, g.r.engine.stop
+	g.r.engine.stop = func(inst *instance, d time.Duration) {
+		if inst != first {
+			stop(inst, d)
+		}
+		inst.killed.Store(inst == first)
+	}
+	g.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+		if alive(first) {
+			t.Errorf("g%d starts beside g1", gen)
+		}
+		return start(c, bin, gen)
+	}
+	g.save(vmMan, "db")
+	waitFor(t, "the save's build to end", func() bool { busy, _ := g.r.Activity(); return !busy })
+	if got := g.ensure(); !strings.HasPrefix(got, "error: component apps/x is held: its version before can't be ended") {
+		t.Errorf("a request is answered %s", got)
+	}
+	if got := statusOf(g.r, "apps/x"); got != "idle g1" {
+		t.Errorf("the status: %s", got)
+	}
+	stop(first, 0)
+	if got := g.ensure(); got != "g2" {
+		t.Errorf("once it has ended a request is answered %s", got)
+	}
+	g.end()
 }

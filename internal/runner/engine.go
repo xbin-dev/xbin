@@ -67,8 +67,9 @@ func (r *Runner) stopGen(inst *instance, deadline time.Duration) {
 	case told:
 		r.awaitEnd(inst, deadline)
 	case e != nil && e.stop != nil:
-		e.stop(inst, deadline)
-		r.live.forget(inst) // an engine's generation has no process whose end says so (live.go)
+		if e.stop(inst, deadline); inst.waitCh == nil || !alive(inst) {
+			r.live.forget(inst) // an engine's generation has no process whose end says so (live.go)
+		}
 	default:
 		r.stop(inst, deadline)
 	}

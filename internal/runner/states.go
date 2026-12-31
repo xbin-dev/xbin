@@ -29,17 +29,37 @@ func (r *Runner) stop(inst *instance, deadline time.Duration) {
 	_ = os.Remove(inst.sock)
 }
 
+// killWait is how long a version may take to be gone once it was killed: a
+// moment, but where the kernel doesn't let its process go, which waits for a
+// disk or a gocryptfs that doesn't answer. Waiting for that one for good helps
+// nobody: a seal would never come to the views, whose end is what frees it. It
+// is one of those that run (live), and has its volumes, until it is gone.
+var killWait = 10 * time.Second
+
 // awaitEnd waits until inst, which was told to stop, has ended, and kills it
-// at the deadline.
+// at the deadline; one that was killed before is only waited for.
 func (r *Runner) awaitEnd(inst *instance, deadline time.Duration) {
+	if inst.killed.Load() {
+		deadline = 0
+	}
+	if endsWithin(inst, deadline) || inst.cmd == nil || inst.cmd.Process == nil { // (an engine's, in tests: its stopper is all there is)
+		return
+	}
+	inst.killed.Store(true)
+	_ = inst.cmd.Process.Kill()
+	if !endsWithin(inst, killWait) {
+		slog.Error("a backend was killed and doesn't end: the kernel doesn't let its process go, which waits for a disk or an encrypted folder that doesn't answer", "component", inst.tile, "deployment", inst.dep, "gen", inst.gen, "pid", inst.cmd.Process.Pid)
+	}
+}
+
+func endsWithin(inst *instance, d time.Duration) bool {
+	late := time.NewTimer(d)
+	defer late.Stop()
 	select {
 	case <-inst.waitCh:
-	case <-time.After(deadline):
-		if inst.cmd == nil || inst.cmd.Process == nil {
-			return // an engine's generation (tests): its stopper is all there is
-		}
-		_ = inst.cmd.Process.Kill()
-		<-inst.waitCh
+		return true
+	case <-late.C:
+		return false
 	}
 }
 

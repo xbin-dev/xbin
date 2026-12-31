@@ -183,7 +183,10 @@ func (r *Runner) makeWay(s *state, v *registry.Component, cause string, waits fu
 			r.histStopped(s, cause) // hist.go (D386)
 		}
 		if err == nil {
-			r.endAll(before, drainDeadline)
+			if r.endAll(before, drainDeadline); slices.ContainsFunc(before, alive) {
+				w.hold.Release()
+				w.hold, err = nil, notHad{fmt.Errorf("component %s is held: its version before can't be ended (xbind's log says why)", v.Path)}
+			}
 		} else { // nothing serves meanwhile, and nothing starts before they are gone
 			r.endAll(before, stopWait)
 			r.live.letLooseGo(s.comp)

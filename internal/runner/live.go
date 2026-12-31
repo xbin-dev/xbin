@@ -142,7 +142,8 @@ func (l *liveSet) stop() []*instance {
 // Then it is killed.
 const stopWait = 5 * time.Second
 
-// endAll ends insts, all at once, and returns when none of them runs.
+// endAll ends insts, all at once, and returns when none of them runs (but for
+// one that can't be ended: killWait).
 func (r *Runner) endAll(insts []*instance, deadline time.Duration) {
 	var wg sync.WaitGroup
 	for _, inst := range insts {

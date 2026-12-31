@@ -87,6 +87,7 @@ type instance struct {
 	// the process's own exit (a crash). The proxy resends a request whose
 	// generation failed it only because xbind retired it (Gen.Retired).
 	retired atomic.Bool
+	killed  atomic.Bool // it was told, and didn't end in time (awaitEnd)
 	// left is set once it serves nobody new (state.setCurLocked): another took
 	// its place, and it goes on with what it answers, for ten seconds and
 	// thirty more; or it is about to be stopped.
