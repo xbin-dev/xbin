@@ -63,15 +63,16 @@ func (b *Broker) excludeVolumes(act string, folders ...string) (done func(), err
 	}
 	wait, cuts := patience(act)
 	end, err := b.resenc.Exclude(folders, act, wait)
-	if used := (*resenc.InUseError)(nil); cuts && errors.As(err, &used) && b.cutUsers(act, used, folders) {
-		end, err = b.resenc.Exclude(folders, act, cutWait)
+	used := (*resenc.InUseError)(nil)
+	for late := time.Now().Add(cutWait); cuts && errors.As(err, &used) && time.Now().Before(late) && b.cutUsers(act, used, folders); {
+		end, err = b.resenc.Exclude(folders, act, min(time.Second, time.Until(late))) // (and once more: somebody may have come in between)
 	}
 	if err == nil {
 		return sync.OnceFunc(func() { end(); remountMain(b) }), nil
 	}
 	remountMain(b)
 	why := b.hostErr(err).Error()
-	if used := (*resenc.InUseError)(nil); errors.As(err, &used) {
+	if errors.As(err, &used) {
 		is := "is"
 		if len(used.Volumes) > 1 {
 			is = "are"
@@ -85,9 +86,10 @@ func (b *Broker) excludeVolumes(act string, folders ...string) (done func(), err
 }
 
 // gates has the write gates of ids for act: no write by the API is under way in
-// one of them, and who wants to write from now on is refused by the act's flag.
-// All of them, or none.
+// one of them, and who wants to write from now on is refused by the act's flag,
+// or waits. All of them, or none.
 func (b *Broker) gates(act string, ids ...nsID) (release func(), err error) {
+	defer b.nsTab().shut(ids)()
 	var held []*sync.RWMutex
 	release = func() {
 		for _, g := range held {

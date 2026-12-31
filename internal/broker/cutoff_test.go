@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -135,6 +137,50 @@ func TestAnActCutsOffWhoNeverLetsGo(t *testing.T) {
 			comes(t, "everybody has let go", func() bool { return f.b.usesOf(nsOf(fxCalendar, "dev")) == 0 })
 		})
 	}
+}
+
+// A tile that is written to all the time lets an act through: nobody new writes
+// while one waits.
+func TestAnActGetsInBetweenWrites(t *testing.T) {
+	f := newActFx(t)
+	actWait = time.Minute // (nobody has to be cut off for it)
+	id := nsOf(fxCalendar, "dev")
+	stop := make(chan struct{})
+	var writers sync.WaitGroup
+	var writes atomic.Int64
+	for range 8 {
+		writers.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				release, ok := f.b.nsWritingID(httptest.NewRecorder(), id)
+				if !ok {
+					t.Error("a write was refused")
+					return
+				}
+				time.Sleep(3 * time.Millisecond)
+				release()
+				writes.Add(1)
+			}
+		})
+	}
+	comes(t, "the writers are at it", func() bool { return writes.Load() > 50 })
+	release, err := f.b.gates("a test", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := writes.Load()
+	time.Sleep(20 * time.Millisecond)
+	if now := writes.Load(); now > n+8 || f.b.usesOf(id) > 0 { // (those who had just let go count themselves)
+		t.Errorf("%d writes while an act had the gate", now-n)
+	}
+	release()
+	comes(t, "they go on", func() bool { return writes.Load() > n+50 })
+	close(stop)
+	writers.Wait()
 }
 
 // An act that is refused all the same, because somebody else doesn't end either,

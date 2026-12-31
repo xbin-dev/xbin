@@ -111,6 +111,7 @@ type nsTable struct {
 	held  map[nsID]string // the act holding it
 	begun map[nsID]int    // how many acts that change it have begun so far (actsOn)
 	gates map[nsID]*sync.RWMutex
+	doors map[nsID]int             // how many acts wait for a gate: nobody new goes through it meanwhile
 	uses  map[nsID]map[*nsUse]bool // the requests and backups at work on it (cutoff.go)
 	kv    map[string]*sync.RWMutex // kvGate, by resKeys.quotaKey
 }
@@ -121,7 +122,7 @@ func (b *Broker) nsTab() *nsTable {
 	if t, ok := nsTables.Load(b.Reg.Root); ok {
 		return t.(*nsTable)
 	}
-	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, uses: map[nsID]map[*nsUse]bool{}, kv: map[string]*sync.RWMutex{}})
+	t, _ := nsTables.LoadOrStore(b.Reg.Root, &nsTable{held: map[nsID]string{}, begun: map[nsID]int{}, gates: map[nsID]*sync.RWMutex{}, doors: map[nsID]int{}, uses: map[nsID]map[*nsUse]bool{}, kv: map[string]*sync.RWMutex{}})
 	return t.(*nsTable)
 }
 
@@ -134,6 +135,31 @@ func (t *nsTable) gate(id nsID) *sync.RWMutex {
 		t.gates[id] = &sync.RWMutex{}
 	}
 	return t.gates[id]
+}
+
+// enter goes through id's gate as a writer, if it is free and no act waits for
+// it. (Without the second a tile that is written to all the time would never let
+// an act through.)
+func (t *nsTable) enter(id nsID) (leave func(), ok bool) {
+	g := t.gate(id)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return g.RUnlock, t.doors[id] == 0 && g.TryRLock()
+}
+
+// shut keeps new writers from the gates of ids until open.
+func (t *nsTable) shut(ids []nsID) (open func()) {
+	by := func(n int) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		for _, id := range ids {
+			if t.doors[id] += n; t.doors[id] == 0 {
+				delete(t.doors, id)
+			}
+		}
+	}
+	by(1)
+	return func() { by(-1) }
 }
 
 // kvGate is held shared while a value of k's namespace is written, for the write

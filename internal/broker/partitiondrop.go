@@ -178,6 +178,13 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 		return sum, err
 	}
 	defer release()
+	for _, id := range ids { // from here on her requests are refused
+		release, err := b.holdNS(id, nsRemoving)
+		if err != nil {
+			return sum, err
+		}
+		defer release()
+	}
 	gates, err := b.gates(act, ids...)
 	if err != nil {
 		return sum, err
@@ -201,7 +208,8 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 			n, _ := treeUsage(dir)
 			sum.Bytes += n
 		}
-		if err := b.dropPartitionNS(id, act); err != nil {
+		b.forgetPartitionKV(id)
+		if err := b.wipeNS(id, act, true); err != nil {
 			errs = append(errs, err)
 			continue
 		}
