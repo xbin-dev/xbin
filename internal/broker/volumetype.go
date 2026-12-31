@@ -27,8 +27,8 @@ package broker
 // changes: a record of a volume since removed and made again at the same
 // keys (a reset namespace, a restore that replaces it) is another volume's,
 // and is replaced, so no removal path has to remember it. A volume with no
-// record — every volume before this — takes the type it is declared with when
-// it is next had.
+// record — every volume before this — takes the type it is declared with at
+// the next unseal (noteOldVolumes), before a save can change it.
 
 import (
 	"encoding/hex"
@@ -198,6 +198,23 @@ func (b *Broker) recordHanded(k resKeys, scope, typ string) bool {
 		return false
 	}
 	return true
+}
+
+// noteOldVolumes records what each volume of main's data is that has no
+// record: one made before v0.3.86, when there were none. It has been what its
+// resource is declared as now. That is said before the vault opens: from then
+// on a save can declare a backend's volume a blob, and the blob API would take
+// it for one. It reads one or two small files of xbind's own for each volume
+// the registry knows, and mounts none.
+func (b *Broker) noteOldVolumes() {
+	b.eachMainVolume(func(scope, typ string, k resKeys) {
+		if b.volumeID(k) == "" || b.volumeType(k) != "" {
+			return // never made; or it has its record
+		}
+		if err := b.noteVolumeType(k, scope, typ); err != nil {
+			slog.Error("resource volume: what it is can't be recorded", "res", k.FSLabel, "type", typ, "err", err)
+		}
+	})
 }
 
 // blobKindRefusal says why the blob plane refuses rt's volume k ("" when it

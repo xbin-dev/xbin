@@ -294,6 +294,17 @@ func (b *Broker) eachMainVolume(fn func(scope, typ string, k resKeys)) {
 	}
 }
 
+// tryMount mounts an empty volume of xbind's own for a moment, if any tile has
+// files or a database: a server that allows no such mounts says so in the log
+// at the unseal, and not only once somebody opens a tile.
+func (b *Broker) tryMount() {
+	any, single := false, false
+	b.eachMainVolume(func(scope, typ string, _ resKeys) { any, single = true, single || b.resSingleTenant(scope, typ) })
+	if any && b.resenc.Probe(false) == nil && single { // (a container store needs a line of /etc/fuse.conf as well)
+		_ = b.resenc.Probe(true)
+	}
+}
+
 // ---- tile deployments: each namespace's declarations and volumes ----
 
 // DeploymentEnv is the runner's EnvFor hook (runner.DeploymentHooks): the env

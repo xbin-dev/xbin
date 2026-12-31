@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -325,4 +326,140 @@ func TestBlobsWhileVolumesClose(t *testing.T) {
 	if n := <-closed; n == 0 || k.Mounts() < n {
 		t.Errorf("%d volumes were closed meanwhile, %d mounted: the test saw nothing", n, k.Mounts())
 	}
+}
+
+// ---- what the registry knows of old volumes, and the unseal ----
+
+// A workspace of a release before v0.3.86 has volumes and no record of what
+// they are. The unseal records each as what its resource is declared as, before
+// anybody can use one and without mounting it: declared a blob afterwards, a
+// backend's volume is still refused. A volume that has its record keeps it,
+// and one that was never made gets none.
+func TestOldVolumesAreRecordedAtTheUnseal(t *testing.T) {
+	fx := newBlobFx(t)
+	b := fx.b
+	plant(t, fx, fx.mount(t, "files"))
+	if err := b.recordOnly(fx.keys(t, "db"), "filesystem"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"files", "pics"} {
+		if err := os.Remove(b.volumeTypePath(fx.keys(t, name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.barrier.Seal()
+	if err := b.SealResources(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+		ws.Resources["never"] = registry.Resource{Type: "sqlite"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// it is done before the vault opens
+	b.resenc.OnStep(func(at string) { t.Errorf("the unseal touched a volume: %s", at) })
+	if err := b.UnsealOrInit("not the passphrase"); err == nil {
+		t.Fatal("unsealed with a wrong passphrase")
+	}
+	for name, want := range map[string]string{"files": "filesystem", "pics": "blob", "db": "filesystem"} {
+		if got := b.volumeType(fx.keys(t, name)); got != want {
+			t.Errorf("%s is recorded as %q, want %q", name, got, want)
+		}
+	}
+	if never, _ := b.resKeys(resTarget{Name: "never"}, ""); recordExists(t, b, never) {
+		t.Error("a volume that was never made has a record")
+	}
+	if err := b.UnsealOrInit("namespace-pass"); err != nil {
+		t.Fatal(err)
+	}
+	b.resenc.OnStep(func(string) {})
+	fx.retype(t, "files", "blob")
+	if code, body := fx.call(t, "GET", "res:apps/calendar/files/real.txt", ""); code != http.StatusConflict {
+		t.Errorf("a backend's volume of before, declared a blob now: %d %s, want 409", code, body)
+	}
+	if code, body := fx.call(t, "GET", "res:apps/calendar/pics", ""); code != 200 {
+		t.Errorf("a blob volume of before: %d %s", code, body)
+	}
+}
+
+// The unseal finds out whether this server lets xbind mount volumes at all,
+// with one mount of its own beside whatever comes next: it says so in the log
+// before anybody opens a tile. A workspace without files isn't asked, and one
+// that hosts containers is asked for their way of mounting too.
+func TestTheUnsealTriesAMount(t *testing.T) {
+	for _, c := range []struct {
+		what     string
+		files    bool
+		contains bool
+		fails    bool
+		want     []string
+	}{
+		{"files", true, false, false, []string{"mount"}},
+		{"files, and mounts are forbidden", true, false, true, []string{"tried"}},
+		{"containers", true, true, false, []string{"mount", "mount -single-tenant"}},
+		{"no files", false, false, false, nil},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			var b *Broker
+			if c.files {
+				b, _ = newNSBroker(t)
+			} else {
+				b = newPartWS(t, map[string]string{"xbin.json": `{"schema":1}`, "apps/x/scope.json": `{"resources":{"k":{"type":"kv"}}}`, "apps/x/xbin.json": `{"runtime":"go"}`}, nil).b
+			}
+			if c.contains {
+				if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+					ws.Grants = append(ws.Grants, registry.Grant{From: fxCalendar, Target: ContainersCap, Role: "writer"})
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			k := fakeVolumes(t, b, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
+			tried := make(chan string, 4)
+			k.Fail = func(v resenc.View) error {
+				if filepath.Base(v.Dir) != ".probe" {
+					t.Errorf("it mounted %s", v.Dir)
+				}
+				if c.fails {
+					tried <- "tried"
+					return errors.New("fusermount3: mount failed: Permission denied")
+				}
+				tried <- "mount" + map[bool]string{true: " -single-tenant"}[v.SingleTenant]
+				return nil
+			}
+			b.ProbeMounts = c.files
+			if err := b.UnsealOrInit("namespace-pass"); err != nil {
+				t.Fatal(err)
+			}
+			if !c.files {
+				b.tryMount()
+			}
+			for _, want := range c.want {
+				select {
+				case got := <-tried:
+					if got != want {
+						t.Errorf("%s, want %s", got, want)
+					}
+				case <-time.After(20 * time.Second):
+					t.Fatalf("nothing was tried, want %s", want)
+				}
+			}
+			b.Close() // waits for the last
+			if len(tried) != 0 || b.OpenVolumes() != 0 {
+				t.Errorf("%d more tries, %d volumes mounted", len(tried), b.OpenVolumes())
+			}
+			for _, left := range []string{".xbin/resenc/.probe", "data/resources-enc"} {
+				if _, err := os.Lstat(filepath.Join(b.Reg.Root, left)); err == nil {
+					t.Errorf("%s stays", left)
+				}
+			}
+		})
+	}
+}
+
+// recordOnly writes k's record as typ, whatever it says now.
+func (b *Broker) recordOnly(k resKeys, typ string) error {
+	if err := os.Remove(b.volumeTypePath(k)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return b.noteVolumeTypeGated(k, typ)
 }

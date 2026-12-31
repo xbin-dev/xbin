@@ -230,6 +230,9 @@ type Broker struct {
 	// change that an old and a new version can't live through side by side
 	// (volumemode.go).
 	PauseBackends func(tiles []string) (resume func())
+	// ProbeMounts has each unseal say in the log whether this server lets
+	// xbind mount volumes at all, by a mount of its own (tryMount).
+	ProbeMounts bool
 	// WakeBackends, if set, starts the always-on backends that can run now
 	// (after an unseal or an enable; runner.WakeAlwaysOn).
 	WakeBackends func()
@@ -415,6 +418,7 @@ func (b *Broker) scopeDiskUsage() map[string]int64 {
 // It mounts no volume: each is mounted by who first uses it.
 func (b *Broker) UnsealOrInit(passphrase string) error {
 	if b.barrier.Initialized() {
+		b.noteOldVolumes() // first: from the unseal on anybody may use one (volumetype.go)
 		if err := b.barrier.Unseal(passphrase); err != nil {
 			return err
 		}
@@ -423,6 +427,9 @@ func (b *Broker) UnsealOrInit(passphrase string) error {
 			return err
 		}
 		b.migrateVaults()
+	}
+	if b.ProbeMounts {
+		go b.tryMount() // whether this server lets xbind mount at all is in the log soon
 	}
 	b.resettleAfterUnseal() // a tile a sealed vault paused (partitionmode.go)
 	b.wakeBackends()

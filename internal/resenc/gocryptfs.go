@@ -263,9 +263,9 @@ var apparmorProfile = "/etc/apparmor.d/fusermount3"
 // on a host whose AppArmor confines fusermount3 (D110): Ubuntu's profile
 // allows FUSE mount points only under home dirs, /mnt, /media, /tmp and
 // /run/user, so a workspace elsewhere (the installer's /opt/xbin/workspace)
-// can't mount encrypted resources — and the tiles using them stay held —
-// until a local rule allows its resenc dir. "" when the output isn't that
-// denial or the host has no such profile.
+// can't mount encrypted resources — and the tiles using them don't start —
+// until a local rule allows its resenc dir. The next mount works then. "" when
+// the output isn't that denial or the host has no such profile.
 func (g *gocryptfs) mountDeniedHint(out string) string {
 	if !strings.Contains(out, "fusermount") || !strings.Contains(out, "mount failed: Permission denied") {
 		return ""
@@ -277,7 +277,7 @@ func (g *gocryptfs) mountDeniedHint(out string) string {
 	return fmt.Sprintf("AppArmor's fusermount3 profile (%s) most likely refused the mount point: it allows FUSE mounts only under home dirs, /mnt, /media and /tmp. "+
 		"Fix: re-run the installer (deploy/install.sh allows this workspace), or as root add "+
 		"`mount fstype=@{fuse_types} options=(nosuid,nodev) options in (ro,rw,noatime,dirsync,nodiratime,noexec,sync) -> \"%s/**/\",` and `umount \"%s/**/\",` "+
-		"to /etc/apparmor.d/local/fusermount3, run `apparmor_parser -r %s` and restart xbind (/docs/resources.md, Encryption at rest)",
+		"to /etc/apparmor.d/local/fusermount3 and run `apparmor_parser -r %s` (/docs/resources.md, Encryption at rest)",
 		apparmorProfile, dir, dir, apparmorProfile)
 }
 
