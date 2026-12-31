@@ -168,6 +168,7 @@ test('traefik: what fails first, then by when certificates end', () => {
   assert.equal(TR.overall({ running: false, error: '', settings: { email: 'a@b.c' }, routes: [] }, NOW).title, 'Not running');
   assert.deepEqual([note, 'acme: error: 400 :: urn:ietf:params:acme:error:invalidContact :: contact email has forbidden domain'].map(TR.why), ['It failed', 'The account email isn\'t accepted']);
   assert.equal(TR.overall({ running: true, settings: { noTls: true }, routes: st.routes, certs: [] }, NOW).ok, true);
+  assert.deepEqual(['3.8.3', ''].map((wanted) => TR.overall({ running: true, settings: { email: 'a@b.c' }, routes: [], version: '3.1.7', wanted }, NOW).title), ['Up, with Traefik 3.1.7', 'Up, with HTTPS']);
   assert.deepEqual(TR.loose(st).length, 1);
   assert.deepEqual([TR.mode({ noTls: true }), TR.mode({ staging: true }), TR.mode({})], ['plain', 'staging', 'https']);
   assert.deepEqual(TR.settingsOf('staging', ' a@b.cz '), { email: 'a@b.cz', staging: true, noTls: false });

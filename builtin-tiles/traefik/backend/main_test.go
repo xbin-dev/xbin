@@ -1,9 +1,44 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// On a disk that is full (here: a folder that takes no file) the configuration of
+// before stays whole: traefik can start with it.
+func TestRenderKeepsWhatItCannotReplace(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+	dir := t.TempDir()
+	t.Setenv("XBIN_RES_CERTS", dir)
+	t.Setenv("XBIN_INGRESS_FORWARD_URL", "http://127.0.0.1:8642")
+	rs := []route{{Host: "a.example.com"}}
+	if changed, err := render(rs, settings{Email: "a@example.com"}); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	read := func() (out string) {
+		for _, f := range []string{"traefik.toml", "dynamic/routes.toml"} {
+			b, _ := os.ReadFile(filepath.Join(dir, f))
+			out += string(b)
+		}
+		return out
+	}
+	before := read()
+	_ = os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	for _, s := range []settings{{Email: "b@example.com"}, {Email: "a@example.com"}} {
+		if _, err := render(append(rs, route{Host: "b.example.com"}), s); err == nil {
+			t.Error("it was written")
+		}
+	}
+	if read() != before || !strings.Contains(before, "a.example.com") {
+		t.Errorf("what was there is\n%s", read())
+	}
+}
 
 // The two renderers are the tile's whole output: traefik's static config
 // (entry points, the file provider, ACME) and the per-host dynamic routers.

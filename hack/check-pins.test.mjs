@@ -89,9 +89,13 @@ describe('the pins of Go', { concurrency: true }, () => {
 
 describe('the traefik of the public HTTPS tile', { concurrency: true }, () => {
   const path = 'builtin-tiles/traefik/xbin.json';
-  const setup = JSON.parse(`{${read(path).match(/^ {2}"setup": ".*"$/m)[0]}}`).setup;
+  const setup = JSON.parse(`{${read(path).match(/^ {2}"setup": ".*"(?=,?$)/m)[0]}}`).setup;
   const version = setup.match(/V=([0-9.]+);/)[1];
   const sums = Object.fromEntries([...setup.matchAll(/(a[mr][dm]64)\) S=([0-9a-f]{64});;/g)].map((m) => [m[1], m[2]]));
+
+  test('the tile says when another one runs than its setup installs', () => {
+    assert.ok(read('builtin-tiles/traefik/backend/main.go').includes(`const traefikWanted = "${version}"`), `backend/main.go doesn't name ${version}`);
+  });
 
   // tools is a directory with programs of these names, which do that.
   function tools(t, programs) {

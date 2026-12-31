@@ -67,6 +67,7 @@ export function overall(st, now = Date.now()) {
   if (st.error) return { ok: false, tone: 'danger', icon: 'error', title: 'Something is wrong', text: st.error };
   if (st.settings?.noTls) return { ok: true, tone: 'ok', icon: 'globe', title: 'Up, plain HTTP', text: 'HTTPS ends in front of it' };
   if (bad) return { ok: false, tone: 'warn', icon: 'warning', title: `${bad} of ${n} ${n === 1 ? 'site' : 'sites'} not right`, text: '' };
+  if (st.wanted) return { ok: false, tone: 'warn', icon: 'warning', title: `Up, with Traefik ${st.version}`, text: `${st.wanted} isn't installed yet` };
   return { ok: true, tone: 'ok', icon: 'lock', title: 'Up, with HTTPS', text: st.settings?.staging ? 'With test certificates' : '' };
 }
 
