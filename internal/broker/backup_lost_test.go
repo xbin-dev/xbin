@@ -264,6 +264,27 @@ func TestAnUndecodableValueIsLeftOut(t *testing.T) {
 	}
 }
 
+// The restore of a whole tile brings back its deployments' data, too, and says
+// what their archives lack: it said it of main's alone.
+func TestARestoreSaysWhatADeploymentsArchiveLacks(t *testing.T) {
+	f := sealFx(t)
+	b := f.b
+	f.plane.setPrimary(bkTile, "dev")
+	f.ns.putKV(bkTile, "dev", "events", "a", "fine")
+	db, err := b.kvDB(f.ns.keys(bkTile, "dev", "events"), true)
+	must(t, err)
+	must(t, db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte(f.ns.keys(bkTile, "dev", "events").Bucket)).Put([]byte("bad"), append([]byte{kvTagEnc}, "not a ciphertext"...))
+	}))
+	if _, err := b.doBackup(bkTile); err != nil {
+		t.Fatal(err)
+	}
+	w := zeroDataCall(t, b.apiRestore, "POST", "", `{"component":"`+bkTile+`"}`, auth.Principal{Owner: true})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"restored":["dev"]`) || !strings.Contains(w.Body.String(), `"unreadable":"apps/cal's deployment dev: events/bad"`) {
+		t.Errorf("the restore answers %d %s", w.Code, w.Body)
+	}
+}
+
 // hasty is an archiver that stores and answers before it has read everything.
 type hasty struct{ *memArchiver }
 

@@ -37,6 +37,8 @@ import (
 type listedRestore struct {
 	Restored []string `json:"restored"`
 	Skipped  []string `json:"skipped"`
+
+	unreadable []string // what those that were restored lack, whose and in words
 }
 
 // restoreListed restores each deployment archive a main archive of comp
@@ -46,6 +48,7 @@ type listedRestore struct {
 func (b *Broker) restoreListed(comp string, archives map[string]string) *listedRestore {
 	out := &listedRestore{Restored: []string{}, Skipped: []string{}}
 	for _, dep := range slices.Sorted(maps.Keys(archives)) {
+		var did dataRestored
 		var err error
 		switch {
 		case dep == util.MainDeployment || !util.DeploymentNameOK(dep):
@@ -53,7 +56,7 @@ func (b *Broker) restoreListed(comp string, archives map[string]string) *listedR
 		case !b.hasDeployment(comp, dep):
 			err = util.NoDeployment(comp, dep)
 		default:
-			_, err = b.restoreData(comp, dataRestore{from: dep, version: archives[dep], into: dep, confirmed: true, tileRestore: true,
+			did, err = b.restoreData(comp, dataRestore{from: dep, version: archives[dep], into: dep, confirmed: true, tileRestore: true,
 				authorize: func(string) error { return nil }, stop: func(t, _ string) { b.StopBackendSafe(t) }})
 		}
 		if err != nil {
@@ -62,6 +65,9 @@ func (b *Broker) restoreListed(comp string, archives map[string]string) *listedR
 			continue
 		}
 		out.Restored = append(out.Restored, dep)
+		if did.unreadable != "" {
+			out.unreadable = append(out.unreadable, deploymentOf(comp, dep)+": "+did.unreadable)
+		}
 	}
 	return out
 }

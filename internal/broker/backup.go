@@ -369,7 +369,9 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 	if m.Deployments == nil || len(m.Deployments.Archives) == 0 {
 		return r, nil, nil
 	}
-	return r, b.restoreListed(comp, m.Deployments.Archives), nil // judged with main (preSwitchRestore)
+	listed := b.restoreListed(comp, m.Deployments.Archives) // judged with main (preSwitchRestore)
+	r.Unreadable = strings.Join(slices.DeleteFunc(append([]string{r.Unreadable}, listed.unreadable...), func(s string) bool { return s == "" }), "; ")
+	return r, listed, nil
 }
 
 // restoreSandboxes merges a restored tile's sandbox definitions by uid
