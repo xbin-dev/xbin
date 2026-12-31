@@ -80,12 +80,14 @@ func TestSharedGoIsMadeBehindTheOthers(t *testing.T) {
 // well, and nothing of it is left. That one's cache still counts as empty.
 func TestSharedGoBuildsEndWithXbind(t *testing.T) {
 	s := newGoSpace(t)
-	asked := make(chan string, 64)
+	asked, gone := make(chan bool, 64), make(chan bool, 64)
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
-		asked <- q.URL.Path
+		asked <- true
 		<-q.Context().Done() // until whoever asks is gone
+		gone <- true
 	}))
-	defer srv.Close() // (it waits for that)
+	defer srv.Close()
+	defer srv.CloseClientConnections()
 	was := tcVal.goproxy
 	tcVal.goproxy = srv.URL
 	defer func() { tcVal.goproxy = was }()
@@ -107,8 +109,14 @@ func TestSharedGoBuildsEndWithXbind(t *testing.T) {
 		t.Fatal("the premise: the build waits for a module:", err)
 	}
 	s.r.StopBuilds()
-	if err := <-ended; !errors.Is(err, errStopping) {
-		t.Errorf("a build that was under way: %v", err)
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errStopping) {
+			t.Errorf("a build that was under way: %v", err)
+		}
+		<-gone
+	case <-time.After(time.Minute):
+		t.Fatal("a build goes on after xbind has stopped")
 	}
 	gocache, _ := goCaches(s.root, "apps/x")
 	if p, known := placeOf(gocache, s.id()); !known || p.Full {
