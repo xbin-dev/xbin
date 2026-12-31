@@ -840,5 +840,6 @@ var historyPartitionsRel = path.Join("data/agent-history", partitionsLevel)
 var deleteNamespaceCovers = []string{
 	path.Join("data/resources-enc", deploymentsLevel, "<escS>"), path.Join("data/resources-enc", partitionsLevel, "<escS>"),
 	path.Join("data/resource-types", deploymentsLevel, "<escS>"), path.Join("data/resource-types", partitionsLevel, "<escS>"),
+	plainLeftRel(deploymentsLevel + "/<escS>"), plainLeftRel(partitionsLevel + "/<escS>"),
 	path.Join("data/vault", partitionsLevel, "<TK>"), path.Join(historyPartitionsRel, "<pk>", "<TK>"),
 }

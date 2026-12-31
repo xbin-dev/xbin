@@ -136,7 +136,7 @@ var deleteStores = []fileStore{
 	{"vault-deployments", []string{"data/vault/.deployments/<TK>/"}, func(b *Broker, t *delTarget) []string {
 		return b.existing("data/vault/" + deploymentsLevel + "/" + t.TK)
 	}},
-	{"vault-partitions", []string{deleteNamespaceCovers[4]}, func(b *Broker, t *delTarget) []string {
+	{"vault-partitions", []string{deleteNamespaceCovers[6]}, func(b *Broker, t *delTarget) []string {
 		return b.existing(vaultPartitionsRel(t.TK))
 	}},
 	{"backup-keys", []string{"data/vault/.backup-keys/<id>.json (the tile's)"}, func(b *Broker, t *delTarget) []string {
@@ -157,7 +157,7 @@ var deleteStores = []fileStore{
 		main, _ := scopeKeys(t.Scope, util.MainDeployment) // main's keys: never an error
 		return b.existing(main.Enc, main.Plain, "data/resource-types/"+main.DirKey, plainLeftRel(main.DirKey))
 	}},
-	{"namespaces", append(slices.Clone(deleteNamespaceCovers[:4]), ".xbin/resenc-left/.deployments/<escS>/", ".xbin/resenc-left/.partitions/<escS>/"), func(b *Broker, t *delTarget) []string {
+	{"namespaces", deleteNamespaceCovers[:6], func(b *Broker, t *delTarget) []string {
 		if !t.RootsScope {
 			return nil
 		}
@@ -173,7 +173,7 @@ var deleteStores = []fileStore{
 	{"partitions", []string{"data/partitions/<TK>/", ".xbin/partition/<TK>/", ".xbin/term-part/<TK>/"}, func(b *Broker, t *delTarget) []string {
 		return b.existing("data/"+partitionsDir+"/"+t.TK, ".xbin/partition/"+t.TK, ".xbin/term-part/"+t.TK)
 	}},
-	{"agent-history", []string{"data/agent-history/<home>/<CK>/", deleteNamespaceCovers[5]}, func(b *Broker, t *delTarget) []string {
+	{"agent-history", []string{"data/agent-history/<home>/<CK>/", deleteNamespaceCovers[7]}, func(b *Broker, t *delTarget) []string {
 		var out []string
 		for _, h := range b.listDir("data/agent-history") {
 			if !h.IsDir() {
