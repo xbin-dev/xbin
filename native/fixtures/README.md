@@ -284,7 +284,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-s3-archiver-tile` | the same tile, one that fails: why, in the storage's words; how often its backups came; its versions with their sizes |
 | `tile-sandbox-terminal` | the shipped `builtin-tiles/sandbox-terminal/native.js`: a sandbox: New terminal, the ones open in it, its ssh command, what is known of it |
 | `tile-sandbox-terminal-card` | the shipped `builtin-tiles/sandbox-terminal/card.js` at 4 × 5: how many run, each one's state, one tap from its terminals |
-| `tile-sandbox-terminal-keys` | the same tile's SSH keys as a manager of it sees them: theirs, who is connected, the address people use, the host key |
+| `tile-sandbox-terminal-keys` | the same tile's SSH keys as a manager of it sees them: theirs, who is connected, the address people use, the host keys |
 | `tile-sandbox-terminal-screen` | the same tile, a terminal with the whole screen: the tile's own page in an island (canvas fill), End in the bar |
 | `tile-traefik` | the shipped `builtin-tiles/traefik/native.js`: the public sites, what fails first and why in a few words, then by when their certificates end |
 | `tile-traefik-card` | the shipped `builtin-tiles/traefik/card.js` at 4 × 4: how many sites aren't right, and which |

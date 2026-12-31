@@ -1,0 +1,159 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// A post-quantum key is registered and logs in, like any other, and the
+// connection is agreed on and signed with post-quantum algorithms where the
+// client asks for them. A tile built with a Go that has none says so.
+func TestPostQuantumKey(t *testing.T) {
+	t.Parallel()
+	if !postQuantum {
+		blob := ssh.Marshal(struct {
+			Type string
+			Key  []byte
+		}{ssh.KeyAlgoMLDSA44Ed25519, make([]byte, 1344)})
+		if _, _, err := parseKey(ssh.KeyAlgoMLDSA44Ed25519 + " " + base64.StdEncoding.EncodeToString(blob)); err == nil || !strings.Contains(err.Error(), "Go 1.27 or later") {
+			t.Fatalf("built with an older Go: %v", err)
+		}
+		return
+	}
+	made, err := ssh.GenerateCompositeKey(ssh.KeyAlgoMLDSA44Ed25519)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := ssh.NewSignerFromKey(made)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRig(t)
+	r.sandbox("alice", "api-dev", shared("*"))
+	r.registered("alice", k)
+	if ks := r.tile.keysOf("alice"); len(ks) != 1 || ks[0].Type != "ssh-mldsa44-ed25519" {
+		t.Fatalf("registered: %+v", ks)
+	}
+	_, b := r.do("GET", "/me", "alice", "read", nil)
+	var me struct{ SSH sshView }
+	if err := json.Unmarshal(b, &me); err != nil || !me.SSH.PostQuantum || len(me.SSH.HostKeys) != 2 || me.SSH.HostKeys[0] != *me.SSH.HostKey {
+		t.Fatalf("GET /me: %s", b)
+	}
+	host, _, _, _, err := ssh.ParseAuthorizedKey([]byte(me.SSH.HostKeys[1].PublicKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ssh.Dial("tcp", r.sshAddr, &ssh.ClientConfig{User: "api-dev", Auth: []ssh.AuthMethod{ssh.PublicKeys(k)},
+		HostKeyAlgorithms: []string{ssh.KeyAlgoMLDSA44Ed25519}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: 10 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if a := c.Conn.(ssh.AlgorithmsConnMetadata).Algorithms(); a.KeyExchange != ssh.KeyExchangeMLKEM768X25519 || a.HostKey != ssh.KeyAlgoMLDSA44Ed25519 {
+		t.Errorf("agreed on %s, signed with %s", a.KeyExchange, a.HostKey)
+	}
+	if out, _, code := run(t, c, "echo in", false, ""); out != "in\n" || code != 0 {
+		t.Fatalf("%q %d", out, code)
+	}
+}
+
+// Every key exchange of the list works, and one hashed with SHA-1 isn't
+// taken any more.
+func TestKeyExchanges(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	k := r.register("alice")
+	dial := func(kex string) error {
+		c, err := ssh.Dial("tcp", r.sshAddr, &ssh.ClientConfig{Config: ssh.Config{KeyExchanges: []string{kex}}, User: "x",
+			Auth: []ssh.AuthMethod{ssh.PublicKeys(k)}, HostKeyCallback: ssh.FixedHostKey(r.hostPub), Timeout: 10 * time.Second})
+		if err == nil {
+			c.Close()
+		}
+		return err
+	}
+	for _, kex := range keyExchanges {
+		if err := dial(kex); err != nil {
+			t.Errorf("%s: %v", kex, err)
+		}
+	}
+	for _, kex := range ssh.InsecureAlgorithms().KeyExchanges {
+		if err, none := dial(kex), (*ssh.AlgorithmNegotiationError)(nil); !errors.As(err, &none) {
+			t.Errorf("%s: %v", kex, err)
+		}
+	}
+}
+
+// OpenSSH, as people have it: one that knows the tile by its Ed25519 key goes
+// on without a word, and one that knows the post-quantum key uses that.
+func TestOpenSSH(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("no ssh on this machine")
+	}
+	types, _ := exec.Command("ssh", "-Q", "key").Output()
+	pq := postQuantum && slices.Contains(strings.Fields(string(types)), "ssh-mldsa44-ed25519")
+	r := newRig(t)
+	r.sandbox("alice", "api-dev", shared("*"))
+	dir := t.TempDir()
+	host, port, _ := net.SplitHostPort(r.sshAddr)
+	hostKeys := r.tile.sshView().HostKeys
+
+	for _, tc := range []struct{ key, hostKey string }{{"ed25519", "ssh-ed25519"}, {"rsa", "ssh-ed25519"}, {"mldsa44-ed25519", "ssh-mldsa44-ed25519"}} {
+		if tc.key == "mldsa44-ed25519" && !pq {
+			t.Logf("not tried: %s (this ssh, or this build, doesn't know it)", tc.key)
+			continue
+		}
+		file := filepath.Join(dir, tc.key)
+		if out, err := exec.Command("ssh-keygen", "-q", "-t", tc.key, "-N", "", "-C", "alice@laptop", "-f", file).CombinedOutput(); err != nil {
+			t.Skipf("ssh-keygen -t %s: %v: %s", tc.key, err, out)
+		}
+		pub, err := os.ReadFile(file + ".pub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st, b := r.do("POST", "/keys", "alice", "read", map[string]any{"publicKey": string(pub)}); st != 201 {
+			t.Fatalf("registering %s: %d %s", tc.key, st, b)
+		}
+		at := slices.IndexFunc(hostKeys, func(k hostKey) bool { return k.Type == tc.hostKey })
+		if err := os.WriteFile(file+".hosts", []byte("["+host+"]:"+port+" "+hostKeys[at].PublicKey+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ssh := func(more ...string) (string, string, error) {
+			cmd := exec.Command("ssh", append(more, "-F", "/dev/null", "-i", file, "-p", port, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
+				"-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile="+file+".hosts", "-o", "GlobalKnownHostsFile=/dev/null",
+				"api-dev@"+host, "echo in")...)
+			var out, errb bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &errb
+			err := cmd.Run()
+			return out.String(), errb.String(), err
+		}
+		if out, said, err := ssh(); err != nil || out != "in\n" || said != "" {
+			t.Errorf("%s: %v %q, and it said %q", tc.key, err, out, said)
+		}
+		// (which it used, as it says itself)
+		_, said, _ := ssh("-v")
+		var used []string
+		for _, l := range strings.Split(said, "\n") {
+			l = strings.TrimPrefix(strings.TrimSpace(l), "debug1: ")
+			if strings.HasPrefix(l, "kex: algorithm: ") || strings.HasPrefix(l, "kex: host key algorithm: ") || strings.HasPrefix(l, "Server accepts key: ") {
+				used = append(used, l)
+			}
+		}
+		t.Logf("%s: %s", tc.key, strings.Join(used, "; "))
+		if !slices.Contains(used, "kex: host key algorithm: "+tc.hostKey) {
+			t.Errorf("%s: not signed with the %s host key:\n%s", tc.key, tc.hostKey, said)
+		}
+	}
+}

@@ -298,8 +298,6 @@ function sshTpl() {
   if (!me) return nothing;
   const st = T.sshState(me.ssh, { self, manager: me.manager });
   const ro = !!me.viewedBy;
-  const kh = T.knownHosts(me.ssh);
-  const hk = me.ssh && me.ssh.hostKey;
   return html`<div class="note ${st.ready ? 'ok' : st.tone}" id="ssh-state" data-ready=${st.ready ? '1' : '0'}>
       <b>${TONE_ICON[st.ready ? 'ok' : st.tone] ? html`<bx-icon name=${TONE_ICON[st.ready ? 'ok' : st.tone]}></bx-icon>` : nothing}${st.title}</b> <span class="small">${st.text}</span>
       ${!st.ready && me.ssh && me.ssh.listening ? html`<div class="row"><code class="cmd">${st.expose}</code>
@@ -308,8 +306,8 @@ function sshTpl() {
     ${me.manager && !ro ? html`<div class="row"><label class="small muted" for="ssh-addr">Address people use (host or host:port)</label>
       <input id="ssh-addr" class="mono" .value=${draft.addr ?? ''} placeholder="sbx.example.com:2222" @input=${(e) => { draft.addr = e.target.value; }}>
       <button id="ssh-addr-save" @click=${saveAddr}>Save</button></div>` : nothing}
-    ${hk ? html`<div class="row small muted">Host key <code>${hk.fingerprint}</code>
-      ${kh ? html`<button class="quiet" title=${kh} @click=${() => copy(kh)}>Copy its known_hosts line</button>` : nothing}</div>` : nothing}
+    ${T.hostKeys(me.ssh).map((k) => html`<div class="row small muted" data-host-key=${k.type}>Host key <code>${k.fingerprint}</code><span>${k.type}</span>
+      ${T.knownHosts(me.ssh, k) ? html`<button class="quiet" @click=${() => copy(T.knownHosts(me.ssh, k))}>Copy its known_hosts line</button>` : nothing}</div>`)}
 
     <h5>Your keys</h5>
     <div class="card" id="keys">${keys && keys.length ? repeat(T.keyRows(keys), (k) => k.id, (k) => html`<div class="key" data-key-id=${k.id}>
@@ -318,11 +316,12 @@ function sshTpl() {
         <span class="grow"></span><button class="danger" data-act="rm-key" ?disabled=${ro} @click=${() => removeKey(k)}>Remove</button></div>`)
       : html`<div class="muted small" id="keys-empty">No keys yet — add your public key to log in over SSH.</div>`}</div>
     ${ro ? nothing : html`<div class="card" id="key-form">
-      <textarea id="key-text" .value=${draft.key} placeholder="ssh-ed25519 AAAAC3Nza… you@laptop   (the contents of ~/.ssh/id_ed25519.pub)"
+      <textarea id="key-text" .value=${draft.key} placeholder="ssh-… AAAA… you@laptop   (the line in a .pub file in ~/.ssh)"
         @input=${(e) => { draft.key = e.target.value; draft.keyErr = ''; }}></textarea>
       <div class="row"><input id="key-name" .value=${draft.name} placeholder="a name (default: the key's comment)" @input=${(e) => { draft.name = e.target.value; }}>
-        <button class="primary" id="key-add" ?disabled=${busy === 'key'} @click=${addKey}>${busy === 'key' ? 'Adding…' : 'Add key'}</button>
-        <span class="muted small">ed25519, ECDSA, security keys (sk-…) or RSA of 2048 bits or more. A key is one person's.</span></div>
+        <button class="primary" id="key-add" ?disabled=${busy === 'key'} @click=${addKey}>${busy === 'key' ? 'Adding…' : 'Add key'}</button></div>
+      <div class="row small muted" id="key-make">Make one ${T.makeKey(me.ssh).map((m) => html`<code class="cmd">${m.cmd}</code>
+        <button class="quiet" @click=${() => copy(m.cmd)}>Copy</button>${m.ssh ? html`<span>${m.ssh}</span>` : nothing}`)}</div>
       ${draft.keyErr ? html`<div class="err small" id="key-err"><bx-icon name="error"></bx-icon><span>${draft.keyErr}</span></div>` : nothing}</div>`}
 
     ${sessions.length ? html`<h5>Your SSH sessions</h5><div class="card" id="sessions">${sessions.map((s) => html`<div class="key">
@@ -331,7 +330,7 @@ function sshTpl() {
     ${me.manager && !ro ? html`<details id="all-keys" @toggle=${(e) => { if (e.target.open && !everyone) act(async () => { everyone = (await selfApi('/keys?all=1')).keys || []; }); }}>
       <summary>Everyone's keys — you manage this tile</summary>
       <div class="card">${everyone === null ? html`<div class="muted small">loading…</div>` : everyone.length ? repeat(T.keyRows(everyone), (k) => k.id, (k) => html`<div class="key" data-key-id=${k.id}>
-        <b>${k.user}</b><span>${k.name}</span><code>${k.fingerprint}</code><span class="muted">added ${k.added}</span><span class="muted">${k.lastUsed}</span>
+        <b>${k.user}</b><span>${k.name}</span><code>${k.fingerprint}</code><span class="muted">${k.type}</span><span class="muted">added ${k.added}</span><span class="muted">${k.lastUsed}</span>
         ${k.inactive ? html`<span class="err small" data-inactive>${k.inactive}</span>` : nothing}
         <span class="grow"></span><button class="danger" @click=${() => removeKey(k, true)}>Revoke</button></div>`)
         : html`<div class="muted small">nobody has registered a key</div>`}</div></details>` : nothing}`;

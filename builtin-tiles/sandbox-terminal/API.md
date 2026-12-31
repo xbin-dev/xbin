@@ -95,11 +95,12 @@ port, one key store keyed by person — and is one consumer,
 - **SSH**: whether people can log in — the server isn't running (why), or
   the port isn't published yet (the `bx expose` an admin runs; the tile
   can't see xbind's port binding, so "published" means a manager of the
-  tile has set the address people type) — the host key's fingerprint and
-  `known_hosts` line, **your keys** (add one by pasting its `.pub`;
-  remove), and your live SSH sessions. A manager of the tile also sets the
-  address, and sees and revokes **everyone's keys** — a key whose person
-  lost access to the tile says `inactive`.
+  tile has set the address people type) — each host key's fingerprint and
+  `known_hosts` line, **your keys** (add one by pasting its `.pub`, with
+  the command that makes one; remove), and your live SSH sessions. A
+  manager of the tile also sets the address, and sees and revokes
+  **everyone's keys** — a key whose person lost access to the tile says
+  `inactive`.
 - **Empty states** say how sandboxes get here: bind a manager, then share
   a sandbox with this tile (the agent's Sandboxes → Share with a terminal
   tile…, or the manager's own page).
@@ -114,7 +115,7 @@ both draw from it).
 `native.js` shows the same sandboxes, what runs first; one with **New
 terminal**, the terminals open in it (**End** by a swipe or a long press), its
 `ssh` command and what is known of it; and the SSH keys (add, remove, the host
-key, who is connected; a manager sets the address, and sees and revokes
+keys, who is connected; a manager sets the address, and sees and revokes
 everyone's). `card.js` is its card.
 
 **A terminal** has the whole screen: it is a page of this tile's own,
@@ -143,10 +144,16 @@ ssh -t api-dev@sbx.example.com -p 2222 htop  # a command, in a terminal
   login (a sandbox named `web.1` is `web.1`, the second of two `web`s is
   `web~2`). An unknown name lists the sandboxes you may use. `GET /sandboxes`
   gives every sandbox's login.
-- **The key** is one you registered on the tile's page (below): an ed25519,
-  ECDSA, security-key (`sk-…`) or RSA (2048 bits or more) public key.
-  Certificates and `authorized_keys` options aren't taken. A key belongs to
-  one person, and logs them in only while they may use this tile (below).
+- **The key** is one you registered on the tile's page (below). Make a
+  post-quantum one where your ssh can, `ssh-keygen -t mldsa44-ed25519`
+  (OpenSSH 10.6 or later), and an RSA one until then: `ssh-keygen -t rsa -b
+  3072`. Ed25519, ECDSA, security-key (`sk-…`) and RSA keys of 2048 bits are
+  taken as before; the US government's statement of 2026-12-30 asks to
+  replace Ed25519 and P-256. Certificates and `authorized_keys` options
+  aren't taken. A key belongs to one person, and logs them in only while
+  they may use this tile (below). Post-quantum keys need the tile built with
+  Go 1.27 or later: xbin's own is, and a server with an older one in
+  `/usr/local/go` refuses them, saying so.
 - **Access is checked at every login** — and for every session a
   connection opens, and every 30 s while it lives: xbind says what the
   key's person may do on this tile now (`GET /api/xbin/access/<user>`,
@@ -177,8 +184,19 @@ ssh -t api-dev@sbx.example.com -p 2222 htop  # a command, in a terminal
   connection belongs in its own session (`setsid`, `tmux`).
 - **Not in v1:** port forwarding (local and remote), agent forwarding, X11,
   `sftp` (and so today's `scp`), environment variables from the client.
-- **The host key** is an ed25519 key made on first start and kept in the
-  tile's vault; `GET /me` shows its fingerprint and `known_hosts` line.
+- **The host keys** are made on first start and kept in the tile's vault:
+  an Ed25519 one, which every client knows the tile by, and a post-quantum
+  one (`ssh-mldsa44-ed25519`) beside it, where the tile is built with Go 1.27
+  or later. `GET /me` and the page show their fingerprints and `known_hosts`
+  lines. Your ssh asks for the type it knows this host by, else for Ed25519.
+  To check the post-quantum one from now on, let it know that one alone:
+  `ssh-keygen -R '[sbx.example.com]:2222'`, then add the line that the page
+  copies to `~/.ssh/known_hosts`.
+- **A connection's secret** is agreed on with X25519 and ML-KEM-768 together
+  (`mlkem768x25519-sha256`: OpenSSH 9.9 or later, PuTTY 0.83), so what is
+  recorded today can't be read with a quantum computer later. An older client
+  gets one of `ecdh-sha2-nistp384`, `-nistp521`, `curve25519-sha256`,
+  `ecdh-sha2-nistp256` and `diffie-hellman-group14-sha256`.
 - **Limits.** 10 s to authenticate, 6 attempts a connection, 10 sessions
   a connection. At most 32 connections in their handshake at once; a new
   one over that drops a **random older** one still in its handshake
@@ -204,10 +222,10 @@ everywhere else.
 
 | Method & path | Body | Result |
 |---|---|---|
-| `GET /me` | — | `{user, level, manager, viewedBy, self, managers: [provider…], keys: n, ssh}` — `ssh` is `{port, address, listening, error?, hostKey: {type, fingerprint, publicKey}}` |
+| `GET /me` | — | `{user, level, manager, viewedBy, self, managers: [provider…], keys: n, ssh}` — `ssh` is `{port, address, listening, error?, hostKey: {type, fingerprint, publicKey}, hostKeys: [{…}…], postQuantum}`: `hostKey` is the Ed25519 one, `hostKeys` every one, and `postQuantum` says whether `ssh-mldsa44-ed25519` keys are taken |
 | `GET /keys` | — | `{keys: [key…]}` — the caller's own |
 | `GET /keys?all=1` | — | everyone's (managers) — each person's access asked of xbind first (cached), so `inactive` is current |
-| `POST /keys` | `{publicKey, name?}` | **201** + the key (**200** when the caller already registered it); `name` defaults to the key's comment. 400 for anything but one plain public key, 409 for a key someone else registered or past 20 keys a person, 403 when xbind says the caller may no longer use the tile, 503 when it didn't answer |
+| `POST /keys` | `{publicKey, name?}` | **201** + the key (**200** when the caller already registered it); `name` defaults to the key's comment. 400 for anything but one plain public key, 409 for a key someone else registered, past 20 keys a person, or when the tile holds as many as it takes (2000, or 900 KB of them: a post-quantum key takes 2 KB), 403 when xbind says the caller may no longer use the tile, 503 when it didn't answer |
 | `DELETE /keys/{id}` | — | **204** — the caller's own, or anyone's for a manager; ends the key's live SSH connections |
 | `GET /sandboxes` | — | `{managers: [{provider, title, tty, error?}], sandboxes: [sandbox…], ssh}` — the sandboxes the caller may use, on every bound manager |
 | `GET /sessions` | — | `{sessions: [{user, login, provider, sandbox, name, kind: terminal\|command\|starting, remote, started, key}]}` — the caller's live SSH sessions; `?all=1` everyone's (managers) |
@@ -231,6 +249,7 @@ open (the manager and the sandbox offer `tty`).
 ## Storage
 
 `res:apps/sandbox-terminal/state` (kv): `keys` (the registered keys) and
-`settings`. The SSH host key is the vault's `ssh-host-key`. What a manager
-says is never stored: hellos are cached for a minute, sandbox lists not at
-all. What xbind says of a person's access is kept 30 s, in memory.
+`settings`. The SSH host keys are the vault's `ssh-host-key` (Ed25519) and
+`ssh-host-key-mldsa44-ed25519`. What a manager says is never stored: hellos
+are cached for a minute, sandbox lists not at all. What xbind says of a
+person's access is kept 30 s, in memory.

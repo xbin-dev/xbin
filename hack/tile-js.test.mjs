@@ -234,6 +234,13 @@ test('sandbox-terminal: the managers\' routes, running terminals, the list, SSH,
   assert.equal(SBT.sshCommand({ ...ssh, address: '' }, 'api-dev'), '', 'not published: no command');
   assert.equal(SBT.knownHosts(ssh), '[sbx.example.com]:2200 ssh-ed25519 AAAA');
   assert.equal(SBT.knownHosts({ ...ssh, address: 'h' }), 'h ssh-ed25519 AAAA');
+  // two host keys, each with its line; a tile from before there were two has the one
+  const both = { ...ssh, postQuantum: true, hostKeys: [ssh.hostKey, { publicKey: 'ssh-mldsa44-ed25519 BBBB' }] };
+  assert.deepEqual(SBT.hostKeys(both).map((k) => SBT.knownHosts(both, k)), ['[sbx.example.com]:2200 ssh-ed25519 AAAA', '[sbx.example.com]:2200 ssh-mldsa44-ed25519 BBBB']);
+  assert.deepEqual([SBT.hostKeys(ssh), SBT.hostKeys({ port: 2222 }), SBT.hostKeys(null)], [[ssh.hostKey], [], []]);
+  // what makes a key: post-quantum where the tile takes it
+  assert.deepEqual(SBT.makeKey(both).map((m) => m.cmd), ['ssh-keygen -t mldsa44-ed25519', 'ssh-keygen -t rsa -b 3072']);
+  assert.deepEqual(SBT.makeKey(ssh), [{ cmd: 'ssh-keygen -t rsa -b 3072', ssh: '' }]);
   assert.equal(SBT.sshState(ssh).ready, true);
   const down = SBT.sshState({ port: 2222, listening: false, error: 'listen tcp :2222: address already in use' });
   assert.deepEqual([down.ready, down.tone, down.text], [false, 'danger', 'listen tcp :2222: address already in use']);
@@ -281,6 +288,7 @@ test('sandbox-terminal: the managers\' routes, running terminals, the list, SSH,
   assert.match(SBT.keyCheck('ssh-ed25519 AAAA a\nssh-ed25519 BBBB b'), /One key at a time/);
   assert.match(SBT.keyCheck('hello'), /doesn't look like/);
   assert.equal(SBT.keyCheck('ssh-ed25519 AAAAC3Nza me@x'), '');
+  assert.equal(SBT.keyCheck('ssh-mldsa44-ed25519 AAAAE3Nza me@x'), '');
   assert.equal(SBT.keyCheck('sk-ssh-ed25519@openssh.com AAAA'), '');
   assert.equal(SBT.keyCheck('ecdsa-sha2-nistp256 AAAA'), '');
   assert.deepEqual(SBT.keyRows([{ id: 'k', user: 'u', name: '', type: 'ssh-ed25519', fingerprint: 'SHA256:x', added: 0 }], 1),

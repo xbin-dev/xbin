@@ -75,8 +75,8 @@
         {"k":"r.0.1.0:0:keys::.5","t":"section","p":{"title":"Address people use"},"c":[
           {"k":"r.0.1.0:0:keys::.5.0","t":"field","p":{"value":"sbx.example.com:2222","placeholder":"sbx.example.com:2222","capitalize":"none","correct":false,"submit":"done"},"e":["input"]}
         ]},
-        {"k":"r.0.1.0:0:keys::.6","t":"section","p":{"title":"Host key"},"c":[
-          {"k":"r.0.1.0:0:keys::.6.0","t":"kv","p":{"rows":[{"label":"ssh-ed25519","value":"k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M","mono":true,"action":{"copy":"SHA256:k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M"}},{"label":"For known_hosts","value":"[sbx.example.com]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2","mono":true,"action":{"copy":"[sbx.example.com]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"}}]}}
+        {"k":"r.0.1.0:0:keys::.6","t":"section","p":{"title":"Host keys"},"c":[
+          {"k":"r.0.1.0:0:keys::.6.0","t":"kv","p":{"rows":[{"label":"ssh-ed25519","value":"k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M","mono":true,"action":{"copy":"SHA256:k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M"}},{"label":"For known_hosts","value":"[sbx.example.com]:2222 ssh-ed25519","mono":true,"action":{"copy":"[sbx.example.com]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"}},{"label":"ssh-mldsa44-ed25519","value":"u7RwT2bQe9ZkVn4sYx1cJ6pLm8dHf0aGi3oKqWtE5Bs","mono":true,"action":{"copy":"SHA256:u7RwT2bQe9ZkVn4sYx1cJ6pLm8dHf0aGi3oKqWtE5Bs"}},{"label":"For known_hosts","value":"[sbx.example.com]:2222 ssh-mldsa44-ed25519","mono":true,"action":{"copy":"[sbx.example.com]:2222 ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"}}]}}
         ]}
       ]}
     ]}

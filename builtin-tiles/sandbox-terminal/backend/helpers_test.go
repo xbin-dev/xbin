@@ -323,7 +323,7 @@ func newRig(t *testing.T, opts ...func(*Tile)) *rig {
 	if err := tile.loadKeys(); err != nil {
 		t.Fatal(err)
 	}
-	signer, err := tile.loadHostKey()
+	hostKeys, err := tile.loadHostKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,12 +331,12 @@ func newRig(t *testing.T, opts ...func(*Tile)) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = tile.serveSSH(ln, signer) }()
+	go func() { _ = tile.serveSSH(ln, hostKeys) }()
 	t.Cleanup(func() { ln.Close() })
 	api := httptest.NewServer(tile.routes())
 	t.Cleanup(api.Close)
 	return &rig{t: t, tile: tile, mgr: m, front: fr, tg: sandboxcontract.Target{URL: srv.URL, Grace: m.Grace},
-		sshAddr: ln.Addr().String(), hostPub: signer.PublicKey(), api: api, xbind: xb}
+		sshAddr: ln.Addr().String(), hostPub: hostKeys[0].PublicKey(), api: api, xbind: xb}
 }
 
 // agent is another consumer of the manager (the agent tile), acting for user.
@@ -444,7 +444,12 @@ func authorized(s ssh.Signer, comment string) string {
 // register registers a new key for person and returns it.
 func (r *rig) register(person string) ssh.Signer {
 	r.t.Helper()
-	k := newKey(r.t)
+	return r.registered(person, newKey(r.t))
+}
+
+// registered registers k for person.
+func (r *rig) registered(person string, k ssh.Signer) ssh.Signer {
+	r.t.Helper()
 	if st, b := r.do("POST", "/keys", person, "read", map[string]any{"publicKey": authorized(k, person+"@laptop")}); st != 201 {
 		r.t.Fatalf("register: %d %s", st, b)
 	}

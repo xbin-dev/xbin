@@ -27,7 +27,7 @@ var errNotFound = xbin.ErrNotFound
 type Tile struct {
 	self        string                       // this tile's path: the consumer managers see
 	kv          store                        // keys, settings
-	secret      func(string) (string, error) // the vault: the host key
+	secret      func(string) (string, error) // the vault: the host keys
 	setSecret   func(string, string) error
 	managers    func() []manager // the bound managers
 	hc          *http.Client     // reaches them (xbin.Client(): the gateway)
@@ -44,7 +44,7 @@ type Tile struct {
 	keys       []keyRec
 	keysLoaded bool
 	settings   settings
-	signer     ssh.Signer
+	hostKeys   []ssh.Signer // the Ed25519 one first
 	listening  bool
 	sshErr     string
 	conns      map[*liveConn]struct{}
@@ -169,7 +169,12 @@ type sshView struct {
 	Address   string   `json:"address,omitempty"` // settings.sshAddress
 	Listening bool     `json:"listening"`
 	Error     string   `json:"error,omitempty"`
-	HostKey   *hostKey `json:"hostKey,omitempty"`
+	HostKey   *hostKey `json:"hostKey,omitempty"` // the Ed25519 one
+	// HostKeys is every one: that, and the post-quantum one.
+	HostKeys []hostKey `json:"hostKeys,omitempty"`
+	// PostQuantum: ssh-mldsa44-ed25519 keys are taken (the tile is built with
+	// Go 1.27 or later).
+	PostQuantum bool `json:"postQuantum"`
 }
 
 type hostKey struct {
@@ -181,11 +186,14 @@ type hostKey struct {
 func (t *Tile) sshView() sshView {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	v := sshView{Port: t.sshPort, Address: t.settings.SSHAddress, Listening: t.listening, Error: t.sshErr}
-	if t.signer != nil {
-		pk := t.signer.PublicKey()
-		v.HostKey = &hostKey{Type: pk.Type(), Fingerprint: ssh.FingerprintSHA256(pk),
-			PublicKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pk)))}
+	v := sshView{Port: t.sshPort, Address: t.settings.SSHAddress, Listening: t.listening, Error: t.sshErr, PostQuantum: postQuantum}
+	for _, k := range t.hostKeys {
+		pk := k.PublicKey()
+		v.HostKeys = append(v.HostKeys, hostKey{Type: pk.Type(), Fingerprint: ssh.FingerprintSHA256(pk),
+			PublicKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pk)))})
+	}
+	if len(v.HostKeys) > 0 {
+		v.HostKey = &v.HostKeys[0]
 	}
 	return v
 }

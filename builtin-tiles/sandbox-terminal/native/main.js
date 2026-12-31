@@ -165,7 +165,7 @@ function termScreen(s) {
 
 // ── SSH keys ────────────────────────────────────────────────────────────────
 function keysScreen() {
-  const s = M.ssh(me, self), hk = me?.ssh?.hostKey, kh = T.knownHosts(me?.ssh), all = whose === 'all' && everyone;
+  const s = M.ssh(me, self), hks = M.hostKeys(me?.ssh), all = whose === 'all' && everyone;
   const rows = (all ? everyone : keys || []).map((k) => M.key(k));
   return html`
     <screen title="SSH keys" style="form" refreshable @refresh=${() => { load(); readKeys(); }}>
@@ -185,8 +185,7 @@ function keysScreen() {
         <field value=${addr ?? me.ssh?.address ?? ''} placeholder="sbx.example.com:2222" capitalize="none" correct=${false} submit="done" error=${addr !== null && !M.addressOK(addr) ? 'A host, or host:port' : nothing}
                @input=${(e) => { addr = e.value; paint(); }}/>
         ${addr !== null && addr.trim() !== (me.ssh?.address || '') ? html`<button role="primary" ?disabled=${!M.addressOK(addr)} @tap=${saveAddr}>Save</button>` : nothing}</section>` : nothing}
-      ${hk ? html`<section title="Host key"><kv rows=${[{ label: hk.type, value: hk.fingerprint.replace(/^SHA256:/, ''), mono: true, action: { copy: hk.fingerprint } },
-        kh && { label: 'For known_hosts', value: kh, mono: true, action: { copy: kh } }].filter(Boolean)}/></section>` : nothing}
+      ${hks.length ? html`<section title=${hks.length > 1 ? 'Host keys' : 'Host key'}><kv rows=${hks.flat()}/></section>` : nothing}
     </screen>`;
 }
 function addSheet() {
@@ -198,7 +197,7 @@ function addSheet() {
         @attempt=${async () => { if (await native.choose({ title: 'Discard this key?', options: [{ id: 'yes', label: 'Discard', role: 'destructive' }] }) === 'yes') { adding = null; paint(); } }}>
       <toolbar><button role="primary" ?busy=${a.busy} ?disabled=${!a.key.trim()} @tap=${addKey}>Add</button></toolbar>
       <section>
-        <field label="Public key" kind="multiline" mono minLines="3" maxLines="6" value=${a.key} placeholder="ssh-ed25519 AAAA… you@laptop" focus="key" capitalize="none" correct=${false} error=${a.error || nothing} @input=${set('key')}/>
+        <field label="Public key" kind="multiline" mono minLines="3" maxLines="6" value=${a.key} placeholder="ssh-… AAAA… you@laptop" focus="key" capitalize="none" correct=${false} error=${a.error || nothing} @input=${set('key')}/>
         <field label="Name" inline value=${a.name} placeholder="Laptop" @input=${set('name')}/>
       </section>
     </sheet>`;
