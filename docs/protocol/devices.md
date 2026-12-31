@@ -501,7 +501,7 @@ GET    /push/devices?user=<id>           admin. {devices:[{user, deviceId, kinds
                                          created, updated, lastSent?,
                                          needsNewHandle?, relayError?, lastTry?,
                                          lastResult?, lastWords?, sent?,
-                                         failed?}]} — one
+                                         failed?, secretId?}]} — one
                                          user's registrations (without ?user=:
                                          every registration)
 DELETE /push/devices/<user>              admin. Revoke all of a user's
