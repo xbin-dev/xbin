@@ -155,9 +155,28 @@ func (b *Broker) partitionDeps(tile, dep, pkey string, roots bool) []string {
 // stores (partitionDropHooks), and last its backup keys are erased
 // (part:<tile>/<dep>/<pkey> for each such dep), so no backup seals the
 // deleted data under a fresh key in between (11 §3). The caller stopped its
-// instance first.
+// instance first. by is who asked, "" for the sweep. While somebody has one of
+// its volumes nothing goes: that is a *deployments.Error by itself, never one of
+// several.
 func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSummary, error) {
 	var sum dropSummary
+	act := "a removal"
+	if by == "" {
+		act = aSweep
+	}
+	roots := b.rootsOwnScope(tile)
+	var ids []nsID
+	var folders []string
+	if roots {
+		_ = b.eachPartitionNamespace(tile, func(id nsID) {
+			if k, err := id.keys(); err == nil && id.pkey == pkey {
+				ids, folders = append(ids, id), append(folders, k.NS)
+			}
+		})
+	}
+	if err := b.waitForVolumes(act, folders...); err != nil {
+		return sum, err
+	}
 	if tm := b.partitionTerminals(); tm != nil {
 		defer tm.HoldPartition(tile, pkey)() // no session of it opens between the terminals' wipe and the drop
 	}
@@ -166,28 +185,19 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 	if err != nil {
 		return sum, fmt.Errorf("ending the partition's terminals: %w", err)
 	}
-	roots := b.rootsOwnScope(tile)
 	defer b.holdBackups(tile)() // the tile whose data goes; never its scope root's
 	deps := b.partitionDeps(tile, dep, pkey, roots)
 	var errs []error
-	if roots {
-		var ids []nsID
-		_ = b.eachPartitionNamespace(tile, func(id nsID) {
-			if id.pkey == pkey {
-				ids = append(ids, id)
-			}
-		})
-		for _, id := range ids {
-			if dir, err := b.nsDir(id); err == nil {
-				n, _ := treeUsage(dir)
-				sum.Bytes += n
-			}
-			if err := b.dropPartitionNS(id, "a removal"); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			sum.Namespaces++
+	for _, id := range ids {
+		if dir, err := b.nsDir(id); err == nil {
+			n, _ := treeUsage(dir)
+			sum.Bytes += n
 		}
+		if err := b.dropPartitionNS(id, act); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		sum.Namespaces++
 	}
 	for _, d := range deps {
 		errs = append(errs, b.DropPartition(tile, d, pkey))

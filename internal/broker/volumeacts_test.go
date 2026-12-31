@@ -795,6 +795,42 @@ func TestASwitchUnderADownload(t *testing.T) {
 	}
 }
 
+// A person's reset of her own data under a download of hers, in another tab: it
+// is refused before anything goes, her vault and her records as well.
+func TestAPartitionsResetUnderADownload(t *testing.T) {
+	quickActs(t)
+	f := newPartBk(t)
+	b := f.b
+	f.write(map[string]string{"apps/pk/scope.json": `{"resources":{"docs":{"type":"kv"},"board":{"type":"kv","shared":true},"beat":{"type":"cron"},"feed":{"type":"bus"},"files":{"type":"filesystem"}}}`})
+	f.rescan()
+	k := fakeVolumes(t, b, b.barrier.DeriveKey)
+	f.fill()
+	key, err := b.resKeysIn(resTarget{Scope: pbTile, Name: "files"}, util.MainDeployment, f.pkeyOf("alice"))
+	must(t, err)
+	download := has(t, b, "a download", key, pbTile, "filesystem")
+	bind, err := k.Bind(download.Dir)
+	must(t, err)
+	reset := func() (int, string) {
+		w := call(t, b.apiPartitionReset, personP(t, f.partWS, "alice"), "POST", "/partitions/reset", `{"tile":"apps/pk","partition":"user:alice","confirm":"apps/pk user:alice"}`, nil)
+		return w.Code, w.Body.String()
+	}
+	code, said := reset()
+	if code != http.StatusConflict || !strings.Contains(said, "apps/pk's user:alice partition wasn't reset: files of apps/pk's user:alice partition is in use by a download, so nothing was changed. ") {
+		t.Errorf("a reset under a download: %d %s", code, said)
+	}
+	if got := f.get(partInst(pbTile, "alice"), "k"); got != "alice-"+pbMarker || bind.Write() != nil {
+		t.Errorf("after the refusal her value is %q, and the download writes: %v", got, bind.Write())
+	}
+	if code, body := f.vault(partInst(pbTile, "alice"), "GET", "token", ""); code != 200 || !strings.Contains(body, "alice-secret") {
+		t.Errorf("after the refusal her vault answers %d %s", code, body)
+	}
+	bind.Close()
+	download.Release()
+	if code, said = reset(); code != http.StatusOK || f.get(partInst(pbTile, "alice"), "k") != "" {
+		t.Errorf("the reset afterwards: %d %s, her value %q", code, said, f.get(partInst(pbTile, "alice"), "k"))
+	}
+}
+
 // A backup has one person's volumes mounted at a time, however many there are,
 // and leaves none. It left all of them for ten minutes.
 func TestABackupMountsOnePersonAtATime(t *testing.T) {

@@ -381,7 +381,10 @@ POST   /partitions/reset           as for stop: the person their own, an
                                    id>; its archives become unreadable —
                                    never the scope root's). The refusals
                                    in stop's order. 409 while the tile is
-                                   paused. → {ok, tile, partition, deleted:
+                                   paused, and when somebody (a download)
+                                   still has one of its volumes after ten
+                                   seconds: the error names him, and nothing
+                                   is deleted. → {ok, tile, partition, deleted:
                                    {namespaces, layers, histories, subkeys,
                                    bytes}}; audited; an admin's reset tells
                                    the person (push tile.partition-reset
