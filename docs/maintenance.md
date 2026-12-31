@@ -2869,11 +2869,11 @@ go.dev has a newer one than the pins. The change, in this order:
    with one and 1 GB, each with 20 small tiles and 5 with SQLite that the release
    before has built, upgraded with the new bundle, and all tiles asked at once
    when xbind is back. Each must answer, and the kernel must have ended nothing
-   (`dmesg`). On 2026-12-31, on a busy host, the last one answered after 49 to
-   109 s with 2 GB (24 with the Go unchanged), after 97 s (22) with 1 GB, where
-   those with SQLite go on as they were, and after 69 s (14) with four processors
-   and 4 GB. Then restart xbind while the tiles are being built: it must be back in
-   seconds, and go on where it was.
+   (`dmesg`). On 2026-12-31 the last one answered after 49 to 65 s with 2 GB (24
+   with the Go unchanged), and after 97 s (22) with 1 GB, where those with SQLite
+   go on as they were. It is 80 to 120 s of processor time: on a host that was busy
+   with other things it took up to five minutes. Then restart xbind while the tiles
+   are being built: it must be back in seconds, and go on where it was.
 6. **Changelog**, and a migration note when a setting is gone or a module that
    people use doesn't build.
 
