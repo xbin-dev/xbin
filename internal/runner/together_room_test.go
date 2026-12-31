@@ -172,6 +172,51 @@ func TestTogetherWithoutRoomTheTurnGoesOn(t *testing.T) {
 	}
 }
 
+// ...also when it is stopped before it is up: nobody else knows of its turn
+// then, and those after it would wait for good, in every group on the machine.
+func TestTogetherWithoutRoomTheTurnOfAStoppedOne(t *testing.T) {
+	names := []string{"a", "b", "c"}
+	for _, when := range []string{"as it may start", "as it is spawned", "as it comes up"} {
+		t.Run(when, func(t *testing.T) {
+			g := tightRig(t, 0, names...)
+			g.up(names...)
+			first := ""
+			stop := func(at, n string) {
+				if at == when && first == "" && len(g.r.tog.loneTurn()) > 0 {
+					first = n
+					g.f.seal("apps/"+n, true)
+					g.r.Stop("apps/" + n)
+				}
+			}
+			start, healthy, may := g.r.engine.start, g.r.engine.healthy, g.r.ShouldRun
+			g.r.ShouldRun = func(comp string) bool {
+				stop("as it may start", strings.TrimPrefix(comp, "apps/"))
+				return may(comp)
+			}
+			g.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+				defer stop("as it is spawned", short(c))
+				return start(c, bin, gen)
+			}
+			g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+				stop("as it comes up", short(c))
+				if !alive(inst) {
+					return errExited // as waitHealthy says it
+				}
+				return healthy(c, inst)
+			}
+			run := g.change(false, names...)
+			g.got("Together to return", run.done)
+			for _, n := range names {
+				if res := run.res[n]; n != first && (!res.OK || res.Gen != 2) {
+					t.Errorf("%s after %s: %+v", n, first, res)
+				}
+			}
+			settle(t, g.r, g.f)
+			g.until("the turn to be free", func() bool { return len(g.r.tog.loneTurn()) == 0 })
+		})
+	}
+}
+
 // What is up of a group and waits goes on when a change joins it that there
 // is no room for.
 func TestTogetherWithoutRoomForAnother(t *testing.T) {

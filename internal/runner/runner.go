@@ -361,9 +361,16 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	var inst *instance
 	way, err := r.makeWay(s, v, tilehist.CauseReload, turnOver) // volumes.go: an old one that has to end may take its time
 	if err == nil {
-		inst, err = r.startFor(v, dep, bin, way.gen, way.hold)
+		if err = r.unwanted(s); err == nil {
+			inst, err = r.startFor(v, dep, bin, way.gen, way.hold)
+		} else {
+			way.hold.Release() // stopped meanwhile, and who stopped it may want them
+		}
 	}
 	inst, err = r.partSpawned(s, v, inst, err) // a stop that landed meanwhile stops it (partstart.go)
+	if errors.Is(err, errStoppedWait) {
+		return r.notTogether(s, nil, g.release, err)
+	}
 	if err != nil {
 		g.release()
 		turnOver()

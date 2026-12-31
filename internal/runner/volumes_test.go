@@ -536,6 +536,21 @@ func TestEveryEndLetsGo(t *testing.T) {
 			}
 			g.r.Changed(g.c)
 		}, "idle g2"},
+		"it is stopped while it waits for its volumes": {func(t *testing.T, g *volRig) {
+			told := g.vs.told
+			g.vs.told = func(what string) {
+				g.vs.mu.Lock()
+				g.vs.told = told
+				g.vs.mu.Unlock()
+				g.r.Stop("apps/x") // a reset's, which goes on to take them
+			}
+			start := g.r.engine.start
+			g.r.engine.start = func(c *registry.Component, bin string, gen int) (*instance, error) {
+				t.Error("it is spawned all the same")
+				return start(c, bin, gen)
+			}
+			g.r.Changed(g.c)
+		}, "idle g2"},
 		"its deployment is gone": {func(t *testing.T, g *volRig) {
 			g.f.holdNextBuild()
 			done := make(chan struct{})

@@ -700,6 +700,13 @@ func closed(c <-chan struct{}) bool {
 // answer.
 func (r *Runner) notTogether(s *state, inst *instance, release func(), why error) error {
 	defer release()
+	s.mu.Lock()
+	lone := s.tog.lone // together_room.go: the only turn, which nobody else gives back where it isn't up yet
+	s.tog.lone = nil
+	s.mu.Unlock()
+	if lone != nil {
+		defer lone()
+	}
 	switch {
 	case why == errGivenBack:
 		return why
