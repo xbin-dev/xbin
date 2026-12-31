@@ -110,7 +110,7 @@ index 1050b05..3e94e95 100644
  	// (xbin_events.go). NewRootNode sets one that tells nobody.
  	Events *Events
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 602b6ee..2952ccb 100644
+index 602b6ee..13d2198 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -53,6 +53,8 @@ type File struct {
@@ -148,16 +148,19 @@ index 602b6ee..2952ccb 100644
  			// Modify
  			blockData = f.rootNode.contentEnc.MergeBlocks(oldData, blockData, int(b.Skip))
  			tlog.Debug.Printf("len(oldData)=%d len(blockData)=%d", len(oldData), len(blockData))
-@@ -324,6 +331,8 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -324,6 +331,11 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	}
  	// Encrypt all blocks
  	ciphertext := f.rootNode.contentEnc.EncryptBlocks(toEncrypt, blocks[0].BlockNo, f.fileTableEntry.ID)
 +	undo := f.undoBefore(data, off) // xbin
 +	defer undo.done()
++	if errno := undo.refused(); errno != 0 {
++		return 0, errno
++	}
  	// Preallocate so we cannot run out of space in the middle of the write.
  	// This prevents partially written (=corrupt) blocks.
  	var err error
-@@ -350,14 +359,16 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -350,14 +362,16 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  		}
  	}
  	// Write
@@ -175,7 +178,7 @@ index 602b6ee..2952ccb 100644
  	return uint32(len(data)), 0
  }
  
-@@ -390,6 +401,13 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
+@@ -390,6 +404,13 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
  	f.fileTableEntry.ContentLock.Lock()
  	defer f.fileTableEntry.ContentLock.Unlock()
  	tlog.Debug.Printf("ino%d: FUSE Write: offset=%d length=%d", f.qIno.Ino, off, len(data))
@@ -189,7 +192,7 @@ index 602b6ee..2952ccb 100644
  	// If the write creates a file hole, we have to zero-pad the last block.
  	// But if the write directly follows an earlier write, it cannot create a
  	// hole, and we can save one Stat() call.
-@@ -416,7 +434,24 @@ func (f *File) fsyncFd() syscall.Errno {
+@@ -416,7 +437,24 @@ func (f *File) fsyncFd() syscall.Errno {
  	if f.released {
  		return syscall.EBADF
  	}
@@ -215,7 +218,7 @@ index 602b6ee..2952ccb 100644
  }
  
  // Release - FUSE call, close file
-@@ -426,9 +461,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
+@@ -426,9 +464,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
  		log.Panicf("ino%d fh%d: double release", f.qIno.Ino, f.intFd())
  	}
  	f.released = true
@@ -230,7 +233,7 @@ index 602b6ee..2952ccb 100644
  }
  
 diff --git a/internal/fusefrontend/file_allocate_truncate.go b/internal/fusefrontend/file_allocate_truncate.go
-index 7520def..f982bed 100644
+index 7520def..c54361c 100644
 --- a/internal/fusefrontend/file_allocate_truncate.go
 +++ b/internal/fusefrontend/file_allocate_truncate.go
 @@ -54,6 +54,9 @@ func (f *File) Allocate(ctx context.Context, off uint64, sz uint64, mode uint32)
@@ -266,15 +269,19 @@ index 7520def..f982bed 100644
  	if f.fileTableEntry.ID == nil { // xbin: before its size is looked at
  		f.beginAnew()
  	}
-@@ -143,6 +153,7 @@ func (f *File) truncate(newSize uint64) (errno syscall.Errno) {
+@@ -143,6 +153,11 @@ func (f *File) truncate(newSize uint64) (errno syscall.Errno) {
  		}
  	}
  	f.syncJournalEnd() // xbin
-+	defer f.undoBeforeCut(int64(newSize)).done()
++	undo := f.undoBeforeCut(int64(newSize))
++	defer undo.done()
++	if errno := undo.refused(); errno != 0 {
++		return errno
++	}
  	// Truncate down to the last complete block
  	err = syscall.Ftruncate(int(f.fd.Fd()), int64(cipherOff))
  	if err != nil {
-@@ -152,6 +163,9 @@ func (f *File) truncate(newSize uint64) (errno syscall.Errno) {
+@@ -152,6 +167,9 @@ func (f *File) truncate(newSize uint64) (errno syscall.Errno) {
  	// Append partial block
  	if lastBlockLen > 0 {
  		_, status := f.doWrite(data, int64(plainOff))
@@ -591,10 +598,10 @@ index 0000000..2760d5e
 +}
 diff --git a/internal/fusefrontend/xbin_half_test.go b/internal/fusefrontend/xbin_half_test.go
 new file mode 100644
-index 0000000..d809ec4
+index 0000000..347ecd5
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_half_test.go
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,313 @@
 +package fusefrontend
 +
 +import (
@@ -825,6 +832,59 @@ index 0000000..d809ec4
 +	}
 +}
 +
++// A block waits for room, and other databases go on until the undo log would have
++// to grow. It must not begin again then: in case of a kill it has the old bytes of
++// that block. So they have to wait too.
++func TestXbinHalfWrittenAndOthers(t *testing.T) {
++	disk := newFullDisk(t)
++	dir := t.TempDir()
++	rn := undoVolume(t, dir, Args{NoPrealloc: true})
++	w, other := newLog(t, rn, "x", 4096), newLog(t, rn, "o", 4096)
++	w.begin()
++	w.commit(3)
++	w.synced()
++	other.begin()
++	disk.left = func(n int) int { return n / 2 }
++	if _, errno := w.f.Write(ctx, w.random(3000), int64(w.told)); errno != syscall.ENOSPC || w.f.half() == nil {
++		t.Fatalf("%v, want a block that waits", errno)
++	}
++	disk.left = func(n int) int { // room for all but what makes the undo log longer
++		if n > undoStep/2 {
++			return 0
++		}
++		return n
++	}
++	refused := false
++	for i := 0; i < 100 && !refused; i++ {
++		is := bytes.Clone(other.is)
++		_, errno := other.f.Write(ctx, other.random(1000), int64(other.told+24))
++		if refused = errno == syscall.ENOSPC; !refused && errno != 0 {
++			t.Fatal(errno)
++		} else if refused {
++			other.is = is
++			break
++		}
++		other.commit(1)
++		if errno := other.n.Fsync(ctx, other.f, 0); errno != 0 {
++			t.Fatal(errno)
++		}
++		other.safe = other.told
++	}
++	if !refused || rn.undo.log == nil {
++		t.Fatalf("the others go on (%v), or the undo log is gone", !refused)
++	}
++	rn.halves.files.Range(func(_, h interface{}) bool { h.(*halfFile).fd.Close(); return true })
++	kill(rn, w.f, other.f)
++	disk.left = nil
++	rn = undoVolume(t, dir, Args{})
++	for _, l := range []*logWriter{w, other} {
++		name, _ := l.n.Parent()
++		if _, f := lookupOpen(t, rn, name); !bytes.HasPrefix(contents(t, f), l.is[:l.safe]) {
++			t.Errorf("%s hasn't what was synced in it", name)
++		}
++	}
++}
++
 +// What was removed waits for nothing: the room may be needed that it takes.
 +func TestXbinHalfWrittenAndRemoved(t *testing.T) {
 +	disk := newFullDisk(t)
@@ -857,10 +917,10 @@ index 0000000..d809ec4
 +}
 diff --git a/internal/fusefrontend/xbin_undo.go b/internal/fusefrontend/xbin_undo.go
 new file mode 100644
-index 0000000..88af307
+index 0000000..d5d07b0
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo.go
-@@ -0,0 +1,911 @@
+@@ -0,0 +1,936 @@
 +package fusefrontend
 +
 +// xbin: an undo log for what SQLite adds to its files.
@@ -905,6 +965,8 @@ index 0000000..88af307
 +	"time"
 +
 +	"golang.org/x/sys/unix"
++
++	"github.com/hanwen/go-fuse/v2/fs"
 +
 +	"github.com/rfjakob/gocryptfs/v2/internal/contentenc"
 +	"github.com/rfjakob/gocryptfs/v2/internal/cryptocore"
@@ -996,6 +1058,18 @@ index 0000000..88af307
 +type undoWrite struct {
 +	f *File
 +	e *undoFile
++	// It may not be made: there is no room for its record, and the log can't
++	// begin again, for a block of another file waits for room (xbin_half.go), and
++	// in case we are killed until then the log has its old bytes
++	full error
++}
++
++// refused is why the change may not be made, 0: it may.
++func (w *undoWrite) refused() syscall.Errno {
++	if w == nil || w.full == nil {
++		return 0
++	}
++	return fs.ToErrno(w.full)
 +}
 +
 +// undoBefore is called before data is written to f at off. If f is a log or a
@@ -1031,7 +1105,7 @@ index 0000000..88af307
 +		}
 +		return nil, nil
 +	})
-+	if w != nil {
++	if w != nil && w.full == nil {
 +		e := w.e
 +		e.dirty = size > 0
 +		if size == 0 {
@@ -1062,16 +1136,25 @@ index 0000000..88af307
 +		}
 +		if wait == nil && err == nil {
 +			f.undoing, e.dirty = true, true
-+			return &undoWrite{f, e}
++			return &undoWrite{f: f, e: e}
 +		}
 +		if err == nil {
 +			err = u.wait(f.qIno, wait)
++		} else if u.waits(err) {
++			u.mu.Unlock()
++			return &undoWrite{full: err}
 +		}
 +		if err != nil {
 +			u.fail(f.node.Path(), err)
 +		}
 +		u.mu.Unlock()
 +	}
++}
++
++// waits: err is that there is no room for a record, and the log has to stay as it
++// is, for a block of a file waits for room too.
++func (u *undoLog) waits(err error) bool {
++	return u.rn.halves.n.Load() > 0 && (errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT))
 +}
 +
 +// wait lets go of mu until w is on the disk. The caller has the ContentLock of
@@ -1192,7 +1275,7 @@ index 0000000..88af307
 +
 +// done is called when the change was made, or not.
 +func (w *undoWrite) done() {
-+	if w != nil {
++	if w != nil && w.full == nil {
 +		w.f.undoing = false
 +		w.f.rootNode.undo.mu.Unlock()
 +	}
@@ -1226,6 +1309,8 @@ index 0000000..88af307
 +		var wait *undoWait
 +		if wait, err = u.keep(f, e, told, told, told); err == nil {
 +			err = u.wait(f.qIno, wait)
++		} else if u.waits(err) {
++			return // the next write finds no room for its record
 +		}
 +	}
 +	if err != nil {
@@ -1325,7 +1410,7 @@ index 0000000..88af307
 +	if e == nil {
 +		e, err = u.meet(f, data, off)
 +	}
-+	if err == nil && e != nil && u.end > undoMost {
++	if err == nil && e != nil && u.end > undoMost && u.rn.halves.n.Load() == 0 {
 +		err = u.beginAgain()
 +	}
 +	if err == nil && e != nil {
@@ -1512,7 +1597,7 @@ index 0000000..88af307
 +// grow because the disk is full, it begins again in the room it has. The answer
 +// is nil then.
 +func (u *undoLog) noRoom(err error) error {
-+	if u.end == 0 || !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, syscall.EDQUOT) {
++	if u.end == 0 || u.waits(err) || !errors.Is(err, syscall.ENOSPC) && !errors.Is(err, syscall.EDQUOT) {
 +		return err
 +	}
 +	return u.beginAgain()
