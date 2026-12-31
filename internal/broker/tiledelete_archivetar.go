@@ -407,7 +407,7 @@ func (b *Broker) fileHeld(tw *tar.Writer, name, rel string, now time.Time) error
 }
 
 // heldViews numbers the views of held volumes: two downloads of one tile each
-// have their own.
+// have their own (read-only ones, of which two do one ciphertext no harm).
 var heldViews atomic.Int64
 
 // mountHeld mounts a read-only view of each held volume of src under the

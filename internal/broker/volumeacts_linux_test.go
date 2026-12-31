@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -286,6 +287,23 @@ func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	}
 	if !strings.Contains(files["README.txt"], "  - deployments/dev/files/files/: its key is gone") {
 		t.Errorf("the README: %s", files["README.txt"])
+	}
+	// two at once, each with views of its own
+	var both [2]map[string]string
+	var wg sync.WaitGroup
+	for i := range both {
+		_, link := f.archiveLink(adm, id, `{}`)
+		wg.Go(func() {
+			if w := f.fetch(adm, link["url"].(string)); w.Code == http.StatusOK {
+				_, both[i] = untar(t, w.Body)
+			}
+		})
+	}
+	wg.Wait()
+	for i, files := range both {
+		if got := under(files, "data/files/files/"); !maps.Equal(got, want) {
+			t.Errorf("download %d of two at once unpacks to %d files, want %d", i+1, len(got), len(want))
+		}
 	}
 	if left := f.b.listDir(tiledelete.HoldRel(tiledelete.Dir, id) + "/views"); len(left) > 0 {
 		t.Errorf("views left over: %v", left)
