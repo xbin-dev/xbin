@@ -138,7 +138,7 @@ func TestPartitionModeAcrossAKilledDelete(t *testing.T) {
 // written later it would lie at a place that the delete has emptied.
 func TestADeleteWaitsForARecord(t *testing.T) {
 	b := newDelFx(t).b
-	b.volTypeMu.Lock() // as noteVolumeType has it, once it has looked whether the tile is being deleted
+	b.volTypeMu.RLock() // as noteVolumeType has it, once it has looked whether the tile is being deleted
 	held := make(chan func(), 1)
 	go func() { held <- b.holdScopeForDelete(delTile, delTile) }()
 	select {
@@ -146,7 +146,7 @@ func TestADeleteWaitsForARecord(t *testing.T) {
 		t.Error("the delete goes on beside it")
 	case <-time.After(50 * time.Millisecond):
 	}
-	b.volTypeMu.Unlock()
+	b.volTypeMu.RUnlock()
 	if (<-held)(); b.scopeHeldForDelete(delTile) {
 		t.Error("the hold stays")
 	}

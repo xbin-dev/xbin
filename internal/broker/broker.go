@@ -59,7 +59,8 @@ type Broker struct {
 	SigninPast *signins.Past
 	resenc     *resenc.Manager       // per-resource gocryptfs mounts (filesystem/sqlite)
 	holders    volumeHolders         // the backends and tile sandboxes that have volumes now (volumes.go)
-	volTypeMu  sync.RWMutex          // the volume type records' writes; shared by who only looks (volumetype.go)
+	volTypeMu  sync.RWMutex          // the volume type records: shared by who notes one, alone for who removes some (volumetype.go)
+	volTypeOne [64]sync.Mutex        // … and one volume's, by its name
 	creatingMu sync.Mutex            // creating's
 	creating   map[string]bool       // new tiles' paths a creation is under way at (claimCreation)
 	tiles      *builtins.Set         // embedded optional tile catalog (nil = none)

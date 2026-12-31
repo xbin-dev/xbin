@@ -183,29 +183,38 @@ func TestVolumeIdentityAfterReinit(t *testing.T) {
 	}
 }
 
-// Every start and every blob request asks what its volume is noted as, and nearly
-// always finds it noted: all of them look at once. One whose drive is slow kept
-// every other tile's waiting.
-func TestTypesAreLookedAtSideBySide(t *testing.T) {
+// Every start and every blob request comes by the note of its volume's type. One
+// that takes long, for its drive is slow, keeps nobody else's volume waiting, new
+// ones neither.
+func TestTypesAreNotedSideBySide(t *testing.T) {
 	f := newActFx(t)
 	b := f.b
+	b.volTypeMu.RLock() // somebody notes the calendar's files
+	defer b.volTypeMu.RUnlock()
+	busy := b.typeLock(f.key(util.MainDeployment, "files"))
+	busy.Lock()
+	defer busy.Unlock()
+	others := 0
 	for name, typ := range calVolumes {
-		if !b.recordHanded(f.key(util.MainDeployment, name), fxCalendar, typ) {
-			t.Fatal(name)
+		k := f.key(util.MainDeployment, name)
+		if b.typeLock(k) == busy {
+			continue
+		}
+		others++
+		for range 2 { // new, then noted
+			done := make(chan bool, 1)
+			go func() { done <- b.recordHanded(k, fxCalendar, typ) }()
+			select {
+			case ok := <-done:
+				if !ok || b.volumeType(k) != typ {
+					t.Errorf("%s is noted as %q", name, b.volumeType(k))
+				}
+			case <-time.After(time.Minute):
+				t.Fatalf("%s waits for somebody else's", name)
+			}
 		}
 	}
-	b.volTypeMu.RLock() // somebody looks
-	defer b.volTypeMu.RUnlock()
-	for name, typ := range calVolumes {
-		done := make(chan bool, 1)
-		go func() { done <- b.recordHanded(f.key(util.MainDeployment, name), fxCalendar, typ) }()
-		select {
-		case ok := <-done:
-			if !ok {
-				t.Errorf("%s isn't handed", name)
-			}
-		case <-time.After(time.Minute):
-			t.Fatalf("%s waits for whoever looks at another one's", name)
-		}
+	if others == 0 {
+		t.Error("no other volume was looked at")
 	}
 }

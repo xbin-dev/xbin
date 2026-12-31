@@ -35,11 +35,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 )
@@ -142,20 +144,23 @@ func (b *Broker) volumeType(k resKeys) string {
 // there is no record of this volume. Nothing is recorded where scopeRefuses
 // says no (fresh as there): the record would stand at a deleted tile's place.
 //
-// Whoever gets a volume asks, each start and each blob request, and nearly always
-// finds it noted. That is a look at two files, which everybody has side by side:
-// on a slow drive they stood in one line before.
+// Every start and every blob request comes by here for each of its volumes, and
+// reads two files. So they go side by side, each with its own volume's lock: on a
+// slow drive the whole workspace stood in one line.
 func (b *Broker) noteVolumeType(k resKeys, scope, typ string, fresh bool) error {
 	b.volTypeMu.RLock() // (holdScopeForDelete sets its flag while nobody has it)
-	noted, err := b.volumeTypeStands(k, scope, typ, fresh)
-	b.volTypeMu.RUnlock()
-	if noted || err != nil {
+	defer b.volTypeMu.RUnlock()
+	one := b.typeLock(k)
+	one.Lock()
+	defer one.Unlock()
+	if err := b.scopeRefuses(scope, fresh); err != nil || !fileBackedType(typ) {
 		return err
 	}
-	b.volTypeMu.Lock()
-	defer b.volTypeMu.Unlock()
-	if noted, err = b.volumeTypeStands(k, scope, typ, fresh); noted || err != nil {
-		return err
+	switch cur := b.volumeType(k); {
+	case backendBound(cur):
+		return nil // a backend's for good
+	case cur == "blob" && !backendBound(typ):
+		return nil
 	}
 	raw, err := json.Marshal(volumeTypeRecord{Type: typ, Volume: b.volumeID(k)})
 	if err != nil {
@@ -164,14 +169,11 @@ func (b *Broker) noteVolumeType(k resKeys, scope, typ string, fresh bool) error 
 	return fsutil.WriteFileAtomicIn(b.volumeTypePath(k), raw, 0o600)
 }
 
-// volumeTypeStands: noteVolumeType has nothing to write, or may not (err).
-// Callers hold volTypeMu.
-func (b *Broker) volumeTypeStands(k resKeys, scope, typ string, fresh bool) (noted bool, err error) {
-	if err := b.scopeRefuses(scope, fresh); err != nil || !fileBackedType(typ) {
-		return err == nil, err
-	}
-	cur := b.volumeType(k)
-	return backendBound(cur) /* for good */ || cur == "blob" && !backendBound(typ), nil
+// typeLock is the lock of the record of k's volume; a few volumes share one.
+func (b *Broker) typeLock(k resKeys) *sync.Mutex {
+	h := fnv.New32a()
+	h.Write([]byte(k.volume()))
+	return &b.volTypeOne[h.Sum32()%uint32(len(b.volTypeOne))]
 }
 
 // The invariant: a volume's type is recorded before any backend can bind it.
