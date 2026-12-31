@@ -149,7 +149,9 @@ func (k *Kernel) volume(v resenc.View) error {
 		id := make([]byte, 16)
 		_, _ = rand.Read(id)
 		k.log = append(k.log, "init "+v.Cipher)
-		return errors.Join(os.MkdirAll(filepath.Join(v.Cipher, Files), 0o700), os.WriteFile(p, b, 0o600), os.WriteFile(filepath.Join(v.Cipher, "gocryptfs.diriv"), id, 0o600))
+		// (in gocryptfs's order: there are no files before there are settings)
+		return errors.Join(os.MkdirAll(v.Cipher, 0o700), os.WriteFile(p, b, 0o600), os.WriteFile(filepath.Join(v.Cipher, "gocryptfs.diriv"), id, 0o600),
+			os.MkdirAll(filepath.Join(v.Cipher, Files), 0o700))
 	}
 	if err != nil {
 		return err
