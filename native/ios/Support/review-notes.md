@@ -67,8 +67,8 @@ looks for a direct path on the same network; declined, it uses the
 workspace's relay.
 
 **Encryption.** Noise (X25519, ChaChaPoly, SHA-256 through CryptoKit) end to
-end with the workspace, inside iroh's QUIC/TLS (rustls, open-source
-IrohLib). Standard algorithms, none proprietary.
+end with the workspace, inside iroh's QUIC/TLS (rustls, X25519 with
+ML-KEM-768). Standard algorithms, none proprietary.
 
 **Plain http.** Users enter their own server's address, often http on a
 private network or VPN (the app warns), hence `NSAllowsArbitraryLoads`.

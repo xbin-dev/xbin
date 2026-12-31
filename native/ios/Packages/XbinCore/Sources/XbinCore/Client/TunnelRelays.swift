@@ -9,6 +9,16 @@ public enum TunnelRelays {
     /// How long the ticket's relay is tried alone.
     public static let patience: Double = 2
 
+    /// The relay itself, without a path its URL may have: a phone may have been
+    /// paired when the workspace's setting read "https://relay.example.org/relay".
+    /// IrohLib before 2.0.0 looked for the relay at the root all the same; since
+    /// then it looks under the path, where there is nothing.
+    public static func root(_ url: String) -> String {
+        guard var c = URLComponents(string: url), c.host != nil else { return url }
+        c.path = "/"
+        return c.string ?? url
+    }
+
     /// n0's relays to try beside `ticketRelay`: the rest of `known` when the
     /// ticket's is n0's too. None for a relay of one's own (it never moves,
     /// and n0 is not told about it), nor with a token (it belongs to one relay).

@@ -105,7 +105,9 @@ bx app limit [<n>]                     app devices one person may pair (admin):
 bx app tunnel [status] | on | off | test
                                        the xbin app's iroh tunnel (admin, D204;
                                        docs/app-tunnel.md): its state, relay,
-                                       devices; test dials it through the relay
+                                       devices, and how many of the open
+                                       connections have a post-quantum key
+                                       exchange; test dials it through the relay
 bx app tunnel relay n0|<https-url>     n0's public relays, or a self-hosted
                                        iroh-relay (restarts the tunnel)
 bx app tunnel token generate-next | set-next <t> | promote | drop-next | set-current <t> | clear

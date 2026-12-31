@@ -78,8 +78,9 @@ type Supervisor struct {
 	unconfine bool // the sandbox proved unusable with isolation off
 	launching bool // a process is being started (s.proc not yet set)
 	stopped   bool
-	onState   func(State) // SetOnState's
-	told      State       // the state onState last ran for
+	onState   func(State)          // SetOnState's
+	told      State                // the state onState last ran for
+	oldApps   map[string]time.Time // logOldApp's: when each endpoint was last named
 
 	// polMu orders the sends of the allow list and the pairing switch
 	// (sendPolicy): each reads them as it sends.
@@ -467,7 +468,8 @@ func (s *Supervisor) onEvent(p *proc, ev wire.Event, mode string) {
 	case "conn":
 		s.st.Conns = slices.DeleteFunc(s.st.Conns, func(c wire.ConnInfo) bool { return c.Conn == ev.Conn })
 		if ev.Open {
-			s.st.Conns = append(s.st.Conns, wire.ConnInfo{Endpoint: ev.Endpoint, Conn: ev.Conn, Path: ev.Path})
+			s.st.Conns = append(s.st.Conns, wire.ConnInfo{Endpoint: ev.Endpoint, Conn: ev.Conn, Path: ev.Path, KeyExchange: ev.KeyExchange})
+			s.logOldApp(ev)
 		}
 	case "reject":
 		s.log.Info("iroh sidecar refused a connection", "endpoint", ev.Endpoint, "alpn", ev.ALPN)
@@ -482,6 +484,23 @@ func (s *Supervisor) onEvent(p *proc, ev wire.Event, mode string) {
 		}
 		s.log.Warn("iroh sidecar", "error", ev.Msg, "fatal", ev.Fatal)
 	}
+}
+
+// logOldApp names a paired device whose tunnel came without the
+// post-quantum key exchange, once a day: its app needs an update. A phone
+// connects each time its app comes to the front. Under s.mu.
+func (s *Supervisor) logOldApp(ev wire.Event) {
+	if ev.ALPN != wire.ALPNTunnelName || ev.KeyExchange == "" || ev.KeyExchange == wire.PostQuantum {
+		return
+	}
+	if t, ok := s.oldApps[ev.Endpoint]; ok && time.Since(t) < 24*time.Hour {
+		return
+	}
+	if s.oldApps == nil {
+		s.oldApps = map[string]time.Time{}
+	}
+	s.oldApps[ev.Endpoint] = time.Now()
+	s.log.Info("iroh sidecar: a device without the post-quantum key exchange (an older app)", "endpoint", ev.Endpoint, "keyExchange", ev.KeyExchange)
 }
 
 // setRunning: running, or degraded while a relay it should have isn't

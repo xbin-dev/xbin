@@ -3,11 +3,13 @@
 package sidecar
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -105,6 +107,38 @@ func TestSupervisorReadyResendKeepsANewerAllow(t *testing.T) {
 	c.Close()
 	got := nextStream(t, s)
 	got.Conn.Close()
+}
+
+// Each connection's key exchange is in the status; the log names a device
+// without the post-quantum one once a day, however often its app connects.
+func TestSupervisorNamesAnOldAppOnceADay(t *testing.T) {
+	var log bytes.Buffer
+	s := New(Options{Log: slog.New(slog.NewTextHandler(&log, nil))})
+	old, old2, now := endpointOf(testKey(1)), endpointOf(testKey(2)), endpointOf(testKey(3))
+	n := uint64(0)
+	connect := func(endpoint, alpn, kx string) {
+		n++
+		s.onEvent(&proc{}, wire.Event{T: "conn", Endpoint: endpoint, Conn: n, Open: true, ALPN: alpn, KeyExchange: kx}, "n0")
+		if c := s.st.Conns[len(s.st.Conns)-1]; c.Endpoint != endpoint || c.KeyExchange != kx {
+			t.Fatalf("the connection in the status: %+v", c)
+		}
+	}
+	named := func(endpoint string) int { return strings.Count(log.String(), endpoint) }
+	for range 50 {
+		connect(old, wire.ALPNTunnelName, "X25519")
+		connect(now, wire.ALPNTunnelName, wire.PostQuantum)
+	}
+	connect(old2, wire.ALPNPairName, "X25519") // anybody, while a pairing is open
+	connect(now, wire.ALPNTunnelName, "")      // a sidecar that doesn't say
+	if named(old) != 1 || named(old2) != 0 || named(now) != 0 {
+		t.Fatalf("one line about the old app wanted:\n%s", &log)
+	}
+	s.oldApps[old] = time.Now().Add(-25 * time.Hour)
+	connect(old, wire.ALPNTunnelName, "X25519")
+	connect(old2, wire.ALPNTunnelName, "X25519")
+	if named(old) != 2 || named(old2) != 1 {
+		t.Fatalf("the next day, and another device:\n%s", &log)
+	}
 }
 
 func waitFor(t *testing.T, what string, cond func() bool) {

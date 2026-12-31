@@ -350,7 +350,22 @@ xbind built with the sidecar embedded (`go build -tags xbin_iroh -overlay`,
 nothing written to the tree) running it from a memfd. A phone's endpoint
 must be the only one with its key at a time (two processes would take each
 other's place at a relay): a pairing's client goes before the tunnel's
-starts.
+starts. Each of them reads the key exchange of the phone's connections, which
+must be the post-quantum one (X25519MLKEM768).
+
+**When iroh moves** (`iroh` in `sidecar/xbin-iroh/Cargo.toml` and `VERSION` in
+its `serve.rs`, `IrohLib` in `native/ios/project.yml`), phones that keep the
+app they have must still get in. The crate's own test tries that with a
+stand-in; for the real thing build a phone of that time and run the suite with
+it, once with each version of iroh-relay that people may have:
+
+```sh
+hack/build-xbin-iroh.sh --at v0.3.111 /tmp/old   # iroh 1.4.1, as in the apps built before 2026-12-31
+XBIN_IROH_PHONE_TEST=/tmp/old/xbin-iroh XBIN_IROH_RELAY_TEST=<iroh-relay> make integration ONLY='^apptunnel/'
+```
+
+`XBIN_IROH_TEST=/tmp/old/xbin-iroh` instead is an xbind from before with a phone
+of today. What to check in the app is in `native/AGENTS.md` → "App Store".
 
 Every test runs exactly once: hack/testshard's tests (in `make test`)
 recompute the split under both timing profiles and fail when an

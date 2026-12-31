@@ -1016,11 +1016,11 @@ on a build: `NSUserDefaults`, `stat`, `fstat`). They are UserDefaults
 kitty-graphics `stat`/`fstat` of files in the app's temporary directory.
 Neither extension uses one, so neither has a manifest; store-check.py fails
 when the app's sources use UserDefaults without the declaration. IrohLib
-adds its own: they come from `nm -u` on a build that links it (expected
-SystemBootTime `35F9.1` if `_mach_absolute_time` appears, DiskSpace only
+adds its own: they come from `nm -u` on its library and on a build that links
+it (SystemBootTime `35F9.1` if `_mach_absolute_time` appears, DiskSpace only
 for statfs-type symbols) and go into the manifest and store-check.py's
-`IROHLIB_APIS`, which it enforces while project.yml links IrohLib —
-**pending**: the table is empty until that report is in. The privacy
+`IROHLIB_APIS`, which it enforces while project.yml links IrohLib. IrohLib
+2.0.0 has `fstat` alone, as 1.2.0 had (measured 2026-12-31). The privacy
 policy URL for App Store Connect is `https://xbin.dev/privacy.html` (deploy
 with the website: `make website`). Its sentence that the relay does not
 store IP addresses holds only if the relay's deployment (its reverse proxy
@@ -1049,7 +1049,8 @@ relay. No Bonjour services, no multicast entitlement.
 (store-check.py holds it there). Besides TLS through URLSession and CryptoKit,
 the app ships encryption of its own since D204: the Noise layer of app
 tunnels (`Shared/NoiseTunnel.swift`, ChaChaPoly/X25519/SHA-256 through
-CryptoKit) and, in IrohLib, rustls and QUIC — standard algorithms (IETF/NIST),
+CryptoKit) and, in IrohLib, rustls and QUIC, whose key exchange is X25519 with
+ML-KEM-768 (FIPS 203) since IrohLib 2.0.0 — standard algorithms (IETF/NIST),
 none proprietary. The owner answered App Store Connect's encryption questions
 for it on 2026-10-28 as the account holder ("standard encryption algorithms
 instead of, or in addition to, Apple's"; the France question to match where
@@ -1058,7 +1059,9 @@ needed and that the build may declare it in Info.plist, which this key does —
 so builds upload without a compliance code and without per-build questions.
 `true` without an `ITSEncryptionExportComplianceCode` is refused at upload
 ("Invalid Export Compliance Code"). A change to the app's encryption, or to
-where it is sold, means answering the questions again first.
+where it is sold, means answering the questions again first. ML-KEM-768 is
+such a change (2026-12-31): the answers above are from before it, so the owner
+goes through the questions again before the first build with it is uploaded.
 
 **Open-source licences.** Settings → About → Open-source licences
 (`App/Shell/Licences.swift`) shows `App/Resources/Licences/
@@ -1573,14 +1576,17 @@ launches with Debug's `-XbinTunnelEmulateSuspend YES`: coming back, every
 forwarder that lived through the background has its listener and
 connections killed. A tunnel run's results hold `tunnel.log`, the app's
 `xbin-tunnel` lines (ci-uitests.sh reads them off the simulator). Run them with the real sidecar and a relay: `XBIN_E2E_TUNNEL=1
-XBIN_IROH=<xbin-iroh> XBIN_IROH_RELAY_BIN=<iroh-relay 1.4> mac-remote.sh e2e
+XBIN_IROH=<xbin-iroh> XBIN_IROH_RELAY_BIN=<iroh-relay 1.7> mac-remote.sh e2e
 --only XbinUITests/XbinTunnelTests` — e2e-xbind.sh starts `iroh-relay --dev`
 on P+2 with a shared token, turns the tunnel on with that custom relay,
 and mac-remote.sh carries the relay's port like xbind's, so both iroh
 endpoints meet on `http://127.0.0.1:P+2` (UDP never crosses the ssh).
 The sidecar builds with `hack/build-xbin-iroh.sh bin` or `cargo build
---release` in `sidecar/xbin-iroh`; `cargo install --path <iroh-relay
-1.4.1 crate> --features server` gives the relay. `XBIN_IROH_LOG=debug`
+--release` in `sidecar/xbin-iroh`; the relay is in iroh's GitHub releases
+(`iroh-relay-v1.7.0-x86_64-unknown-linux-musl`). While a phone is connected,
+`GET /api/xbin/app-tunnel` (or `bx app tunnel`) says which key exchange it has:
+X25519MLKEM768, or the app was built with an IrohLib before 2.0.0.
+`XBIN_IROH_LOG=debug`
 makes the sidecar talkative; the app's Debug builds log `xbin-tunnel …`,
 and every build keeps the tunnel's events in memory (`TunnelLog`: Settings
 → Connection → Diagnostics, **Copy diagnostics** — what to ask a device's

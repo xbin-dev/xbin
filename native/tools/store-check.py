@@ -49,7 +49,8 @@ errs = []
 
 # The required-reason categories IrohLib's binary needs: from `nm -u` on a build
 # that links it (plans/app-tunnel.md Phase 6) — category → reasons. Measured on
-# iroh-ffi 1.2.0 (2026-10-27, ios-arm64 libiroh_ffi.a and the Release app):
+# iroh-ffi 1.2.0 (2026-10-27, ios-arm64 libiroh_ffi.a and the Release app) and
+# again on 2.0.0 (2026-12-31, the library), with the same outcome:
 # fstat (Rust's std sizing what it reads) — File timestamp, the reason the app
 # already gives; no mach_absolute_time/systemUptime (boot time), no
 # statfs/statvfs family (disk space), no UserDefaults. Its clock_gettime,

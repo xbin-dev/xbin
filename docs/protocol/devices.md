@@ -174,8 +174,12 @@ GET    /app-tunnel                       admin. The app tunnel (D204,
                                          homeRelay?, relayConnected, version?,
                                          devices: {total, tunnelPaired, classic,
                                          connected, synced}, conns: [{endpoint,
-                                         conn, path, rttMs}]} — tokens only as
-                                         hints (…ab12)
+                                         conn, path, rttMs, keyExchange?}]} —
+                                         tokens only as hints (…ab12);
+                                         keyExchange: what iroh's TLS made the
+                                         connection's keys with, X25519MLKEM768
+                                         (post-quantum) or X25519 (an app older
+                                         than this xbind)
 PUT    /app-tunnel                       admin. {enabled?, relay?: {mode:
                                          n0|custom, url?}, tunnelOnly?} → the
                                          view; turning tunnelOnly on adds

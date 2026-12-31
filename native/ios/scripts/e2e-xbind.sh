@@ -397,7 +397,7 @@ start)
   relay_token=""
   if [ "${XBIN_E2E_TUNNEL:-0}" = 1 ]; then
     [ -x "${XBIN_IROH:-}" ] || { say "XBIN_E2E_TUNNEL=1 needs XBIN_IROH (hack/build-xbin-iroh.sh bin)"; stop; exit 1; }
-    [ -x "${XBIN_IROH_RELAY_BIN:-}" ] || { say "XBIN_E2E_TUNNEL=1 needs XBIN_IROH_RELAY_BIN (an iroh-relay 1.4)"; stop; exit 1; }
+    [ -x "${XBIN_IROH_RELAY_BIN:-}" ] || { say "XBIN_E2E_TUNNEL=1 needs XBIN_IROH_RELAY_BIN (an iroh-relay 1.7)"; stop; exit 1; }
     relay_token=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c 1-32)
     printf 'http_bind_addr = "127.0.0.1:%s"\nenable_metrics = false\naccess.shared_token = ["%s"]\n' \
       "$relay_port" "$relay_token" >"$dir/relay.toml"

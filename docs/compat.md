@@ -381,6 +381,10 @@ new keys, additive in every direction:
   "required"}`, never 401 or 404. A tunnel QR code doesn't enroll an old
   app (its code answers 401 over `POST /devices/enroll`); while iroh-only
   is off the dialog offers a classic code.
+- **Apps from before the post-quantum key exchange** (2026-12-31) stay
+  connected through the tunnel, with X25519 as before, and a phone that gets
+  the update has the new one without pairing again. An app with it works with
+  an older xbind, and either works with an iroh-relay from 1.4 on.
 - **Old shells** keep their classic add-device flow; under iroh-only their
   enroll-code is refused with an error naming `/xbin/devices`.
 - **The device limit** reads 1 where `users.json` has none (no migration):

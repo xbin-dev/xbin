@@ -72,7 +72,7 @@
 				<string>C617.1</string>
 			</array>
 		</dict>
-		<!-- IrohLib (app tunnels): `nm -u` on iroh-ffi 1.2.0 (2026-10-27)
+		<!-- IrohLib (app tunnels): `nm -u` on iroh-ffi 2.0.0 (2026-12-31)
 		     finds fstat (Rust's std sizing the files it reads), covered by
 		     the file-timestamp entry above, and nothing of the boot-time
 		     (mach_absolute_time, systemUptime), disk-space (statfs family)

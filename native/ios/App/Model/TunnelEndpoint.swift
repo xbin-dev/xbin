@@ -11,6 +11,8 @@ import XbinCore
 //     for on n0's other relays too, on the same endpoint (TunnelRelays, D404):
 //     the workspace moves between them and only a connection tells us;
 //   - no ALPNs of its own: the device only dials, it is never dialed;
+//   - iroh's TLS makes its keys with X25519 and ML-KEM-768 together (post-
+//     quantum), or with X25519 alone where the workspace's xbind is older;
 //   - it dials the ticket's address and refuses the connection unless
 //     iroh's authenticated `remoteId` is the ticket's EndpointId;
 //   - one endpoint per connection, made fresh each time (TunnelManager makes
@@ -19,8 +21,8 @@ import XbinCore
 //
 // Apple-only (IrohLib): app-stubcheck skips this file; its
 // Stubs/App/AppStubs.swift declares what the checked files use of it.
-// IrohLib 1.2.0's Swift names (IrohLib.swift): Endpoint.bind(options:),
-// EndpointOptions(preset:secretKey:alpns:relayMode:), presetMinimal(),
+// IrohLib 2.0.0's Swift names (IrohLib.swift): Endpoint.bind(options:),
+// EndpointOptions(preset:secretKey:alpns:relayMode:keyExchange:), presetMinimal(),
 // RelayMode.custom(map:), RelayMap.empty()/insert(config:),
 // RelayConfig(url:quicPort:authToken:), EndpointTicket.fromString(str:)
 // .endpointAddr() .relayUrl()/.id()/.directAddresses(), RelayMode
@@ -44,12 +46,13 @@ struct IrohTunnelDialer: TunnelDialer {
         } catch {
             throw Problem(description: "the tunnel's ticket is damaged (\(Self.text(error)))")
         }
-        guard let relay = addr.relayUrl(), !relay.isEmpty else { throw Problem(description: "the tunnel's ticket names no relay") }
+        guard let relay = addr.relayUrl().map(TunnelRelays.root), !relay.isEmpty else { throw Problem(description: "the tunnel's ticket names no relay") }
         let local = try SecretKey.fromBytes(bytes: irohSecret).public().toBytes()
         let map = RelayMap.empty()
         try map.insert(config: RelayConfig(url: relay, quicPort: nil, authToken: relayToken))
+        // (keyExchange: IrohLib's default, said here so that one without it doesn't compile)
         let ep = try await Endpoint.bind(options: EndpointOptions(preset: presetMinimal(), secretKey: irohSecret, alpns: nil,
-                                                                  relayMode: RelayMode.custom(map: map)))
+                                                                  relayMode: RelayMode.custom(map: map), keyExchange: .preferPostQuantum))
         let others = TunnelRelays.others(than: relay, known: RelayMode.defaultMode().relayMap().urls(), token: relayToken)
         do {
             let c = try await TunnelRelays.dial(relay, others: others, widened: {
