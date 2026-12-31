@@ -20,16 +20,23 @@
 # Exports XBIN_CI_DERIVED and XBIN_CI_SPM to the job's later steps
 # ($GITHUB_ENV) and sets step outputs:
 #   mode     actions | disk | off — the cache step runs only for actions
-#   key      ios-<job>-<xcode>-<hash>: the hash covers native/ios as
+#   key      ios-<job>-<xcode>-<pins>-<hash>: the hash covers native/ios as
 #            committed (its git tree: every source, project.yml, the
 #            manifests), project.yml and every Package.swift and
 #            Package.resolved under native/ios as they are on disk, and
 #            XBIN_CI_CACHE_VERSION (bump it to drop every entry). A green
 #            job whose sources changed saves a new entry.
-#   restore  ios-<job>-<xcode>- — without an exact hit, the newest entry for
-#            this Xcode (the build is incremental; a stale one beats none)
+#   restore  ios-<job>-<xcode>-<pins>- — without an exact hit, the newest entry
+#            for this Xcode and the packages' versions (the build is
+#            incremental; a stale one beats none)
 #   paths    the SwiftPM clones and each DerivedData subdir, minus its Logs
 #            and Index.noindex (multi-line, as actions/cache's `path` takes)
+#
+# A package that moves to another version starts the DerivedData anew, in
+# every mode: Xcode keeps the module it compiled of a binary package's C
+# header, sees that the header changed, and fails instead of compiling it
+# again (IrohLib 1.2.0 to 2.0.0: "has been modified since the module file was
+# built", then "cannot find … in scope" for all that is new).
 #
 # Unless the mode is off it also makes a restored tree count: every file
 # git tracks under native/ios gets an mtime that is a function of its
@@ -72,20 +79,40 @@ else
 fi
 spm=$derived/SourcePackages
 mkdir -p "$derived" "$spm"
+
+# manifests: project.yml and every Package.swift and Package.resolved of ours.
+manifests() {
+  local ios="$XBIN_REPO/native/ios"
+  {
+    [ -f "$ios/project.yml" ] && echo "$ios/project.yml"
+    find "$ios" \( -name .build -o -name DerivedData -o -name '*.xcodeproj' \) -prune -o \
+      \( -name Package.swift -o -name Package.resolved \) -type f -print
+  } | LC_ALL=C sort
+}
+
+# The packages of others and their versions, as those files name them.
+pins=$(manifests | while IFS= read -r f; do
+  grep -E '^[[:space:]]*(url|exactVersion|version|minVersion|maxVersion|from|majorVersion|minorVersion|branch|revision):|\.package\(|"(location|revision|version)"' "$f" || true
+done | ci_sha256 | cut -c1-8)
+
 if [ "$mode" = disk ]; then
   # mac-cleanup.sh deletes trees nobody touched for days.
   touch "$root"
+  for sub in "$@"; do
+    [ "$(cat "$derived/$sub.pins" 2>/dev/null)" = "$pins" ] && continue
+    if [ -d "$derived/$sub" ]; then
+      echo "cache: the packages' versions changed; $sub is built anew"
+      rm -rf "${derived:?}/${sub:?}"
+    fi
+    echo "$pins" >"$derived/$sub.pins"
+  done
 fi
 
 # The inputs that decide what SwiftPM resolves and how the project is
 # built, hashed in a stable order.
 inputs() {
-  local ios="$XBIN_REPO/native/ios" f
-  {
-    [ -f "$ios/project.yml" ] && echo "$ios/project.yml"
-    find "$ios" \( -name .build -o -name DerivedData -o -name '*.xcodeproj' \) -prune -o \
-      \( -name Package.swift -o -name Package.resolved \) -type f -print
-  } | LC_ALL=C sort | while IFS= read -r f; do
+  local f
+  manifests | while IFS= read -r f; do
     printf '%s %s\n' "${f#"$XBIN_REPO"/}" "$(ci_sha256 <"$f")"
   done
   # the committed sources (a clean checkout in CI); nothing outside git
@@ -93,8 +120,8 @@ inputs() {
   echo "cache-version ${XBIN_CI_CACHE_VERSION:-1}"
 }
 hash=$(inputs | ci_sha256 | cut -c1-16)
-key="ios-$job-$xcode-$hash"
-restore="ios-$job-$xcode-"
+restore="ios-$job-$xcode-$pins-"
+key="$restore$hash"
 
 paths="$spm"
 for sub in "$@"; do

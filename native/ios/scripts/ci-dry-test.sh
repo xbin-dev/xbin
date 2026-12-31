@@ -517,10 +517,10 @@ has "ci-cache: tells Xcode to ignore a checkout's new inodes" "$(cat "$FAKE_LOG"
   "defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES"
 key1=$(outputs key)
 case $key1 in
-ios-app-27.0-27A5000a-????????????????) ok "ci-cache: key is ios-<job>-<xcode>-<16 hex> ($key1)" ;;
+ios-app-27.0-27A5000a-????????-????????????????) ok "ci-cache: key is ios-<job>-<xcode>-<8 hex>-<16 hex> ($key1)" ;;
 *) bad "ci-cache: key shape: $key1" ;;
 esac
-eq "ci-cache: restore prefix is the job and Xcode" "$(outputs restore)" "ios-app-27.0-27A5000a-"
+eq "ci-cache: restore prefix is the job, Xcode and the packages' versions" "$(outputs restore)" "${key1%-*}-"
 eq "ci-cache: later steps build under RUNNER_TEMP" "$(cat "$GITHUB_ENV")" \
   "XBIN_CI_DERIVED=$RUNNER_TEMP/xbin-derived
 XBIN_CI_SPM=$RUNNER_TEMP/xbin-derived/SourcePackages"
@@ -557,7 +557,10 @@ XBIN_CI_CACHE_VERSION=2 run "$S/ci-cache.sh" app app
 if [ "$(outputs key)" != "$key1" ]; then ok "ci-cache: XBIN_CI_CACHE_VERSION drops every entry"; else bad "ci-cache: XBIN_CI_CACHE_VERSION ignored"; fi
 reset_env
 run "$S/ci-cache.sh" snapshots renderer hosted
-eq "ci-cache: one entry per job" "$(outputs restore)" "ios-snapshots-27.0-27A5000a-"
+case "$(outputs restore)" in
+ios-snapshots-27.0-27A5000a-????????-) ok "ci-cache: one entry per job" ;;
+*) bad "ci-cache: one entry per job: $(outputs restore)" ;;
+esac
 has "ci-cache: every subdir the job builds into" "$(cat "$GITHUB_OUTPUT")" "$RUNNER_TEMP/xbin-derived/renderer
 !$RUNNER_TEMP/xbin-derived/renderer/Logs
 !$RUNNER_TEMP/xbin-derived/renderer/Index.noindex
@@ -569,6 +572,25 @@ eq "ci-cache: …per runner and Xcode, outside RUNNER_TEMP" "$(head -n 1 "$GITHU
   "XBIN_CI_DERIVED=$tmp/cacheroot/xbin_mini/27.0-27A5000a/derived"
 isdir "ci-cache: …created" "$tmp/cacheroot/xbin_mini/27.0-27A5000a/derived/SourcePackages"
 has "ci-cache: …said on the summary" "$(cat "$GITHUB_STEP_SUMMARY")" "on this runner's disk"
+# A package at another version: what was built with the one before goes, once,
+# and what other jobs built stays until they run.
+disk=$tmp/cacheroot/xbin_mini/27.0-27A5000a/derived
+ondisk() { RUNNER_ENVIRONMENT=self-hosted RUNNER_NAME="xbin mini" XBIN_CI_CACHE_ROOT=$tmp/cacheroot run "$S/ci-cache.sh" app app; }
+mkdir -p "$disk/app/Build" "$disk/renderer/Build"
+reset_env
+ondisk
+isdir "ci-cache: the build stays while the packages' versions do" "$disk/app/Build"
+printf 'name: Xbin\npackages:\n  Lib:\n    url: https://example.invalid/lib\n    exactVersion: 2.0.0\n' >"$repo/native/ios/project.yml"
+reset_env
+ondisk
+if [ ! -e "$disk/app" ]; then ok "ci-cache: a package at another version starts the build anew"; else bad "ci-cache: a stale build is kept for another package"; fi
+isdir "ci-cache: …this job's alone" "$disk/renderer/Build"
+if [ "$(outputs restore)" != "${key1%-*}-" ]; then ok "ci-cache: …and no entry from before is restored"; else bad "ci-cache: an entry of another package would be restored"; fi
+mkdir -p "$disk/app/Build"
+reset_env
+ondisk
+isdir "ci-cache: …once" "$disk/app/Build"
+echo "name: Xbin" >"$repo/native/ios/project.yml"
 reset_env
 RUNNER_ENVIRONMENT=self-hosted XBIN_CI_CACHE=actions run "$S/ci-cache.sh" app app
 eq "ci-cache: XBIN_CI_CACHE=actions overrides a self-hosted runner" "$(outputs mode):$(head -n 1 "$GITHUB_ENV")" \
