@@ -21,29 +21,29 @@ From the next release on:
 - `clone` and `unshare` with `CLONE_NEWUSER` answer `EPERM`, and `clone3` answers
   `ENOSYS`, after which the C library uses `clone`.
 
-Until then those two work as before, and xbind says which tiles use them: `bx doctor`
-names them, administrators get one alert for all of them together, and xbind's log has a
-line for each tile and each of the two, with the process's number on the server.
+Until then those two work as before, and xbind says which tiles use them.
 
 ## Who's affected
 
 **Now:** a tile whose backend opens an `AF_ALG` socket. A program does that by name
 (`socket.AF_ALG` in Python, OpenSSL's `afalg` engine, libkcapi), so it is rare. Nothing
 in the base image and no tile that comes with xbin does. xbind names nobody here: the
-program says what it was told.
+program says what it was told ("Address family not supported by protocol").
 
 **With the next release:** a tile whose backend, or a program it starts, needs io_uring
 or a user namespace of its own and has no other way. Look at the tiles that the alert and
-`bx doctor` name. xbind looks at the running backends every ten minutes and when
-`bx doctor` asks, so a program that lives for seconds can be missed: try such a one
+`bx doctor` name. A program that lives for seconds can be missed: try such a one
 without, as below.
 
 Not affected:
 
 - Node, and what else is built on its event loop libuv (uvloop in Python, CMake): they
   ask for io_uring at each start and go on when they get none. They aren't named.
+  (Where libuv is part of the program itself and that isn't Node, xbind can't tell, and
+  names the tile though there is nothing to do.) Bun asks for none of the three.
 - Chromium, Playwright, Puppeteer: in a backend they run with `--no-sandbox`
-  already, and make no namespace then.
+  already, and make no namespace then. Firefox asks for some and goes on without; its
+  tile is named all the same.
 - What runs in a Docker container with Docker's default settings, which refuse
   the same three.
 - Tiles with `cap:net-admin` or `cap:containers`, `setup` scripts, backends in a VM
@@ -61,20 +61,18 @@ that is what closes the hole for good (see Why).
 1. Run `bx doctor` with admin credentials while your tiles run. A tile that hasn't
    run since xbind started isn't known: open it once.
 2. Try the program without: start it in a terminal on the tile, which refuses
-   io_uring already (a restricted person's also user namespaces), or in a Docker
-   container with the default settings. If it runs, there is nothing to do, and
-   Dismiss hides the alert for you.
+   io_uring already (a restricted person's also user namespaces; not where the
+   operator set `XBIN_TERMINAL_SURFACE=wide`), or in a Docker container with the
+   default settings. If it runs, there is nothing to do, and Dismiss hides the alert
+   for you.
 3. If it doesn't:
    - io_uring: use epoll or threads; a library that can use io_uring usually has
-     another way.
+     another way, by a setting or under another name (tokio, not tokio-uring).
    - user namespaces: turn the program's own sandbox off (`--no-sandbox` for a
      browser). The backend is in one.
    - a program that needs one of the two whatever you do: run the backend in a VM
      (`"vm": true` in `xbin.json`, once an admin has allowed VM backends). Its
      kernel has both; it has no `AF_ALG`.
-
-A tile stays named until it has started again without them, or in a VM, or until xbind
-restarts.
 
 ## Why
 

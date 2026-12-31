@@ -68,16 +68,13 @@ plan (D110):
   exact root commands instead. The kernel still logs `capable
   dac_override` / `setuid` denials for fusermount3; they are harmless (the
   stock profile leaves them out on purpose) — mounts and unmounts work.
-- **Room for FUSE mounts.** A user that isn't root, as xbind's, gets no
-  further FUSE mount once the server has `mount_max` of them
-  (`/etc/fuse.conf`, openSUSE's `/etc/fuse3.conf`; 1,000 where it doesn't
-  say), everybody's counted. Each
-  encrypted volume in use is one (a sandbox's root isn't: it is mounted
-  inside the sandbox). The installer appends `mount_max = 20000` where the
-  file has none or a lower one (its last one counts), and `user_allow_other`,
-  which container stores need. It keeps a higher number, -1 (no limit) and
-  every other line. A user install, or a server whose `/etc` can't be written,
-  gets the command for root instead.
+- **Room for FUSE mounts**, of which each encrypted volume in use is one
+  ([resources.md](/docs/resources.md) §Encryption at rest has the limit). The
+  installer appends `mount_max = 20000` to `/etc/fuse.conf` (openSUSE's
+  `/etc/fuse3.conf`) where it has none or a lower one (its last one counts),
+  and `user_allow_other`, which container stores need. It keeps a higher
+  number, -1 (no limit) and every other line. A user install, or a server
+  whose `/etc` can't be written, gets the command for root instead.
 - **VM sandboxes on by default.** When `<workspace>/.xbin/vm/policy.json`
   doesn't exist (nobody ever configured VM sandboxes), the installer writes
   one turning them on: terminals always (each terminal still opts in with

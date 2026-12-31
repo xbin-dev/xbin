@@ -331,7 +331,7 @@ export function agoCoarse(unixSec) {
 // (the LLM tab) and dismiss, which ends it for the workspace. Phone
 // notifications off while phones are registered (kind push-off, D396) links
 // workspace → xbin app, where the switch is ("turn on…"), and one about
-// backups (backup-keys, -failed, -incomplete) the Backup tab ("backups…").
+// backups (backup-keys, backup-failed) the Backup tab ("backups…").
 export function alertBar(alerts, done) {
   if (!alerts?.length) return nothing;
   const dismiss = (a) => api(a.dismiss, { method: 'POST' }).then(() => done(), (e) => done(e));

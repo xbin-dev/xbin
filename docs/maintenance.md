@@ -852,33 +852,17 @@ these together.
 
 A tile's Go backend is built in a sandbox (`internal/runner/build.go`,
 [isolation.md](/docs/isolation.md) → Confined tool runs). Two things keep that
-from costing more than it must.
+from costing more than it must; the files named here say how each works.
 
 **No build where nothing has changed** (`uptodate.go`, `buildreads.go`). After
 a build that went well xbind writes down what it read, in
-`.xbin/cache/tile/<key>/built.json`: each file with its size, times and inode,
-each directory with its times and a hash of its names, the go.work, the
-toolchain, the settings and the binary. The list is the go command's own
-(`go list -deps`, run beside the build in its sandbox). A start looks at all of
-it again, about 1 ms for a small tile and 5 for one of a thousand files, and
-builds only when something isn't as it was. Rules for whoever touches it:
-
-- *In doubt, build.* What can't be read, listed or parsed, a link in a tile, an
-  operator's own settings for Go (`goSettings`): such a tile builds at each
-  start, as all did. A file that changed during the build, or in the 50 ms
-  before it (three seconds where its time has no fraction: a file system that
-  counts in seconds), isn't written down: the build may have read it before.
-- *Whatever else a build comes to read has to be added* to `readsOf`, with a
-  case in `TestNoBuildWhereNothingChanged`: what is missing there is a tile
-  that goes on with its old code, and nothing says so.
-- *A change is told by the times of a file.* One that the kernel gives no new
-  time isn't seen: a program that keeps a file mapped and writes to it again
-  within some seconds. Editors don't work so.
-- A version that doesn't start drops what is written down (`doubtBuild`), so the
-  next start asks the go command again.
-
-xbind's log says for each build what had changed (`go build … changed=…`), and
-for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
+`.xbin/cache/tile/<key>/built.json`. A start looks at all of it again, about 1 ms
+for a small tile and 5 for one of a thousand files, and builds only when
+something isn't as it was, or can't be told. Whatever else a build comes to read
+has to be added to `readsOf`, with a case in `TestNoBuildWhereNothingChanged`:
+what is missing there is a tile that goes on with its old code, and nothing says
+so. xbind's log says for each build what had changed (`go build … changed=…`),
+and for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
 build.
 
 **Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). Go's
@@ -891,38 +875,22 @@ names, are compiled once for the server:
 | `sqlite-<version>/` | one version of SQLite: the `go.mod` and `go.sum` it is made from, whose hash is its name, and its sources (`mod/`, a module cache) | 290 MB |
 | `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
 
-- **Made by xbind itself**: the library 20 s after a start that finds it missing,
-  SQLite's part after the first build of a tile whose go.mod files name that
-  version (that build compiles its own). `<go>` stands for the Go that builds,
-  by its programs' paths, sizes and times (`goID`): after an update of the host's
-  Go the next build has the new one's made, without a network, and what the old
-  one compiled is removed. Each part is a confined run that is given nothing of
-  the workspace, behind everything else (nice 19, first to go when memory runs
-  out, in a cgroup leaf of the least weight where cgroups are delegated).
-  SQLite's sources come from the host's module cache, or from the operator's
-  `GOPROXY` (Go's own where none is set) where they aren't in it. Compiling the
-  library takes 33 s of processor time on a fast machine and SQLite 15 s, and the
-  largest compiler holds 600 MB of memory; with less than that free (1 GB for
-  SQLite), or less than 3 GB on the drive, it waits. A part that can't be made,
-  for instance without a network for SQLite's sources, is tried again after ten
-  minutes, then ever more rarely. Builds go on without it meanwhile.
-- **For Go 1.26 and later, without settings of the operator's** (`goSettings`):
-  otherwise each tile compiles for itself, as before.
-- **Used through `bx __go-cache`**, which the go command runs in place of its
-  cache (`GOCACHEPROG`): it answers from the shared caches, then from the tile's
-  own, and writes into the tile's own alone, in the go command's own layout. It
-  drops there what wasn't used for five days, as the go command does by itself.
-  A build whose helper fails is run again without it, and the log says so.
-- **The modules' path is part of what is compiled.** SQLite's packages are
-  shared because every build sees its modules at `/run/gomod`. A tile that has a
-  cache from before is built as before, with its own caches at their own paths
-  (`modules.json` beside them), or an upgrade would compile the modules of every
-  tile again; it moves when another Go builds.
-  `TestSharedGoKeepsAnOldTilesCache` watches over that.
-- **A tile whose go.mod files require SQLite's modules and nothing else** reads
-  them from here and has no copies of its own. So a version of SQLite is never
-  removed: when a later xbind names another one, tiles with the one before go on
-  being built from it, on a server without a network too
+- **xbind makes them itself**, for Go 1.26 and later: the library 20 s after a
+  start that finds it missing, SQLite's part after the first build of a tile whose
+  go.mod files name that version, and what another Go compiled is removed. Each
+  part is a confined run behind everything else. The library takes 33 s of
+  processor time on a fast machine and SQLite 15 s, and the largest compiler holds
+  600 MB of memory; with less than that free (1 GB for SQLite), or less than 3 GB
+  on the drive, it waits. SQLite's sources come from the host's module cache, or
+  from the operator's `GOPROXY` (Go's own where none is set). A part that can't be
+  made is tried again after ten minutes, then ever more rarely, and builds go on
+  without it. With settings of the operator's for Go (`goSettings`) each tile
+  compiles for itself.
+- **A build asks them through `bx __go-cache`** (`GOCACHEPROG`) and writes into the
+  tile's own cache alone. One whose helper fails is run again without it, and the
+  log says so.
+- **A version of SQLite is never removed.** A tile whose go.mod files require
+  SQLite's modules and nothing else has no copies of its own
   (`TestSharedGoOutlivesAVersion`).
 - **Another version of SQLite**: change it in `builtin-templates/agent/go.mod.tile`
   and its `go.sum`, copy the lines into `internal/runner/sqlite/go.mod.txt` and

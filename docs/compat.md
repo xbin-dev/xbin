@@ -1839,23 +1839,13 @@ a session and in what `POST /clone` made.
 
 `AF_ALG` sockets, the kernel's ciphers, are refused to a backend from this release
 on. That closes a security hole, so it is done at once (rule 11). io_uring and new
-user namespaces are refused from the next release on, and this one says who uses them
-([isolation.md](/docs/isolation.md#kernel-interfaces-closed-to-a-backend),
-[changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md)).
+user namespaces are refused from the next release on, and this one says who uses them.
+Who is affected, who isn't and what to do:
+[changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md).
 
-- **What no longer works in a backend:** `socket(AF_ALG, …)` answers `EAFNOSUPPORT`, as
-  a kernel without these sockets does, and `setsockopt` at the level `SOL_ALG` answers
-  `ENOPROTOOPT`. Nothing in the base image and no tile that comes with xbin asks for
-  either. No setting brings them back.
-- **io_uring and user namespaces, on upgrade:** every call works as before. While a tile
-  uses one of them, administrators get one alert of the new kind `refused-next` for all
-  such tiles together; an older shell shows it as it shows any alert. New beside it: an
-  optional `refusedNext` in `GET /runtime`, a line of `bx doctor`, which isn't counted as
-  a problem, and a line in xbind's log. Nothing is written to disk.
-- **Who sees no change:** Node, uvloop and what else is built on libuv, which go on
-  without io_uring and aren't named; tiles with `cap:net-admin` or `cap:containers`,
-  which keep all three; `setup` scripts; VM backends; terminals, agent sessions, tile
-  sandboxes; a workspace without `--isolate`.
+- **On upgrade** an older shell shows the new alert (kind `refused-next`) as it shows
+  any alert. New beside it: an optional `refusedNext` in `GET /runtime` and a line of
+  `bx doctor`, which isn't counted as a problem. Nothing is written to disk.
 - **Going back** to an older xbind: a backend has its `AF_ALG` sockets again.
 
 ## Where `bx preview` leaves its picture
@@ -1891,32 +1881,20 @@ a tile's. The line it prints still names the file, now by its whole path, and
 without it nothing changed.
 
 - **Nothing to do for an upgrade.** Each Go tile is built once more at its first
-  start, as after every upgrade, and what it read is written down then. A tile
-  with a link in its code is built at every start, as before, and so is every
-  tile where the operator has set something for Go itself (`GOFLAGS`, `GOAMD64`,
-  `GOARM64`, `GOEXPERIMENT`, a `GOTOOLCHAIN`).
-- **A tile that was built before** is built as before: on its own caches, in
-  place, with nothing of the shared ones. What it has isn't compiled again. That
-  holds for as long as the host's Go stays the same one; for another its cache
-  is of no use, as ever, and it is built as a new tile is.
-- **On disk.** New under `.xbin/cache/`: `go-shared/`, once for the server (170 MB,
-  and 350 more once a tile uses SQLite in the version of
-  [resources.md](/docs/resources.md)), and in a tile's `tile/<key>/` the files
-  `built.json` and `modules.json`. Nothing that was there changed its place or
-  its form.
+  start, as after every upgrade. One that was built before goes on with its own
+  caches in place, and what it has isn't compiled again, for as long as the host's
+  Go stays the same one.
+- **On disk.** New under `.xbin/cache/`: `go-shared/`, and in a tile's
+  `tile/<key>/` the files `built.json` and `modules.json`. Nothing that was there
+  changed its place or its form.
 - **The path of a downloaded module** in a new tile's binary, as in a stack
   trace, is `/run/gomod/<module>@<version>/…`; it was the workspace's
   `.xbin/cache/tile/<key>/mod/…`, which it stays for a tile built before.
 - **A downgrade.** An xbind from before this reads none of the new files and
   finds each tile's caches as it would have written them. Every start builds
-  again. A tile that was made in the meantime has only its own packages in its
-  cache: its first build there compiles Go's library, as any new tile's did, and
-  one with SQLite downloads that again. `go-shared/` can be deleted there. After
-  another upgrade a tile's binary is taken only if it is still the one that was
-  written down.
-- **SQLite's sources in `go-shared/` stay.** A new tile that uses SQLite and no
-  other downloaded module has no copies of them. Neither another Go on the host
-  nor an xbind that names another version of SQLite takes them away from it.
+  again. A tile that was made in the meantime compiles Go's library at its first
+  build there, as any new tile's did, and downloads SQLite again if it uses it.
+  `go-shared/` can be deleted there.
 
 ## Encrypted volumes that are mounted while they are used (2026-12-30)
 
@@ -1931,17 +1909,11 @@ its last ([resources.md](/docs/resources.md#encryption-at-rest),
 - **Going back:** an older xbind mounts every volume of `main` at its unseal, as it
   always did, and finds them as it left them.
 - **Tiles, pages, `bx` and the app** find the same files at the same paths and get
-  the same answers. The first request to a tile that stood still takes a little
-  longer.
-- **A tile whose blob volume can't be mounted** runs; it was held for it. The calls
-  for those blobs answer `503`, as they did.
+  the same answers. A script on the server that reads `.xbin/resenc/` doesn't: the
+  note says what it can do.
 - **A blob volume of `main` that nothing was ever written to** answers as it did: an
   empty list, and `404` for a name in it. The list of a tile's resources shows 0
   bytes for a resource that was never used; it was some hundred.
-- **A script on the server** that reads `.xbin/resenc/` finds nothing there most of
-  the time. What is under `.xbin/` was never promised (below), but it worked for as
-  long as the vault was open, so there is a way back: `XBIN_VOLUME_IDLE=off` keeps
-  every volume that was used once mounted until the vault is sealed.
 
 ## What this does *not* promise
 
