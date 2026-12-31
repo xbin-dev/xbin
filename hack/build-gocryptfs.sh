@@ -21,12 +21,15 @@
 #       0005  a sync covers what a file is found by, and what a power cut or a
 #             kill left half made is finished
 #       0006  what of SQLite's files reads as empty when it can't be read, for
-#             SQLite puts it right then
+#             SQLite puts it right then, or has no use for it
 #       0007  less memory for a mount that does nothing, and a fault of Go's
 #             for which a volume answered nobody for a minute
 #       0008  whoever starts a mount is told of files that can't be read
 #             (-xbin-event-fd)
 #       0009  a mount ends when all that follows its unmount is done
+#       0010  an undo log for what SQLite adds to its journals and logs, so that
+#             a power cut or a kill in the middle of a write takes nothing that
+#             was synced before (-xbin-no-undo switches it off)
 #   - go-fuse + hack/gofuse-patches/: the FUSE writeback-cache opt-in the
 #     single-tenant mode uses to batch small writes (go-fuse never wired
 #     the flag upstream). Wired in with a local `replace`.
@@ -121,11 +124,12 @@ PATCH_TEST="${GOCRYPTFS_PATCH_TEST:-run}"
 # check_built: the modes are not optional — container-store resources are
 # held without the first (internal/resenc probes for it at mount time), no
 # home is encrypted without the second (internal/homestore's probe),
-# without the third a tile's volume ends at the stop signal (D274), and
-# without the fourth nobody hears of a file that can't be read.
+# without the third a tile's volume ends at the stop signal (D274), without
+# the fourth nobody hears of a file that can't be read, and without the fifth
+# there is no undo log for SQLite's files.
 check_built() {
     "$DEST/gocryptfs" --version | head -1
-    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd xbin-event-fd; do
+    for mode in xbin-single-tenant xbin-fuse-fd xbin-stop-fd xbin-event-fd xbin-no-undo; do
         "$DEST/gocryptfs" -hh 2>&1 | grep -q -- "$mode" || {
             echo "error: built gocryptfs lacks -$mode (patch not applied?)" >&2
             exit 1

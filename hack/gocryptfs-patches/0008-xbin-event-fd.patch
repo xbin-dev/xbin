@@ -441,11 +441,11 @@ index dd23463..c8d40b7 100644
  }
  
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
-index a260005..b4e4ba7 100644
+index 972bb5d..f2bbc92 100644
 --- a/internal/fusefrontend/xbin_sqlite.go
 +++ b/internal/fusefrontend/xbin_sqlite.go
-@@ -78,7 +78,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
- 		empty = dir.putsBack(name, block == theHeader)
+@@ -84,7 +84,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
+ 		empty = f.unused(block)
  	}
  	if empty {
 -		tlog.Warn.Printf("ino%d: block #%d can't be read and reads as empty, SQLite mends it", f.qIno.Ino, block)

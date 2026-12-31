@@ -2878,8 +2878,8 @@ builds gocryptfs with this machine's go instead of docker — the pinned
 modules, each checked against the hash in `hack/build-gocryptfs.sh`, and
 the same patches; a release's binary still comes from the docker build).
 Either build runs the patches' own tests first and refuses a gocryptfs
-that lacks one of xbin's four modes (`-xbin-single-tenant`,
-`-xbin-fuse-fd`, `-xbin-stop-fd`, `-xbin-event-fd`:
+that lacks one of xbin's five modes (`-xbin-single-tenant`,
+`-xbin-fuse-fd`, `-xbin-stop-fd`, `-xbin-event-fd`, `-xbin-no-undo`:
 `hack/gocryptfs-patches/`, applied in name order). A published key with no URL configured
 fails with what to set.
 
