@@ -320,8 +320,8 @@ function sshTpl() {
         @input=${(e) => { draft.key = e.target.value; draft.keyErr = ''; }}></textarea>
       <div class="row"><input id="key-name" .value=${draft.name} placeholder="a name (default: the key's comment)" @input=${(e) => { draft.name = e.target.value; }}>
         <button class="primary" id="key-add" ?disabled=${busy === 'key'} @click=${addKey}>${busy === 'key' ? 'Adding…' : 'Add key'}</button></div>
-      <div class="row small muted" id="key-make">Make one ${T.makeKey(me.ssh).map((m) => html`<code class="cmd">${m.cmd}</code>
-        <button class="quiet" @click=${() => copy(m.cmd)}>Copy</button>${m.ssh ? html`<span>${m.ssh}</span>` : nothing}`)}</div>
+      <div class="row small muted" id="key-make">Make one ${T.makeKey(me.ssh).map((m) => html`${m.ssh ? html`<span>with ${m.ssh}</span>` : nothing}
+        <code class="cmd">${m.cmd}</code><button class="quiet" @click=${() => copy(m.cmd)}>Copy</button>`)}</div>
       ${draft.keyErr ? html`<div class="err small" id="key-err"><bx-icon name="error"></bx-icon><span>${draft.keyErr}</span></div>` : nothing}</div>`}
 
     ${sessions.length ? html`<h5>Your SSH sessions</h5><div class="card" id="sessions">${sessions.map((s) => html`<div class="key">

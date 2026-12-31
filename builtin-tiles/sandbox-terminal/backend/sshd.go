@@ -366,7 +366,7 @@ func (t *Tile) serveSSH(ln net.Listener, hostKeys []ssh.Signer) error {
 			continue
 		}
 		t.preauth.admit(nc) // over the cap: a random older handshake is dropped
-		go t.handleConn(nc, cfg)
+		go t.handleConn(nc, cfg, hostKeys)
 	}
 }
 
@@ -384,7 +384,7 @@ type liveConn struct {
 	sess    map[*session]struct{}
 }
 
-func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig) {
+func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig, hostKeys []ssh.Signer) {
 	defer nc.Close()
 	_ = nc.SetDeadline(time.Now().Add(t.loginGrace))
 	sc, chans, reqs, err := ssh.NewServerConn(nc, cfg)
@@ -409,8 +409,9 @@ func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig) {
 		go t.touchKey(lc.key)
 		go keepalive(sc)
 		go t.watchAccess(ctx, lc)
+		go tellHostKeys(sc, hostKeys)
 	}
-	go ssh.DiscardRequests(reqs) // global requests (tcpip-forward, …) are refused
+	go serveRequests(sc, reqs, hostKeys)
 	var wg sync.WaitGroup
 	for nch := range chans {
 		if nch.ChannelType() != "session" {

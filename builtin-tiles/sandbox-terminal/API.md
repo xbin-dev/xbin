@@ -189,9 +189,12 @@ ssh -t api-dev@sbx.example.com -p 2222 htop  # a command, in a terminal
   one (`ssh-mldsa44-ed25519`) beside it, where the tile is built with Go 1.27
   or later. `GET /me` and the page show their fingerprints and `known_hosts`
   lines. Your ssh asks for the type it knows this host by, else for Ed25519.
-  To check the post-quantum one from now on, let it know that one alone:
-  `ssh-keygen -R '[sbx.example.com]:2222'`, then add the line that the page
-  copies to `~/.ssh/known_hosts`.
+  When you log in by the Ed25519 one, OpenSSH 10.6 adds the other to its
+  `known_hosts` (`UpdateHostKeys`, on by default), so it still knows the tile
+  should the first be given up one day. To have the post-quantum one checked
+  from now on, let your ssh know that one alone: `ssh-keygen -R
+  '[sbx.example.com]:2222'`, then add the line that the page copies to
+  `~/.ssh/known_hosts`.
 - **A connection's secret** is agreed on with X25519 and ML-KEM-768 together
   (`mlkem768x25519-sha256`: OpenSSH 9.9 or later, PuTTY 0.83), so what is
   recorded today can't be read with a quantum computer later. An older client

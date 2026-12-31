@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -130,20 +131,22 @@ func TestOpenSSH(t *testing.T) {
 		if err := os.WriteFile(file+".hosts", []byte("["+host+"]:"+port+" "+hostKeys[at].PublicKey+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		ssh := func(more ...string) (string, string, error) {
-			cmd := exec.Command("ssh", append(more, "-F", "/dev/null", "-i", file, "-p", port, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
+		login := func(command string, more ...string) (string, string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), hangGuard)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "ssh", append(more, "-F", "/dev/null", "-i", file, "-p", port, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
 				"-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile="+file+".hosts", "-o", "GlobalKnownHostsFile=/dev/null",
-				"api-dev@"+host, "echo in")...)
+				"api-dev@"+host, command)...)
 			var out, errb bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &out, &errb
 			err := cmd.Run()
 			return out.String(), errb.String(), err
 		}
-		if out, said, err := ssh(); err != nil || out != "in\n" || said != "" {
+		if out, said, err := login("echo in"); err != nil || out != "in\n" || said != "" {
 			t.Errorf("%s: %v %q, and it said %q", tc.key, err, out, said)
 		}
 		// (which it used, as it says itself)
-		_, said, _ := ssh("-v")
+		_, said, _ := login("echo in", "-v")
 		var used []string
 		for _, l := range strings.Split(said, "\n") {
 			l = strings.TrimPrefix(strings.TrimSpace(l), "debug1: ")
@@ -154,6 +157,70 @@ func TestOpenSSH(t *testing.T) {
 		t.Logf("%s: %s", tc.key, strings.Join(used, "; "))
 		if !slices.Contains(used, "kex: host key algorithm: "+tc.hostKey) {
 			t.Errorf("%s: not signed with the %s host key:\n%s", tc.key, tc.hostKey, said)
+		}
+		// one that came by the Ed25519 host key knows both afterwards (the
+		// command ends once it does), one that came by the other what it knew.
+		// (ssh does this by itself, but for a known_hosts that it is given)
+		command, want := "echo in", []string{tc.hostKey}
+		if pq && tc.hostKey == "ssh-ed25519" {
+			command, want = "until grep -q ssh-mldsa44 '"+file+".hosts'; do sleep 0.02; done", append(want, "ssh-mldsa44-ed25519")
+		}
+		if _, said, err := login(command, "-o", "UpdateHostKeys=yes"); err != nil || said != "" {
+			t.Errorf("%s: %v, and it said %q", tc.key, err, said)
+		}
+		b, _ := os.ReadFile(file + ".hosts")
+		var got []string
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			f := strings.Fields(l)
+			got = append(got, f[1])
+			if !slices.ContainsFunc(hostKeys, func(k hostKey) bool { return k.PublicKey == f[1]+" "+f[2] }) {
+				t.Errorf("%s: it knows a key that isn't the tile's: %s", tc.key, l)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: it knows the tile by %v afterwards, want %v", tc.key, got, want)
+		}
+	}
+}
+
+// Only the tile's own host keys are proved, each once, in the order asked.
+func TestProveHostKeys(t *testing.T) {
+	t.Parallel()
+	a, b, other := newKey(t), newKey(t), newKey(t)
+	ask := func(ks ...ssh.Signer) (out []byte) {
+		for _, k := range ks {
+			out = append(out, ssh.Marshal(struct{ Key []byte }{k.PublicKey().Marshal()})...)
+		}
+		return out
+	}
+	proof := proveHostKeys([]byte("session"), ask(b, a), []ssh.Signer{a, b})
+	for _, k := range []ssh.Signer{b, a} {
+		var next struct {
+			Signature []byte
+			Rest      []byte `ssh:"rest"`
+		}
+		var sig ssh.Signature
+		if err := ssh.Unmarshal(proof, &next); err != nil {
+			t.Fatal(err)
+		}
+		if err := ssh.Unmarshal(next.Signature, &sig); err != nil {
+			t.Fatal(err)
+		}
+		signed := ssh.Marshal(struct {
+			Name         string
+			Session, Key []byte
+		}{"hostkeys-prove-00@openssh.com", []byte("session"), k.PublicKey().Marshal()})
+		if err := k.PublicKey().Verify(signed, &sig); err != nil {
+			t.Error(err)
+		}
+		proof = next.Rest
+	}
+	if len(proof) > 0 {
+		t.Errorf("%d bytes more", len(proof))
+	}
+	for name, asked := range map[string][]byte{"another's": ask(a, other), "one twice": ask(a, a), "garbage": []byte("xxxxx"), "nothing": nil} {
+		if p := proveHostKeys([]byte("session"), asked, []ssh.Signer{a, b}); p != nil {
+			t.Errorf("%s: proved", name)
 		}
 	}
 }

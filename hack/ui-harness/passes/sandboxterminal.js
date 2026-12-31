@@ -11,9 +11,11 @@
 //     token and `echo hi-term` answers;
 //   - after a reload the running terminal is listed (the manager's execs) and
 //     Attach replays its screen; End ends it at the manager;
-//   - a key generated with ssh-keygen (into $HARNESS_DIR) registered through
-//     the page, then OpenSSH through xbind's port relay: `ssh -i key -p <port>
-//     <login>@127.0.0.1 echo hi-ssh` prints hi-ssh;
+//   - a key generated with ssh-keygen (into $HARNESS_DIR; a post-quantum one
+//     where this machine's ssh and the tile's build know those, the command
+//     the page gives) registered through the page, then OpenSSH through
+//     xbind's port relay: `ssh -i key -p <port> <login>@127.0.0.1 echo
+//     hi-ssh` prints hi-ssh (asking for the post-quantum host key, too);
 //   - the tile's native.js boots in its page document and draws the sandbox;
 //     term.html, the page its terminals are in, dials the manager with the
 //     frame token and answers, with the keys a phone lacks (ctrl and a letter);
@@ -76,12 +78,12 @@ function sshAs(keyFile, login_, host, port, cmd) {
   } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, status: e.status }; }
 }
 
-// newKeyFile makes an ed25519 key pair under $HARNESS_DIR: its path and .pub line.
-function newKeyFile(name) {
+// newKeyFile makes a key pair under $HARNESS_DIR: its path and .pub line.
+function newKeyFile(name, type = 'ed25519') {
   const keyFile = path.join(HDIR, name);
   fs.rmSync(keyFile, { force: true });
   fs.rmSync(`${keyFile}.pub`, { force: true });
-  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `harness@${name}`, '-f', keyFile]);
+  execFileSync('ssh-keygen', ['-q', '-t', type, '-N', '', '-C', `harness@${name}`, '-f', keyFile]);
   return { keyFile, pub: fs.readFileSync(`${keyFile}.pub`, 'utf8').trim() };
 }
 
@@ -208,11 +210,15 @@ async function sandboxTerminal(browser) {
   }
 
   // ---- 4. an SSH key through the page; OpenSSH through the relay ----
-  const keyFile = path.join(HDIR, 'sbxterm-key');
-  fs.rmSync(keyFile, { force: true });
-  fs.rmSync(`${keyFile}.pub`, { force: true });
-  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'harness@sbxterm', '-f', keyFile]);
-  const pub = fs.readFileSync(`${keyFile}.pub`, 'utf8').trim();
+  // (dev1's is Ed25519, as people have them; this one is of the type the page
+  // says to make, where this machine's ssh can)
+  const hostKeys = await p.$$eval('[data-host-key]', (els) => els.map((e) => e.dataset.hostKey));
+  const wants = await p.$$eval('#key-make code', (els) => els.map((e) => e.textContent.trim()));
+  check(hostKeys[0] === 'ssh-ed25519' && hostKeys.length === wants.length && wants.at(-1) === 'ssh-keygen -t rsa -b 3072', `the page lists the host keys and how to make a key (${hostKeys.join(', ')}; ${wants.join(', ')})`);
+  const pq = hostKeys.includes('ssh-mldsa44-ed25519') && wants[0] === 'ssh-keygen -t mldsa44-ed25519'
+    && execFileSync('ssh', ['-Q', 'key'], { encoding: 'utf8' }).split(/\s+/).includes('ssh-mldsa44-ed25519');
+  log(`sandboxTerminal: a ${pq ? 'post-quantum' : 'RSA'} key`);
+  const { keyFile, pub } = newKeyFile('sbxterm-key', pq ? 'mldsa44-ed25519' : 'rsa');
   const fp = execFileSync('ssh-keygen', ['-lf', `${keyFile}.pub`], { encoding: 'utf8' }).split(' ')[1];
   await p.fill('#key-text', 'not a key');
   await p.click('#key-add');
@@ -228,7 +234,7 @@ async function sandboxTerminal(browser) {
 
   let out = '';
   try {
-    out = execFileSync('ssh', [...SSH(keyFile, port),
+    out = execFileSync('ssh', [...SSH(keyFile, port), ...(pq ? ['-o', 'HostKeyAlgorithms=ssh-mldsa44-ed25519'] : []),
       `${login_}@${host}`, 'echo hi-ssh'], { encoding: 'utf8', timeout: 45000, env: { ...process.env, SSH_AUTH_SOCK: '' } });
   } catch (e) { out = `ERR ${e.status}: ${e.stderr || e.message}`; }
   log(`sandboxTerminal: ssh said ${JSON.stringify(out)}`);
