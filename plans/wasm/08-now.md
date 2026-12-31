@@ -1,6 +1,35 @@
 # WebAssembly backends: step 0, repairs that pay without any wasm
 
-> Status: live, a plan (2026-12-30). Part of [../wasm-backends.md](../wasm-backends.md). Found while measuring today's backends; each stands by itself.
+> Status: implemented (2026-12-31), all eighteen rows, D446 to D462; the undo log of row 17 is built and off by itself. Part of [../wasm-backends.md](../wasm-backends.md). Below the first table is the plan as it was; what it came to stands first.
+
+## What it came to
+
+| | before (v0.3.111) | now | |
+|---|---|---|---|
+| 1 | a small Go tile's own memory 6.4 MB on four processors, 15 on 192 | **1.6 MB**, 2.0 with SQLite | D446 |
+| 2 | a volume's gocryptfs 17 MB after a little work, 34 after large files | **4 to 6 MB**, 7 to 9 | D460 |
+| 3 | a start with fifty tiles that have two volumes each: 100 volumes, 2.1 GB, an answer after 13.5 s | **2 volumes, 8 MB, 2.5 s**; a stopped tile's first answer 13 ms later | D452 to D456 |
+| 4 | a new tile's first build 4.1 s and 94 MB, with SQLite 10.3 s and 444 MB | **0.56 s and 4 MB, 0.64 s** | D450, D459 |
+| 5 | a stopped tile's first answer 129 ms | **35 ms** | D449 |
+| 6 | a request to a tile with files reads the table of mounts, 0.9 to 1.4 ms at 70 mounts | 2 µs, however many there are | D452 |
+| 7, 8 | with 1,000 tiles: a call from tile to tile 0.2 ms, a kv read 0.9 ms | **0.3 µs, 5.5 µs** | D447 |
+| 9, 13 | people of a small tile at once with 4 GB: 10; of the agent tile: 10 | **334; 31** | D446 |
+| 10 | a small answer | a fifth less of xbind's processor time | D447 |
+| 11 | 1,000 backends: 1,037 threads of xbind | **38** | D446 |
+| 12 | a save with 5,000 people's partitions waits a quarter of a second | nothing | D447 |
+| 14, 15 | 1,000 volumes on a server, and nobody sees how near that is | 20,000; `bx doctor` and the admin's page say it | D448 |
+| 16 | of the states that a power cut leaves of ordinary commits with SQLite's own settings, half don't open | all do | D460 |
+| 17 | with a write-ahead log one in two doesn't | all do, where `XBIN_VOLUME_UNDO=on` | D461 |
+| 18 | | AF_ALG is refused; io_uring and user namespaces are announced for the next release | D451 |
+
+**The size was reckoned wrong, by seven times.** This page says 1,500 lines. It is 10,600 in xbin (net; a third of what was added are comments) and 3,200 in gocryptfs, and more than thirty thousand lines of tests. What was missing in the reckoning is what a thing needs when nothing may be lost: closing a volume was a constant and a count, and became a protocol of who has what, with every start, stop, reset, backup and
+seal going by it; the small journal of 250 lines is 1,900. Some of it is repairs of what was wrong before and showed only now: a backup that said ok without the files, an offloaded tile that its own backup schedule deleted, a file that was lost when it was emptied while somebody read it. **The other steps of this plan are reckoned in the same way as this one was.**
+
+**What found the faults.** Each part had an author, a judge that computes what a power cut can leave, and then somebody who hadn't written it and tried to break it. Of the faults that would have lost data, most came from the last, and two only from a new kind of program beside the database. So the undo log is off by itself until it has run for some weeks where somebody wanted it.
+
+## The plan as it was
+
+Found while measuring the backends of December; each stands by itself.
 
 | | what | measured | what to do | lines |
 |---|---|---|---|---|

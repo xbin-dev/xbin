@@ -1,6 +1,6 @@
 # WebAssembly backends: steps, packages of work, gates
 
-> Status: live, a plan (2026-12-30), nothing is built. Part of [../wasm-backends.md](../wasm-backends.md). Sizes are lines without tests, reckoned from the prototypes and the code they go into; tests are half as much again.
+> Status: live, a plan (2026-12-30); step 0 is built (2026-12-31), nothing else. Part of [../wasm-backends.md](../wasm-backends.md). Sizes are lines without tests, reckoned from the prototypes and the code they go into; tests are half as much again. **Step 0 came to seven times what is said here** ([08-now.md](08-now.md)), and the others were reckoned in the same way: measure one part of step 1 against its number before the rest is begun.
 
 ## The order
 
@@ -20,9 +20,9 @@
 | | a million | 0, 1, 2, 3, 4b, 5; with databases 4a | 26,600; 28,600 |
 | everything | | also S, J, A | 35,300 |
 
-## Step 0: 1,500 lines
+## Step 0: 1,500 lines (done, 2026-12-31: 13,800)
 
-[08-now.md](08-now.md). **Gate**: counts, not times. No process of a small backend or a volume holds a huge page. No volume is mounted ten minutes after its last user went, those from before v0.3.107 an hour; a saved file mounts nothing, a backup of a tile whose volume is closed holds its files, and a tile sandbox that writes into the tile's folder while the backend stops, the time runs out and the backend starts again loses not one write, with one
+[08-now.md](08-now.md). **Gate**, met: counts, not times. No process of a small backend or a volume holds a huge page. No volume is mounted ten minutes after its last user went, those from before v0.3.107 an hour; a saved file mounts nothing, a backup of a tile whose volume is closed holds its files, and a tile sandbox that writes into the tile's folder while the backend stops, the time runs out and the backend starts again loses not one write, with one
 gocryptfs for each volume at any moment. No request reads `mountinfo`. No start of an unchanged tile runs `go build`, and a change in a module it uses does. A new tile's first build takes under two seconds of processor. 400 backends without a network don't make 400 threads. The databases of rows 16 and 17 as said there.
 
 ## Step 1: the path, 7,500 lines, switched off

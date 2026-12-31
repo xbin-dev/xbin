@@ -1,6 +1,6 @@
 # WebAssembly backends
 
-> Status: live, a plan (2026-12-30, third version, after ten reviews), nothing is built. What the owner has to decide is in §6.
+> Status: live, a plan (2026-12-30, third version, after ten reviews). Step 0 is built (2026-12-31, D446 to D462, [wasm/08-now.md](wasm/08-now.md)), nothing of WebAssembly is. What the owner has to decide is in §6.
 
 The owner, 2026-12-30: "a wasm backend/sandbox mode. Wasm backend ideally can have the same codebase as Namespace backend, but is waay lighter.
 Today a namespace based backend uses 32MB of ram, the idea with wasm sandboxes is that they can use kilobytes of RAM, targetting millions of 'warm/tepid' backends per
@@ -13,7 +13,7 @@ today (SQLite replaced and other such tricks), executors that can have threads, 
 
 **It works. It pays from some thousands of people whose backends are warm at the same time on one server. Below that, today's backends are light enough once a few things are repaired.**
 
-*Proposed*: step 0, the repairs, now: 1,500 lines, no WebAssembly. The WebAssembly way when a server is to hold more people than that, and then to the end of step 3 (15,600 lines more), because stopping before it isn't worth it. Nothing is built until you say so.
+*Proposed*: step 0, the repairs, now: 1,500 lines, no WebAssembly. (Done. It came to seven times that, and the figures below were reckoned in the same way.) The WebAssembly way when a server is to hold more people than that, and then to the end of step 3 (15,600 lines more), because stopping before it isn't worth it. Nothing is built until you say so.
 
 **The 32 MB.** A tile with a database takes 30 MB on this workstation: 13 the process that encrypts its volume, 5 the backend's own memory, 11 its program, mapped from the file, 1 in the kernel. Of the first 18, 11 are *huge pages*: here and with Debian's kernels every process gets memory in pieces of 2 MB, and a small Go program hardly fills them. Ubuntu's don't do that, so servers with it are lighter already
 (`cat /sys/kernel/mm/transparent_hugepage/enabled` says `[always]` or `[madvise]`).
@@ -128,7 +128,7 @@ Everything is 35,300 lines, a third of it Rust; tests are half as much again. Pa
 
 ## 6. To decide
 
-1. **Step 0 now?** *Proposed: yes*, all of it. One part you should know of: **a power cut can leave an encrypted database that no longer opens, today**, on ext4 and xfs. Of the states a cut can leave, one in fourteen with a rollback journal, one in two with a write-ahead log, which our documentation tells everybody to use. A small cure in our gocryptfs (120 lines, tried) mends what the agent tile does; a
+1. **Step 0 now?** Yes ("Let's keep the plan, execute Step 0 for now", 2026-12-30), and done. What was asked: *Proposed: yes*, all of it. One part you should know of: **a power cut can leave an encrypted database that no longer opens, today**, on ext4 and xfs. Of the states a cut can leave, one in fourteen with a rollback journal, one in two with a write-ahead log, which our documentation tells everybody to use. A small cure in our gocryptfs (120 lines, tried) mends what the agent tile does; a
    journal of our own there (250 lines, one more sync for each commit) mends the rest, right after it. The quick cure that comes to mind would open some databases that are wrong without a word.
 2. **WebAssembly: how many people at once is one server to hold?**
    - *Up to some thousand*: step 0 is enough. Each thousand take 2.7 GB on small tiles, 7 with databases.
