@@ -1088,7 +1088,10 @@ skips without). Run both for longer after a change to the package.
 volumes from before the version it replaces is touched until its last process is
 gone, and lets them go before anybody hears of its end: who waits for that wants
 them. Its binds are made from what it has and from nothing else. A tile sandbox
-does the same (`internal/tilesbx`, `heldVolumes`). `TestVolumesInAStorm` starts
+does the same (`internal/tilesbx`, `heldVolumes`). A version whose views went all
+the same is replaced by the reaper's next round (`replaceBlind`), and one that the
+kernel doesn't let go is waited for ten seconds after it was killed (`killWait`),
+by nobody longer. `TestVolumesInAStorm` starts
 and ends the versions of a tile and of three people in no order, all at once, and
 fails when a view goes from under one or when a VM shares files with another
 version.

@@ -2492,7 +2492,7 @@ Lifecycle facts that matter when writing backends:
   events). A stop that is no swap (an idle or a disabled tile's)
   gives its SIGTERM at once, also to a new version that is starting and to an
   old one that a swap a moment before left to finish: each has 5 s to end. One
-  that is still being compiled isn't started then. A request that a stop cut off before any
+  that is still being compiled, or that waits for its files, isn't started then. A request that a stop cut off before any
   answer goes to the generation that serves next when sending it again is
   safe: it has no body and is a `GET`, `HEAD`, `OPTIONS` or `TRACE` (or
   carries an `Idempotency-Key` header), or nothing of it reached the old
@@ -2551,9 +2551,15 @@ Lifecycle facts that matter when writing backends:
   res:apps/x/db, and …`. While an older version serves, that one goes on, with
   the reason beside its state (`bx status`), and xbind tries again after 10 s,
   1 min, 5 min and then every 5 min for as long as it takes (the count stays at
-  3 of 3). Where none serves, the tile isn't marked failed: every request tries
-  again and is told the reason if it still doesn't work; xbind does so by itself
-  for a backend with `alwaysOn`.
+  3 of 3). Where none serves, the tile isn't marked failed: every request, save,
+  grant and deploy tries again and is told the reason if it still doesn't work;
+  xbind does so by itself for a backend with `alwaysOn`.
+- **Files can go from under a backend that runs**: the program that decrypts
+  them ended, most often because the kernel took it when memory was short.
+  Whatever the backend reads or writes there is an error from then on
+  (`Transport endpoint is not connected`, `disk I/O error`). xbind sees it within
+  a minute and starts a new version of the same code, which has the files again
+  and takes over as after a save. Nothing that was synced is lost.
 - **Crash loops**: 3 quick exits → marked failed (overlay + `bx status`)
   until you save a change — or, for a pinned deployment, until a deploy
   or a restart (a save doesn't reach it). Logs: `bx logs -f <component>`,
