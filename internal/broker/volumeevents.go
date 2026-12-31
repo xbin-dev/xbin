@@ -1,18 +1,25 @@
 package broker
 
 // volumeevents.go: what the gocryptfs of an encrypted volume says of its files
-// (resenc.Event): a line in xbind's log, and for a file that can't be read an
-// alert for the admins, until one of them dismisses it.
+// (resenc.Event) is a line in xbind's log. For files that can't be read it is an
+// alert for the admins too, one for each volume, until one of them dismisses it.
+// However many files a volume has lost, it hides no other volume's.
+//
+// A file that can't be read is told once while xbind runs: a page of a database
+// that nobody but a backup reads stays so for months, though the database is
+// whole.
 //
 // What is in a person's volume is theirs: the log and the alert say whose
 // partition and which resource, and never name a file in it
 // (docs/partitions.md).
 
 import (
-	"cmp"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +28,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 const (
@@ -28,80 +36,81 @@ const (
 	unreadableDismiss = "/unreadable-files/dismiss"
 	unreadableDocs    = "/docs/resources.md"
 
-	// So many files are told of at most, dismissed or not, while xbind runs,
-	// and so many alerts are shown at once: a disk that dies has thousands.
-	mostUnreadable, mostUnreadableShown = 1000, 10
+	mostTold    = 1000 // files of one volume: a disk that dies has more than anybody wants to read
+	mostInAlert = 3    // of them by name in an alert, the others are counted
+	mostShown   = 10   // volumes with an alert of their own at once, the others are counted
 )
 
-// unreadableFiles is the files that couldn't be read since xbind started. Each
-// is told once: a page of a database that nobody but a backup reads stays
-// unreadable for months, though the database is whole.
+// unreadableFiles is the files that couldn't be read since xbind started.
 type unreadableFiles struct {
-	mu    sync.Mutex
-	known map[string]bool // volume and path; the volume alone where no path may be told
-	open  []unreadableFile
-	last  int
+	mu sync.Mutex
+	of map[string]*unreadableVolume // by directory key and name
 }
 
-// unreadableFile is one that nobody has dismissed.
-type unreadableFile struct {
-	id    int
-	alert Alert
+type unreadableVolume struct {
+	volumeOwner
+	res  string          // the volume's resource
+	told map[string]bool // its files that were told
+	open []string        // those of them that no admin has dismissed
+}
+
+// volumeOwner says whose a volume is.
+type volumeOwner struct {
+	words      string // for admins
+	scope, dep string // the tile's, "" for the workspace's own; the deployment beyond main
+	named      bool   // its files may be named
 }
 
 // volumeEvent takes what a volume's gocryptfs says (resenc.Manager.OnEvent).
 func (b *Broker) volumeEvent(e resenc.Event) {
-	owner, tile, named := b.volumeOwner(e.ScopeKey)
-	where := e.Name // the resource
-	if named {
-		where += "/" + printable(e.Path)
-	}
-	log := func(msg string) {
-		slog.Warn("resource encryption: "+msg, "of", owner, "file", where, "block", e.Block)
-	}
+	owner, path, msg := b.volumeOwnerOf(e.ScopeKey), printable(e.Path), ""
 	switch e.Kind {
 	case "up":
+		return
 	case resenc.Unreadable:
-		log("a file can't be read")
-		b.lostFiles.add(e, tile, named, unreadableText(owner, where, named, strings.HasSuffix(e.Path, "/")))
+		if !b.lostFiles.add(e.ScopeKey+"/"+e.Name, owner, e.Name, path) {
+			return
+		}
+		msg = "a file can't be read"
 	case "empty":
-		log("a block that can't be read reads as empty; SQLite puts it right")
+		msg = "a block that can't be read reads as empty; SQLite puts it right"
 	case "mended":
-		log("a name that was lost, or a folder's names, are back")
+		msg = "a name that was lost, or a folder's names, are back"
 	default: // of a later gocryptfs
-		log("its gocryptfs says: " + printable(e.Kind))
+		msg = "its gocryptfs says: " + printable(e.Kind)
 	}
+	slog.Warn("resource encryption: "+msg, "of", owner.words, "file", owner.file(e.Name, path), "block", e.Block)
 }
 
-// volumeOwner says whose volume the one with directory key dirKey is, in words
-// for admins, and which tile's (its scope; "" for the workspace's own). named:
-// what is in it may be named too. That is so only where it is certain that it
-// is no person's.
-func (b *Broker) volumeOwner(dirKey string) (owner, tile string, named bool) {
+// volumeOwnerOf says whose the volume with directory key dirKey is. What is in
+// it may be named only where it is certain that it is no person's.
+func (b *Broker) volumeOwnerOf(dirKey string) volumeOwner {
 	if scope, dep, pkey, ok := partitionNS(strings.TrimSuffix(dirKey, "/fs")); ok {
-		return b.partitionNSLabel(nsID{scope: scope, dep: dep, pkey: pkey}), scope, false
+		o := volumeOwner{words: b.partitionNSLabel(nsID{scope: scope, dep: dep, pkey: pkey}), scope: scope}
+		if dep != util.MainDeployment {
+			o.words, o.dep = o.words+" in deployment "+dep, dep
+		}
+		return o
 	}
 	if scope, dep, ok := nsVolume(dirKey); ok {
-		return scope + "'s deployment " + dep, scope, true
+		return volumeOwner{words: scope + "'s deployment " + dep, scope: scope, dep: dep, named: true}
 	}
 	if scope := b.Reg.ScopeKeyHolder(dirKey); scope != "" {
-		return scope, scope, true
+		return volumeOwner{words: scope, scope: scope, named: true}
 	}
 	if dirKey == "workspace" {
-		return "the workspace", "", true
+		return volumeOwner{words: "the workspace", named: true}
 	}
-	return cmp.Or(dirKey, "a deleted tile"), "", false
+	return volumeOwner{words: dirKey}
 }
 
-// unreadableText is the alert's message.
-func unreadableText(owner, where string, named, folder bool) string {
-	switch {
-	case !named:
-		return fmt.Sprintf("A file in %s can't be read (resource %s). A database may be whole all the same.", owner, where)
-	case folder:
-		return fmt.Sprintf("A folder of %s can't be read: %s", owner, where)
+// file is what may be said of the file at path in the volume of res. ("": it is
+// about the volume.)
+func (o volumeOwner) file(res, path string) string {
+	if !o.named || path == "" {
+		return res
 	}
-	return fmt.Sprintf("A file of %s can't be read: %s. A database may be whole all the same.", owner, where)
+	return res + "/" + strings.TrimPrefix(path, "/") // (its top folder is "/")
 }
 
 // printable is a name for a line of text: any program may have made it.
@@ -118,67 +127,105 @@ func printable(name string) string {
 	return name
 }
 
-// add takes a file that can't be read, unless it was told before.
-func (u *unreadableFiles) add(e resenc.Event, tile string, named bool, text string) {
+// add takes a file of volume, owner's, that can't be read. It answers false if
+// that was told before.
+func (u *unreadableFiles) add(volume string, owner volumeOwner, res, path string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	key := e.ScopeKey + "\x00" + e.Name + "\x00" + e.Path
-	if !named {
-		key = e.ScopeKey + "\x00" + e.Name // the alert would say the same again
+	v := u.of[volume]
+	if v == nil {
+		if u.of == nil {
+			u.of = map[string]*unreadableVolume{}
+		}
+		v = &unreadableVolume{volumeOwner: owner, res: res, told: map[string]bool{}}
+		u.of[volume] = v
 	}
-	if u.known[key] || len(u.known) >= mostUnreadable {
-		return
+	if v.told[path] || len(v.told) >= mostTold {
+		return false
 	}
-	if u.known == nil {
-		u.known = map[string]bool{}
-	}
-	u.known[key] = true
-	u.last++
-	u.open = append(u.open, unreadableFile{u.last, Alert{Level: "warn", Kind: unreadableKind, Tile: tile, Message: text,
-		Dismiss: unreadableDismiss + "?id=" + strconv.Itoa(u.last)}})
+	v.told[path] = true
+	v.open = append(v.open, path)
+	return true
 }
 
-// alerts is what admins see: the first few, and how many there are more.
-func (u *unreadableFiles) alerts() []Alert {
+// text is the alert's message: how many files, and the first few by name.
+func (v *unreadableVolume) text() string {
+	n := len(v.open)
+	what, whole := fmt.Sprintf("%d files of %s", n, v.words), " A database may be whole all the same."
+	switch {
+	case len(v.told) >= mostTold: // the others weren't counted
+		what = "At least " + what
+	case n == 1 && strings.HasSuffix(v.open[0], "/"):
+		what, whole = "A folder of "+v.words, ""
+	case n == 1:
+		what = "A file of " + v.words
+	}
+	if !v.named {
+		return fmt.Sprintf("%s can't be read (resource %s).%s", what, v.res, whole)
+	}
+	var names []string
+	for _, path := range v.open[:min(n, mostInAlert)] {
+		names = append(names, v.file(v.res, path))
+	}
+	if n > mostInAlert {
+		names = append(names, fmt.Sprintf("%d more in xbind's log", n-mostInAlert))
+	}
+	return fmt.Sprintf("%s can't be read: %s.%s", what, strings.Join(names, ", "), whole)
+}
+
+// alerts is what admins see: a volume each, and how many more there are.
+func (u *unreadableFiles) alerts() (out []Alert) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	var out []Alert
-	for i, f := range u.open {
-		if i == mostUnreadableShown {
-			out = append(out, Alert{Level: "warn", Kind: unreadableKind, Dismiss: unreadableDismiss,
-				Message: fmt.Sprintf("%d more files can't be read: the server's disk may be failing. xbind's log names them.", len(u.open)-i)})
-			break
+	more := 0
+	for _, key := range slices.Sorted(maps.Keys(u.of)) {
+		v := u.of[key]
+		switch {
+		case len(v.open) == 0:
+		case len(out) == mostShown:
+			more++
+		default:
+			out = append(out, Alert{Level: "warn", Kind: unreadableKind, Tile: v.scope, Deployment: v.dep, Message: v.text(),
+				Dismiss: unreadableDismiss + "?volume=" + url.QueryEscape(key) + "&files=" + strconv.Itoa(len(v.open))})
 		}
-		out = append(out, f.alert)
+	}
+	if more > 0 {
+		out = append(out, Alert{Level: "warn", Kind: unreadableKind, Dismiss: unreadableDismiss,
+			Message: fmt.Sprintf("Files of %d more volumes can't be read. xbind's log names them.", more)})
 	}
 	return out
 }
 
-// dismiss ends the alert id, or all of them for "", and answers how many.
-func (u *unreadableFiles) dismiss(id string) (n int) {
+// dismiss ends the alert of volume, or all of them for "", and answers how many
+// files that were. files is how many the alert had (0: all there are): what came
+// to it after that stays.
+func (u *unreadableFiles) dismiss(volume string, files int) (n int) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	keep := u.open[:0]
-	for _, f := range u.open {
-		if id == "" || id == strconv.Itoa(f.id) {
-			n++
-		} else {
-			keep = append(keep, f)
+	for key, v := range u.of {
+		if volume == "" || volume == key {
+			k := len(v.open)
+			if files > 0 {
+				k = min(k, files)
+			}
+			v.open = v.open[k:]
+			n += k
 		}
 	}
-	u.open = keep
 	return n
 }
 
-// apiUnreadableDismiss is POST /unreadable-files/dismiss?id=: an admin's, and
-// the shell's that an admin drives, which shows the alert.
+// apiUnreadableDismiss is POST /unreadable-files/dismiss?volume=&files=: an
+// admin's, and the shell's that an admin drives, which shows the alert.
 func (b *Broker) apiUnreadableDismiss(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalOf(r)
 	if !b.IsAdmin(p) && !b.AdminShell(p) {
 		server.WriteError(w, http.StatusForbidden, "admin only", unreadableDocs)
 		return
 	}
-	n := b.lostFiles.dismiss(r.URL.Query().Get("id"))
-	slog.Info("audit", "who", p.From(), "method", "POST", "path", unreadableDismiss, "status", http.StatusOK, "dismissed", n)
+	volume := r.URL.Query().Get("volume")
+	files, _ := strconv.Atoi(r.URL.Query().Get("files"))
+	n := b.lostFiles.dismiss(volume, files)
+	slog.Info("audit", "who", p.From(), "method", "POST", "path", unreadableDismiss, "status", http.StatusOK, "volume", printable(volume), "dismissed", n)
 	server.WriteJSON(w, http.StatusOK, map[string]int{"dismissed": n})
 }

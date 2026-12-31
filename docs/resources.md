@@ -148,39 +148,48 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   not connected". D274; [isolation.md](/docs/isolation.md) §The backend
   sandbox.)
 - **What a power cut leaves.** What was `fsync`ed is there, with its name
-  and the folders it is in, as in a plain directory. What was being written
-  at that moment is old, new or lost. One thing is different: a volume is
-  encrypted in blocks of 4,096 bytes, and one that was written only half
-  can't be read at all. That is an I/O error (`EIO`), where a plain file
-  would have garbled bytes. SQLite is made for garbled bytes there and not
-  for an error, so xbin's gocryptfs reads such a block as zeros wherever
-  SQLite then puts it right by itself: the beginning of a rollback journal,
-  the first page of a database with its journal or log beside it, and a
-  `-shm` file. That goes for databases with pages of 4,096 bytes, SQLite's
-  default, or more. Any other block stays an error. The same when a
-  volume's gocryptfs is killed.
-- **When a file can't be read.** The program that reads it gets `EIO`.
-  xbind's log says which tile, resource, file and block it was, and admins
-  get an alert (kind `unreadable-file` in `GET /alerts`): once for each file
-  while xbind runs, until one of them dismisses it. Look before you restore
-  anything: a database may be whole all the same, because SQLite doesn't
-  need every block of a log, or of a page nothing is stored in
-  (`sqlite3 <file> 'PRAGMA integrity_check'` in the tile's terminal says
-  whether it is). If it isn't, a backup brings the file back; nothing else
-  does. Of a person's partition the log and the alert say whose it is and
-  which resource, never a file.
+  and the folders it is in. What was being written at that moment is old,
+  new or lost. One thing is different from a plain directory: a volume is
+  encrypted in blocks of 4,096 bytes, and a block that was written only half
+  can't be read at all, nor what was in it before. A line that is being
+  added to a file can take the lines in the same block with it, synced or
+  not, and reading them is an I/O error (`EIO`) where a plain file would
+  have garbled bytes at most. SQLite is made for garbled bytes in what it
+  wrote last and not for an error, so xbin's gocryptfs reads such a block as
+  zeros wherever SQLite then puts it right by itself: the beginning of a
+  rollback journal, the first page of a database with its journal or log
+  beside it, and a `-shm` file. That goes for databases with pages of 4,096
+  bytes, SQLite's default, or more. Any other block stays an error. The same
+  when a volume's gocryptfs is killed.
+- **When a file can't be read.** The program that reads it gets `EIO`. Where
+  the reason is a block that was written only half, or that has changed on the
+  disk since, xbind's log says which tile, resource, file and block it was, once
+  for each file while xbind runs. Admins get one alert for each volume that has
+  such files (kind `unreadable-file` in `GET /alerts`), until one of them
+  dismisses it. Of a person's partition the log and the alert say whose it is
+  and which resource, never a file. (A disk that refuses to read says so in the
+  kernel's log only. And it takes the gocryptfs that comes with xbin: with
+  another in `XBIN_GOCRYPTFS`, or a distribution's, nobody is told.)
+
+  Look before you restore anything: a database may be whole all the same,
+  because SQLite doesn't need every block of a log, or of a page nothing is
+  stored in. `PRAGMA integrity_check`, run by the tile's backend, says whether
+  it is; the tile's terminal doesn't see its database. If it isn't, a backup
+  brings the file back; nothing else does.
 - **What is gocryptfs's own in a volume's ciphertext folder**
   (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the
   volume's key, wrapped by the vault's; `gocryptfs.diriv`, in each folder,
   16 bytes the names in it are encrypted with; and `gocryptfs.xbin-undo`, a
   name xbin's gocryptfs has for blocks that are being written. All else
-  there is what your code stored, under encrypted names. A gocryptfs that
+  there is what your code stored, under encrypted names (for a name of more
+  than 175 bytes two files, `gocryptfs.longname.…`). A gocryptfs that
   doesn't know the last one passes over it, says `could not decrypt entry
   "gocryptfs.xbin-undo"`, and its `-fsck` counts it as one corrupt entry
-  (exit status 26). A volume whose making was cut short, with a key missing
-  or half written and nothing else in the folder, is made anew at the
-  tile's next start. With anything else in it and no `gocryptfs.conf`
-  nothing is touched, and the tile is held and says why.
+  (exit status 26). A volume whose making was cut short is finished at
+  the tile's next start. Nobody can read a volume without its
+  `gocryptfs.conf`. If that is gone and the folder isn't empty, nothing in
+  the folder is changed: the tile is held, and xbind's log says which file to
+  bring back from a copy.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or

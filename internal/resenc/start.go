@@ -8,6 +8,7 @@ package resenc
 import (
 	"log/slog"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ func (g *gocryptfs) start(v View, end time.Time) (first int, err error) {
 		hand("-xbin-stop-fd", r)
 	}
 	var events *os.File
-	if g.events {
+	if g.events && v.Name != "" { // (not for a view that is one caller's alone: he sees himself what can't be read)
 		r, w, err := os.Pipe()
 		if err != nil {
 			slog.Warn("resource encryption: nothing will be heard of the files of a volume that can't be read", "cipher", v.Cipher, "err", err)
@@ -68,15 +69,21 @@ const singleTenantFlag = "-xbin-single-tenant"
 // there is a gocryptfs, and its logger, for each volume. Only what is meant
 // for gocryptfs stays.
 //
-// Four processors are enough for a volume and more only cost memory, for Go
-// keeps something for each. The volume of a tile that runs containers keeps
-// what the server has: large files go through it.
+// On a server with more processors than volumeProcs it is told to run on that
+// many. The volume of a tile that runs containers keeps what the server has:
+// large files go through it.
 func environ(args []string) []string {
 	env := slices.DeleteFunc(os.Environ(), func(e string) bool {
 		return strings.HasPrefix(e, "XBIN_") && !strings.HasPrefix(e, "XBIN_GOCRYPTFS_")
 	})
-	if !slices.Contains(args, singleTenantFlag) {
-		env = append(env, "GOMAXPROCS=4")
+	if runtime.GOMAXPROCS(0) > volumeProcs && !slices.Contains(args, singleTenantFlag) {
+		env = append(env, "GOMAXPROCS="+strconv.Itoa(volumeProcs))
 	}
 	return env
 }
+
+// volumeProcs is how many processors a volume's gocryptfs runs on at most. Go
+// keeps some memory for each: a small volume's gocryptfs holds 10.6 MB with
+// 192, 5.5 with 16 and 4.6 with 4. But with 4 a volume, or a home, that eight
+// or more programs use at once is half as fast.
+const volumeProcs = 16

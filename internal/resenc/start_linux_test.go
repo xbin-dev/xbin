@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -97,7 +98,7 @@ func TestUnreadableBlockIsTold(t *testing.T) {
 }
 
 // A volume's gocryptfs holds no pages of 2 MB, whatever the system gives
-// everybody, and starts with four processors.
+// everybody, and starts with sixteen processors at most.
 func TestVolumeHoldsLittle(t *testing.T) {
 	m, _ := eventManager(t)
 	mnt, err := m.Ensure("res", "apps~x", "db", false)
@@ -123,8 +124,8 @@ func TestVolumeHoldsLittle(t *testing.T) {
 			t.Errorf("it holds %s of huge pages", strings.TrimSpace(kb))
 		}
 	}
-	if !strings.Contains("\x00"+proc("environ"), "\x00GOMAXPROCS=4\x00") {
-		t.Error("GOMAXPROCS=4 isn't in its environment")
+	if runtime.GOMAXPROCS(0) > 16 && !strings.Contains("\x00"+proc("environ"), "\x00GOMAXPROCS=16\x00") {
+		t.Error("GOMAXPROCS=16 isn't in its environment")
 	}
 }
 

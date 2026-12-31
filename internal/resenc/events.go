@@ -8,7 +8,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
-	"strings"
 )
 
 // Event is one thing a volume's gocryptfs says.
@@ -41,18 +40,12 @@ func (g *gocryptfs) hear(v View, r *os.File) {
 	defer r.Close()
 	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, 0, 512), maxEvent)
-	scopeKey, name := v.ScopeKey, v.Name
-	if name == "" { // a deleted tile's: its label says which it was
-		if i := strings.LastIndexByte(v.Label, '/'); i > 0 {
-			scopeKey, name = v.Label[:i], v.Label[i+1:]
-		}
-	}
 	for lines.Scan() {
 		var e Event
 		if json.Unmarshal(lines.Bytes(), &e) != nil || e.Kind == "" || g.heard == nil {
 			continue
 		}
-		e.ScopeKey, e.Name = scopeKey, name
+		e.ScopeKey, e.Name = v.ScopeKey, v.Name
 		g.heard(e)
 	}
 }

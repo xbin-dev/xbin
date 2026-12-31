@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -70,28 +71,33 @@ func soon() time.Time { return time.Now().Add(time.Minute) }
 const xbinFlags = "-xbin-single-tenant -xbin-stop-fd -xbin-event-fd"
 
 // What a volume's gocryptfs is started with: xbin's flags where it has them,
-// the pipes at the numbers it is told, four processors, and none of xbind's own
-// settings, of which the vault's passphrase is one.
+// the pipes at the numbers it is told, sixteen processors at most, and none of
+// xbind's own settings, of which the vault's passphrase is one.
 func TestWhatAVolumesGocryptfsGets(t *testing.T) {
 	t.Setenv("XBIN_VAULT_PASSPHRASE", "a secret")
 	t.Setenv("XBIN_GOCRYPTFS_WRITEBACK", "1")
-	t.Setenv("GOMAXPROCS", "64")
+	t.Setenv("GOMAXPROCS", "as it was")
 	t.Setenv("SOMETHING_ELSE", "kept")
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
 	for _, c := range []struct {
 		flags        string
 		singleTenant bool
 		readOnly     bool
+		has          int    // the processors xbind runs on
 		args         string // before the two folders
 		procs        string
 	}{
-		{"", false, false, "-q -passfile /dev/stdin", "4"},
-		{xbinFlags, false, false, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
-		{xbinFlags, true, false, "-q -passfile /dev/stdin -xbin-single-tenant -xbin-stop-fd 3 -xbin-event-fd 4", "64"},
-		{xbinFlags, false, true, "-q -passfile /dev/stdin -ro -xbin-stop-fd 3 -xbin-event-fd 4", "4"},
-		{"-xbin-event-fd", false, false, "-q -passfile /dev/stdin -xbin-event-fd 3", "4"},
+		{"", false, false, 64, "-q -passfile /dev/stdin", "16"},
+		{"", false, false, 16, "-q -passfile /dev/stdin", "as it was"},
+		{"", false, false, 1, "-q -passfile /dev/stdin", "as it was"},
+		{xbinFlags, false, false, 17, "-q -passfile /dev/stdin -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{xbinFlags, true, false, 64, "-q -passfile /dev/stdin -xbin-single-tenant -xbin-stop-fd 3 -xbin-event-fd 4", "as it was"},
+		{xbinFlags, false, true, 64, "-q -passfile /dev/stdin -ro -xbin-stop-fd 3 -xbin-event-fd 4", "16"},
+		{"-xbin-event-fd", false, false, 64, "-q -passfile /dev/stdin -xbin-event-fd 3", "16"},
 	} {
+		runtime.GOMAXPROCS(c.has)
 		m, runs := standIn(t, c.flags, "exit 0")
-		if _, err := real(m).start(View{Cipher: "/c", Dir: "/m", Password: "pw", SingleTenant: c.singleTenant, ReadOnly: c.readOnly}, soon()); err != nil {
+		if _, err := real(m).start(View{ScopeKey: "apps~x", Name: "db", Cipher: "/c", Dir: "/m", Password: "pw", SingleTenant: c.singleTenant, ReadOnly: c.readOnly}, soon()); err != nil {
 			t.Fatal(err)
 		}
 		all := runs()
