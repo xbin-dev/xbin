@@ -82,7 +82,7 @@ func TestWhatAVolumesGocryptfsGets(t *testing.T) {
 		{"-xbin-event-fd", false, false, "-q -passfile /dev/stdin -xbin-event-fd 3", "4"},
 	} {
 		m, runs := standIn(t, c.flags, "exit 0")
-		if err := m.start(served{cipher: "/c", mount: "/m", singleTenant: c.singleTenant, readOnly: c.readOnly}, "pw"); err != nil {
+		if err := m.start(served{scopeKey: "apps~x", name: "db", cipher: "/c", mount: "/m", singleTenant: c.singleTenant, readOnly: c.readOnly}, "pw"); err != nil {
 			t.Fatal(err)
 		}
 		all := runs()

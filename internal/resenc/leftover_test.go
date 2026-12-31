@@ -1,14 +1,12 @@
 package resenc
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The making of a volume can be cut short after each of its steps. What is left
@@ -76,20 +74,16 @@ func TestVolumeThatWasNeverWhole(t *testing.T) {
 }
 
 // A read-only view of a volume that gocryptfs left its undo log in is mounted
-// once to write first, and only then. What is said of its files is said of the
-// volume the key is of.
+// once to write first, and only then. Nobody is told of its files but whoever
+// reads it.
 func TestViewOfAVolumeWithAnUndoLog(t *testing.T) {
-	const scopeKey = ".partitions/apps~x/main/u-1/fs"
 	for _, left := range []bool{false, true} {
-		m, runs := standIn(t, xbinFlags, `case "$*" in *" -ro "*) echo '{"kind":"unreadable","path":"f","block":3}' >&4 ;; esac`)
-		heard := make(chan Event, 10)
-		m.OnEvent = func(e Event) { heard <- e }
+		m, runs := standIn(t, xbinFlags, "exit 0")
 		dir := filepath.Join(t.TempDir(), "db")
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		conf, _ := json.Marshal(map[string]string{"EncryptedKey": "x"})
-		files := map[string]string{confFile: string(conf)}
+		files := map[string]string{confFile: "{}"}
 		if left {
 			files[undoFile] = "log"
 		}
@@ -98,17 +92,9 @@ func TestViewOfAVolumeWithAnUndoLog(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		done, err := m.MountView(scopeKey+"/db", dir, filepath.Join(dir, "..", "view"))
+		done, err := m.MountView("apps~x/db", dir, filepath.Join(dir, "..", "view"))
 		if err != nil {
 			t.Fatal(err)
-		}
-		select {
-		case e := <-heard:
-			if e != (Event{ScopeKey: scopeKey, Name: "db", Kind: Unreadable, Path: "f", Block: 3}) {
-				t.Errorf("heard %+v", e)
-			}
-		case <-time.After(10 * time.Second):
-			t.Error("nothing heard")
 		}
 		if err := done(); err != nil {
 			t.Error(err)
@@ -116,6 +102,9 @@ func TestViewOfAVolumeWithAnUndoLog(t *testing.T) {
 		var modes []string
 		for _, r := range runs() {
 			modes = append(modes, map[bool]string{true: "read", false: "write"}[strings.Contains(r.args, " -ro ")])
+			if strings.Contains(r.args, "-xbin-event-fd") {
+				t.Errorf("it is to say what happens to its files: %s", r.args)
+			}
 		}
 		if want := map[bool]string{false: "read", true: "write read"}[left]; strings.Join(modes, " ") != want {
 			t.Errorf("with an undo log %v: mounted to %q, want %q", left, modes, want)

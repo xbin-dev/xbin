@@ -15,9 +15,9 @@ import (
 
 // MountView mounts a read-only decrypted view of the ciphertext directory
 // cipher — a held volume, xbind's own — at mount (made here; xbind's own,
-// in the holding area), with resID's key: the volume's ScopeKey and its
-// directory's name. done unmounts it, removes the mountpoint and waits for its
-// gocryptfs to exit. The vault must be unsealed.
+// in the holding area), with resID's key. done unmounts it, removes the
+// mountpoint and waits for its gocryptfs to exit. The vault must be
+// unsealed.
 //
 // Where gocryptfs left its undo log the volume wasn't unmounted properly, and
 // only a mount that may write puts right what was being written then: it is
@@ -40,8 +40,7 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 	if err != nil {
 		return nil, err
 	}
-	name := filepath.Base(acipher)
-	v := served{scopeKey: strings.TrimSuffix(resID, "/"+name), name: name, cipher: acipher, mount: amount}
+	v := served{cipher: acipher, mount: amount}
 	done = func() error { return m.takeDown(acipher, amount, busyGrace) }
 	start := func() error {
 		if err := m.start(v, pw); err != nil {

@@ -15,7 +15,10 @@ import (
 
 // served is a volume to be served, and how.
 type served struct {
-	scopeKey, name string // which one: for what its gocryptfs says of its files (events.go)
+	// which one: for what its gocryptfs says of its files (events.go). None
+	// for a view that one caller of xbind's reads (MountView): he sees himself
+	// what can't be read, and a new tile may be where the deleted one was.
+	scopeKey, name string
 	cipher, mount  string // absolute: the gocryptfs is found by its command line (daemonsOn)
 	singleTenant   bool   // see Ensure
 	readOnly       bool
@@ -46,7 +49,7 @@ func (m *Manager) start(v served, pw string) error {
 		hand("-xbin-stop-fd", r)
 	}
 	var events *os.File
-	if m.eventFlag {
+	if m.eventFlag && v.name != "" {
 		r, w, err := os.Pipe()
 		if err != nil {
 			slog.Warn("resource encryption: nothing will be heard of the files of a volume that can't be read", "cipher", v.cipher, "err", err)
