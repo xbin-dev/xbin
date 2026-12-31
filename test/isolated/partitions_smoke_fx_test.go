@@ -7,6 +7,7 @@ package isolated
 // manifest, the people and the helpers the cases share.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -276,7 +277,8 @@ func psSetup(t *testing.T) *psEnv {
 	ing := freeLoopback(t)
 	d := xbindtest.Start(t, a, xbindtest.Options{
 		Auth: true,
-		Env:  []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault"},
+		// (volumes close soon after their last user: the caps case waits for it)
+		Env:  []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_VOLUME_IDLE=" + cmp.Or(os.Getenv("XBIN_VOLUME_IDLE"), "15s")},
 		Args: []string{"--ingress-listen", ing},
 	})
 	e := &psEnv{d: d, sess: map[string]string{}, frames: map[string]xbindtest.Header{}, ingress: ing}
