@@ -28,7 +28,7 @@ package broker
 // keys (a reset namespace, a restore that replaces it) is another volume's,
 // and is replaced, so no removal path has to remember it. A volume with no
 // record — every volume before this — takes the type it is declared with when
-// it is next mounted.
+// it is next had.
 
 import (
 	"encoding/hex"
@@ -42,7 +42,6 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // volumeTypesDir holds the records, below the workspace root.
@@ -138,7 +137,7 @@ func (b *Broker) volumeType(k resKeys) string {
 	return rec.Type
 }
 
-// noteVolumeType records that k's volume, of scope, is mounted as a
+// noteVolumeType records that k's volume, of scope, is had as a
 // resource of type typ: a backend's type is kept for good, a blob only when
 // there is no record of this volume. Nothing is recorded for a scope a
 // delete or a restore holds, nor for one no tile declares any more
@@ -184,89 +183,34 @@ func (b *Broker) noteVolumeTypeGated(k resKeys, typ string) error {
 	return fsutil.WriteFileAtomicIn(b.volumeTypePath(k), raw, 0o600)
 }
 
-// The invariant: a volume's type is recorded before any backend is given a
-// bind on it. It is enforced where binds are handed out, each asking
-// recordHanded (or ensureVolume, which does) and handing nothing when the
-// record can't be written:
-//   - main's env (EnvFor): main's binds are the paths it hands;
-//   - a deployment's remap (DeploymentEnv), a workspace-level volume for the
-//     primary included;
-//   - a person's partition's remap (PartitionEnv), its own volumes and the
-//     shared ones of today's keys;
-//   - a tile sandbox's resource mount (ResourceMount).
-//
-// Mounting records too (mountVolume), as a second line: what a blob request
-// mounts is recorded as a blob, which a later hand-out moves on to the
-// backend's type.
+// The invariant: a volume's type is recorded before any backend can bind it.
+// Every bind of a backend or a tile sandbox comes from a hold (HoldVolumes,
+// HoldResourceMount), and a hold is given only for what was recorded
+// (haveOne). A volume that a blob request makes is recorded as a blob
+// (blobVolume), and moves on to the backend's type when one gets it.
 
-// recordHanded records that k's volume, of scope, is handed to a backend
-// as a resource of type typ (a no-op for a blob: the record only ever moves
-// toward a backend's type); false when that can't be recorded — then
-// nothing may be handed.
+// recordHanded records that k's volume, of scope, is handed out as a resource
+// of type typ (the record only ever moves toward a backend's type); false when
+// that can't be recorded — then nothing may be handed.
 func (b *Broker) recordHanded(k resKeys, scope, typ string) bool {
 	if err := b.noteVolumeType(k, scope, typ); err != nil {
-		slog.Error("resource volume: what it is handed to a backend as can't be recorded: not handed", "res", k.FSLabel, "type", typ, "err", err)
+		slog.Error("resource volume: what it is handed out as can't be recorded: not handed", "res", k.FSLabel, "type", typ, "err", err)
 		return false
 	}
 	return true
-}
-
-// recordMainHanded is recordHanded for rt's volume in main's namespace, by
-// its keys: "" names no volume, so nothing is handed.
-func (b *Broker) recordMainHanded(rt resTarget, typ string) bool {
-	k, err := b.resKeys(rt, util.MainDeployment)
-	return err == nil && b.recordHanded(k, rt.Scope, typ)
-}
-
-// mountVolume mounts k's volume (resenc.Ensure), a resource declared as
-// typ, and records what it is mounted as — the second line behind the
-// hand-outs above. A record that can't be written here is logged: the
-// hand-out then refuses, and the blob plane's own no-follow opens
-// (blobfs.go) hold regardless.
-func (b *Broker) mountVolume(k resKeys, scope, typ string) (string, error) {
-	// a scope whose data a delete or restore is moving mounts nothing (a
-	// mount begun before its hold finishes first), nor one whose tile is
-	// gone, asked from a view taken before its delete (tiledelete.go)
-	release, err := b.volumeGate(scope)
-	defer release()
-	if err != nil {
-		return "", err
-	}
-	return b.mountVolumeGated(k, scope, typ)
-}
-
-// restoreMountVolume is mountVolume for a backup's restore of scope's own
-// archive (actVolumeGate): its scope may not be registered yet — a fresh
-// workspace, a tile removed long ago — and only a hold refuses it.
-func (b *Broker) restoreMountVolume(k resKeys, scope, typ string) (string, error) {
-	release, err := b.actVolumeGate(scope)
-	defer release()
-	if err != nil {
-		return "", err
-	}
-	return b.mountVolumeGated(k, scope, typ)
-}
-
-// mountVolumeGated is mountVolume inside a gate the caller holds.
-func (b *Broker) mountVolumeGated(k resKeys, scope, typ string) (string, error) {
-	dir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, typ))
-	if err != nil {
-		return "", err
-	}
-	if err := b.noteVolumeTypeGated(k, typ); err != nil {
-		slog.Error("resource volume: what it is mounted as isn't recorded", "res", k.FSLabel, "type", typ, "err", err)
-	}
-	return dir, nil
 }
 
 // blobKindRefusal says why the blob plane refuses rt's volume k ("" when it
 // doesn't): it was mounted as a filesystem or sqlite resource, so its
 // scope's backends wrote it directly.
 func (b *Broker) blobKindRefusal(k resKeys, rt resTarget) string {
-	typ := b.volumeType(k)
-	if !backendBound(typ) {
-		return ""
+	if typ := b.volumeType(k); backendBound(typ) {
+		return blobKindWords(typ, rt)
 	}
+	return ""
+}
+
+func blobKindWords(typ string, rt resTarget) string {
 	return rt.String() + " is declared a blob, but its volume was mounted as a " + typ + " resource: " +
 		"its backends wrote its files directly, and the blob API doesn't serve a volume a backend wrote — " +
 		"declare it " + typ + " again, or declare the blob under a new name (and copy what it needs through the backend)"

@@ -29,7 +29,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/confine"
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -77,12 +76,8 @@ func newConfinedSeedFx(t *testing.T) (f *seedFx, real bool) {
 			t.Fatal(err)
 		}
 	}
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	b.MountEncrypted()
-	if k := f.keys(fxCalendar, util.MainDeployment, "files"); !b.resenc.Mounted(k.DirKey, k.Name) {
-		t.Skip("gocryptfs didn't mount main's volumes here")
-	}
+	realGocryptfs(t, b)
+	useMain(t, b)
 	return f, true
 }
 

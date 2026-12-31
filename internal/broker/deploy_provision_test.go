@@ -72,7 +72,7 @@ func TestProvisionFollowsCode(t *testing.T) {
 	}
 	fileRes := func() []string {
 		var out []string
-		b.forEachFileRes(func(scope, name, _ string) { out = append(out, scope+"/"+name) })
+		b.eachMainVolume(func(scope, _ string, k resKeys) { out = append(out, scope+"/"+k.Name) })
 		slices.Sort(out)
 		return out
 	}

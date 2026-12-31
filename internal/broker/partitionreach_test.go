@@ -2,6 +2,7 @@ package broker
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -373,7 +374,8 @@ func TestBusPartitionStampWired(t *testing.T) {
 // covers PD-04 PD-05 C7 — PartitionEnv: the global instance's is today's; a
 // user partition's env is EnvFor's byte for byte, and its remap binds its
 // own volumes at the canonical paths, a shared resource from today's volume
-// (Shared, RO for "read"), and records whose the namespace is.
+// (Shared, RO for "read"). Its start has what the remap names, and records
+// whose the namespace is before anything is in it.
 func TestPartitionEnv(t *testing.T) {
 	w := partFx(t)
 	b := w.b
@@ -416,6 +418,14 @@ func TestPartitionEnv(t *testing.T) {
 	if len(remap) != 4 {
 		t.Errorf("remap has %d entries: %s", len(remap), got)
 	}
+	if n := len(b.resenc.Mounts()); n != 0 {
+		t.Errorf("asking for the env mounted %d volumes", n)
+	}
+	h := startOf(t, b, "apps/docs", c, util.MainDeployment, "user:alice")
+	if !maps.Equal(h.Binds, remap) || len(h.Held) != 4 {
+		t.Errorf("alice's start has %v (%d volumes), want what her remap names: %s", h.Binds, len(h.Held), got)
+	}
+	h.Release()
 	if m, ok, _ := b.readNS(partNS("apps/docs", util.MainDeployment, pkey)); !ok || m.Partition == nil || m.Partition.User != "alice" {
 		t.Errorf("alice's namespace isn't recorded: %+v", m)
 	}

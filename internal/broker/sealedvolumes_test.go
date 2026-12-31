@@ -3,19 +3,21 @@ package broker
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // TestSealedPeopleOnlyVolumes: a sealed tile with people's partitions and no
-// instance of its own (the workspace agent) mounts, in main's namespace,
-// only the volumes people share — at the gate of its first start and at
-// every rescan after. Its others are nobody's: a person's partition has its
-// own (D415: they were two inits and two mounts in front of a workspace's
-// first start).
+// instance of its own (the workspace agent) makes, in main's namespace, only
+// the volume people share, as the first of them starts, with that person's
+// own; a blob's comes with its first write. Its others there are nobody's
+// (D415: they were two inits and two mounts in front of a workspace's first
+// start). Neither the unseal, nor its gate, nor a rescan makes any.
 func TestSealedPeopleOnlyVolumes(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "xbin.json"), []byte(`{"schema":1}`), 0o644); err != nil {
@@ -43,28 +45,41 @@ func TestSealedPeopleOnlyVolumes(t *testing.T) {
 		t.Fatalf("a sealed tile no one has used mounted volumes at the vault's unseal:\n%s", log())
 	}
 
-	made := func() string { // the volumes initialized so far, by name
+	made := func() []string { // the volumes initialized so far, below data/resources-enc
 		var out []string
 		for _, l := range strings.Split(log(), "\n") {
-			if strings.HasPrefix(l, "init ") {
-				out = append(out, filepath.Base(l))
+			if at, ok := strings.CutPrefix(l, "init "+filepath.Join(root, "data", "resources-enc")+"/"); ok {
+				out = append(out, at)
 			}
 		}
-		return strings.Join(out, " ")
+		slices.Sort(out)
+		return out
 	}
 	if why := b.EncryptionHoldReason("xbin/fix"); why != "" {
 		t.Fatalf("the tile's gate: %q", why)
 	}
-	if made() != "team" {
-		t.Errorf("the tile's gate made the volumes %q, want what people share: team", made())
+	prev := partitionMintUIDSeam
+	t.Cleanup(func() { partitionMintUIDSeam = prev })
+	partitionMintUIDSeam = func(_ *Broker, user string) (string, error) { return "uid-" + user, nil }
+	if why := b.PartitionEncryptionHoldReason("xbin/fix", "", "user:alice"); why != "" {
+		t.Fatalf("alice's gate: %q", why)
 	}
-	// used from here on: a rescan mounts what any tile's does, but for the volumes nobody opens
+	b.Provision()
+	if got := made(); len(got) != 0 {
+		t.Errorf("the gate, or a rescan, made the volumes %q", got)
+	}
+	startOf(t, b, "xbin/fix", nil, "", "user:alice").Release()
+	want := []string{".partitions/xbin~fix/main/" + util.PartitionKey("alice", "uid-alice") + "/fs/db", "xbin~fix/team"}
+	if got := made(); !slices.Equal(got, want) {
+		t.Errorf("alice's first start made the volumes %q, want her own and what people share: %q", got, want)
+	}
+	// used from here on: a rescan makes none for it
 	if err := os.MkdirAll(b.ledgerTileDir("xbin/fix"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b.MountEncrypted()
-	if made() != "team" {
-		t.Errorf("a rescan made the volumes %q, want team alone", made())
+	b.Provision()
+	if got := made(); !slices.Equal(got, want) {
+		t.Errorf("after a rescan: %q, want %q", got, want)
 	}
 
 	// a sealed vault still holds it, whichever volume its uses name first

@@ -4,9 +4,9 @@ package broker
 // (plans/partitions/03 §B.1, §B.5, §B.8; PD-26, PD-43, PD-48): who a
 // namespace belongs to (its ns.json identity), the walk over them, "holds
 // data" and the switch's wipe, the orphan rules and their sweep, the uid a
-// person's records carry for adoption, and the idle unmount of their volumes
-// and kv files. Their keys are deploydata.go's (nsKeysFor, resKeysIn); which
-// namespace a request reaches is partitionreach.go's.
+// person's records carry for adoption, and the idle close of their kv files.
+// Their keys are deploydata.go's (nsKeysFor, resKeysIn); which namespace a
+// request reaches is partitionreach.go's.
 //
 // A partition namespace is orphaned only on a recorded event — its person
 // deleted (the users-store hook, or a record older than the id's current
@@ -548,21 +548,18 @@ func (b *Broker) adoptablePartitionUID(userID string, created int64) string {
 	return uid
 }
 
-// ---- idle volumes and kv files (PD-48) ----
+// ---- idle kv files (PD-48) ----
 
-// partitionIdle is how long a user partition's volume or kv file stays
-// open with no user before it is unmounted or closed.
+// partitionIdle is how long a user partition's kv file stays open with no
+// user before it is closed. (Its volumes are unmounted as everybody's are:
+// internal/resenc.)
 var partitionIdle = 60 * time.Minute
 
 // partitionRunningSeam reports whether user partition pkey of scope's
-// deployment dep has an instance (the runner fills it, F3): its volumes stay
-// mounted, and the idle clock restarts at each scan that sees it. The
-// runner must answer true from the moment a start asks PartitionEnv for its
-// binds until that instance's sandbox has exited — starting, running and
-// stopping alike: xbind's unmount of a view a sandbox still binds (in its
-// own mount namespace) succeeds, and the next mount would then be a second
-// gocryptfs on the same ciphertext. The default answers true — until the
-// runner says, nothing is unmounted for idleness, as before.
+// deployment dep has an instance (the runner fills it, F3): its kv file stays
+// open, and the idle clock restarts at each scan that sees it. The default
+// answers true — until the runner says, nothing is closed for idleness, as
+// before.
 var partitionRunningSeam = func(b *Broker, scope, dep, pkey string) bool { return true }
 
 // partKV tracks a workspace's partition kv files in use: requests in
@@ -610,27 +607,13 @@ func (b *Broker) forgetPartitionKV(id nsID) {
 	}
 }
 
-// holdPartitionVolume holds k's volume, a user partition's, for one
-// request (resenc.Hold); a no-op for any other volume.
-func (b *Broker) holdPartitionVolume(k resKeys) (release func()) {
-	if b.resenc == nil || !resenc.PartitionVolume(k.DirKey) {
-		return func() {}
-	}
-	return b.resenc.Hold(k.DirKey, k.Name)
-}
-
-// reapIdlePartitions unmounts the user partitions' volumes nobody held for
-// partitionIdle and whose instance isn't running, and closes their kv files
-// idle as long (PD-48). The disk monitor's scan calls it.
+// reapIdlePartitions closes the kv files of user partitions that nobody used
+// for partitionIdle and whose instance isn't running (PD-48). The disk
+// monitor's scan calls it.
 func (b *Broker) reapIdlePartitions(now time.Time) {
 	running := func(ns string) bool {
 		scope, dep, pkey, ok := partitionNS(ns)
 		return !ok || partitionRunningSeam(b, scope, dep, pkey)
-	}
-	if b.resenc != nil {
-		b.resenc.UnmountIdle(now, partitionIdle, func(dirKey, _ string) bool {
-			return running(strings.TrimSuffix(dirKey, "/fs"))
-		})
 	}
 	if b.kv == nil {
 		return
@@ -654,15 +637,12 @@ func (b *Broker) reapIdlePartitions(now time.Time) {
 }
 
 // IdlePartitionVolumes lets the volumes of person part's partition of
-// deployment dep of tile go idle at once (resenc.Expire), as a backup's
-// own mount does: the runner's admission turned a start of it away
-// (PartitionTurnedAway) after the encryption check (holdReasonIn) mounted
-// them, and they would otherwise stay mounted, a gocryptfs process and its
-// logger each, for partitionIdle with nothing of the person's running —
-// for every person a busy tile refuses (I2). The disk monitor's next pass
-// unmounts them unless a request holds one or an instance of the person in
-// the scope runs by then (partitionRunningSeam). Only the person's own
-// volumes: the tile's shared ones and other scopes' stay as they are.
+// deployment dep of tile go at the idle pass's next round, and not only when
+// they have been unused for as long as any is kept (resenc.Expire): xbind put
+// the person's instance out for want of memory (PartitionTurnedAway), and the
+// gocryptfs of each volume holds some, too. One that somebody has stays. Only
+// the person's own volumes: the tile's shared ones and other scopes' stay as
+// they are.
 func (b *Broker) IdlePartitionVolumes(tile, dep, part string) {
 	user, ok := strings.CutPrefix(part, "user:")
 	if !ok || user == "" || b.resenc == nil {

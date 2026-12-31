@@ -2,8 +2,10 @@ package broker
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -11,11 +13,11 @@ import (
 // sandboxes (D120, plans/tile-sandbox-runtime.md §5), resolved the way
 // EnvFor resolves a backend's: the same path, the same grant.
 type SandboxMount struct {
-	Src       string // the resource's root on the host: its decrypted view (xbind-created)
+	Src       string // the resource's root on the host: its decrypted view, there while a hold of it is (HoldResourceMount)
 	Role      string // the tile's effective role on it; a reader's mount is read-only
 	Kind      string // the resource's type (only "filesystem" resolves)
-	Encrypted bool   // file-backed resources always are: Src exists only while Ready
-	Ready     bool   // the view is up now (the vault unsealed, gocryptfs mounted)
+	Encrypted bool   // file-backed resources always are
+	Ready     bool   // it can be mounted now: the vault is open, and there is a gocryptfs
 }
 
 // ResourceMount resolves res for a sandbox of tile. It is refused unless
@@ -27,44 +29,67 @@ type SandboxMount struct {
 // and sqlite and every other kind don't mount. Create and start validate
 // every mount through it, so a mount the tile no longer holds fails the
 // next start.
+//
+// It only answers, and mounts nothing: it is asked for every sandbox that
+// runs at each rescan, grant and change of people. A start has the volume by
+// HoldResourceMount.
 func (b *Broker) ResourceMount(tile, res string) (SandboxMount, error) {
+	m, _, err := b.sandboxVolume(tile, res)
+	return m, err
+}
+
+// sandboxVolume is ResourceMount with the volume behind it.
+func (b *Broker) sandboxVolume(tile, res string) (SandboxMount, volumeUse, error) {
+	no := func(format string, a ...any) (SandboxMount, volumeUse, error) {
+		return SandboxMount{}, volumeUse{}, fmt.Errorf(format, a...)
+	}
 	c, ok := b.Reg.Component(tile)
 	if !ok {
-		return SandboxMount{}, fmt.Errorf("no tile %s", tile)
+		return no("no tile %s", tile)
 	}
 	rt, r, ok := b.parseRes(res)
 	if !ok || r == nil {
-		return SandboxMount{}, fmt.Errorf("%s is not a declared resource", res)
+		return no("%s is not a declared resource", res)
 	}
 	if r.Type != "filesystem" {
-		return SandboxMount{}, fmt.Errorf("%s is a %s resource: only filesystem resources mount", res, r.Type)
+		return no("%s is a %s resource: only filesystem resources mount", res, r.Type)
 	}
 	if rt.Scope != c.Scope {
-		return SandboxMount{}, fmt.Errorf("%s belongs to another scope: a tile mounts only its own scope's resources", res)
+		return no("%s belongs to another scope: a tile mounts only its own scope's resources", res)
 	}
 	if !usesRes(b, c, rt) {
-		return SandboxMount{}, fmt.Errorf("the tile doesn't hold %s: declare it in uses", rt.String())
+		return no("the tile doesn't hold %s: declare it in uses", rt)
 	}
 	role, granted := b.grantedRole(tile, rt.String())
 	if !granted {
-		return SandboxMount{}, fmt.Errorf("the tile doesn't hold %s: it is declared in uses but not granted (or the workspace policy refuses it)", rt.String())
+		return no("the tile doesn't hold %s: it is declared in uses but not granted (or the workspace policy refuses it)", rt)
 	}
 	// main's data namespace: a non-main deployment's sandboxes aren't built
 	// yet (tilesbx refuses their key), and its own namespace is theirs
 	k, err := b.resKeys(rt, util.MainDeployment)
 	if err != nil {
-		return SandboxMount{}, err
+		return no("%w", err)
 	}
-	if !b.recordHanded(k, rt.Scope, r.Type) { // a bind of the volume: recorded as a backend's first (volumetype.go)
-		return SandboxMount{}, fmt.Errorf("%s: what its volume is mounted as can't be recorded (xbind's log says why)", res)
+	return SandboxMount{Src: b.resMount(k, false), Role: role, Kind: r.Type, Encrypted: true, Ready: b.encryptionReady()},
+		volumeUse{rt: rt, typ: r.Type, ns: nsOf(rt.Scope, util.MainDeployment), k: k}, nil
+}
+
+// HoldResourceMount is ResourceMount for the start of a tile sandbox: the view
+// is mounted, and who's, until the hold is released. That is once the
+// sandbox's last process has ended, or when it doesn't start. Held.Err is
+// asked once the sandbox has made its binds. Somebody who has the view in the
+// other mode (volumemode.go) is waited for, wait at most. The error is why it
+// can't be mounted, for a person.
+func (b *Broker) HoldResourceMount(tile, res, who string, wait time.Duration) (*resenc.Held, error) {
+	_, use, err := b.sandboxVolume(tile, res)
+	if err != nil {
+		return nil, err
 	}
-	return SandboxMount{
-		Src:       b.resMount(k, false),
-		Role:      role,
-		Kind:      r.Type,
-		Encrypted: true,
-		Ready:     b.fsReady(k),
-	}, nil
+	held, _, err := b.have(&volumeHolder{tile: tile, sandbox: true, uses: []volumeUse{use}}, who, wait)
+	if err != nil {
+		return nil, &heldError{res + " can't be mounted now: " + b.volumeWhy(err), err}
+	}
+	return held[0], nil
 }
 
 // usesRes reports whether main of c uses res, matched the way EnvFor

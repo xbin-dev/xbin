@@ -57,6 +57,7 @@ type Broker struct {
 	// (signins/past.go, D245; boot installs it). nil: nothing is remembered.
 	SigninPast *signins.Past
 	resenc     *resenc.Manager       // per-resource gocryptfs mounts (filesystem/sqlite)
+	holders    volumeHolders         // the backends and tile sandboxes that have volumes now (volumes.go)
 	volTypeMu  sync.Mutex            // the volume type records' writes (volumetype.go)
 	creatingMu sync.Mutex            // creating's
 	creating   map[string]bool       // new tiles' paths a creation is under way at (claimCreation)
@@ -309,7 +310,7 @@ func (b *Broker) Close() {
 	// first what still delivers — notices to delegation holders in flight
 	// (holdernotify.go), partition mail's doorbells and sweep
 	// (partitionmail_bell.go) — waited for: a delivery reaches a backend
-	// through the proxy, which mounts the tile's volumes for it. Closed
+	// through the proxy, which starts it, and that mounts its volumes. Closed
 	// after the resources, one in flight mounted them again, and that
 	// gocryptfs outlived xbind (a session that ended at shutdown — its
 	// encrypted home's hold had ended — sent one). Before the flushes, too,
@@ -317,7 +318,7 @@ func (b *Broker) Close() {
 	b.closeHolderNotes()
 	b.closeMail()
 	if b.resenc != nil {
-		b.resenc.Close() // and nothing mounts one again (resenc.ErrClosed)
+		b.resenc.Close() // the idle pass ends, and nothing mounts one again (resenc.ErrClosed)
 	}
 	if b.cron != nil && b.cron.sched != nil {
 		b.cron.sched.Stop()
@@ -403,22 +404,20 @@ func (b *Broker) scopeDiskUsage() map[string]int64 {
 // UnsealOrInit brings the vault barrier online with a passphrase: initializes
 // it on first use (migrating any legacy plaintext), or unseals an existing
 // one. Called at boot from XBIN_VAULT_PASSPHRASE, and by the unseal API.
+//
+// It mounts no volume: each is mounted by who first uses it.
 func (b *Broker) UnsealOrInit(passphrase string) error {
 	if b.barrier.Initialized() {
 		if err := b.barrier.Unseal(passphrase); err != nil {
 			return err
 		}
-		b.MountEncrypted()
-		b.resettleAfterUnseal() // a tile a sealed vault paused (partitionmode.go)
-		b.wakeBackends()
-		return nil
+	} else {
+		if err := b.barrier.Init(passphrase); err != nil {
+			return err
+		}
+		b.migrateVaults()
 	}
-	if err := b.barrier.Init(passphrase); err != nil {
-		return err
-	}
-	b.migrateVaults()
-	b.MountEncrypted() // default-on: encrypt file-backed resources from now on
-	b.resettleAfterUnseal()
+	b.resettleAfterUnseal() // a tile a sealed vault paused (partitionmode.go)
 	b.wakeBackends()
 	return nil
 }
@@ -889,12 +888,8 @@ func (b *Broker) grantRestart(g registry.Grant) {
 		g.Target == NetAdminCap || g.Target == ContainersCap {
 		b.OnGrantChange(g.From)
 	}
-	// cap:containers flips the tile's filesystem resources to (or from)
-	// single-tenant mounts — remount now that the backend is stopped, so the
-	// mode change doesn't wait for the next unseal/provision (resenc_wire.go).
 	if g.Target == ContainersCap {
 		b.stopScopeMounts(g.From) // tile sandboxes' binds hold the old view (tilesbx_hooks.go)
-		b.MountEncrypted()
 	}
 }
 

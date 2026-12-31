@@ -768,6 +768,7 @@ func (st *State) stepProxy() error {
 	run.DeploymentHooks = runner.DeploymentHooks{CodeFor: dp.CodeFor, SettledCodeFor: dp.SettledCodeFor, Primary: dp.Primary,
 		View: dp.View, Materialize: dp.Materialize, EnvFor: brk.DeploymentEnv, Prepare: brk.PrepareStart,
 		LimitsFor: dp.LimitsFor, Retained: dp.RetainedTrees}
+	run.HoldVolumes = brk.HoldVolumes          // its files and databases, mounted while it runs
 	run.AlwaysOnSwitched = dp.AlwaysOnSwitched // a non-primary deployment's alwaysOn switch (07-runtime §11)
 	// Approving a net:*/res:*/gpu:* grant restarts the caller so the new egress
 	// policy / resource env / GPU devices (all captured at spawn) take effect now:
@@ -782,7 +783,7 @@ func (st *State) stepProxy() error {
 	brk.WakeBackends = run.WakeAlwaysOn
 	brk.BuildsWith = run.BuildsWith // whose code a tile's build takes: an access line's power rule (D246)
 	// A component may spawn only if enabled AND its encrypted tile state is
-	// currently accessible (vault unsealed + mounts up) — see plans/vault-data.md
+	// currently accessible (the vault unsealed) — see plans/vault-data.md
 	// — and its primary isn't paused by its partition mode (pending or
 	// invalid, plans/partitions/01 §2.3).
 	run.HoldReason = func(comp string) string {

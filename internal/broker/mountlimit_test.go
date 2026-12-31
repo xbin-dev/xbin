@@ -1,9 +1,9 @@
 package broker
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/events"
@@ -13,7 +13,8 @@ import (
 
 // A tile whose volume the server has no room for, because it has as many
 // FUSE mounts as it allows, says that and where the number is, not only that
-// the volume isn't mounted: whoever opened the tile can't read xbind's log.
+// the volume isn't mounted: whoever opened the tile can't read xbind's log. It
+// says so at the start that needs the volume, and may try again.
 func TestHoldSaysTheMountLimit(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "gocryptfs")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\ncase \" $* \" in *\" -init \"*) exit 0 ;; esac\n"+
@@ -47,9 +48,17 @@ func TestHoldSaysTheMountLimit(t *testing.T) {
 	if err := b.barrier.Init("a passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	b.mountMain(resTarget{Scope: "apps/mgr", Name: "db"}, "sqlite") // refused
-	why := b.EncryptionHoldReason("apps/mgr")
-	if want := resenc.ErrMountLimit.Error(); !strings.Contains(why, want) || !strings.Contains(why, "res:apps/mgr/db") {
-		t.Errorf("the hold says %q, want the resource and %q", why, want)
+	c, _ := b.Reg.Component("apps/mgr")
+	hold, err := b.HoldVolumes(c, "", "", "apps/mgr", 0)
+	if err == nil {
+		hold.Release()
+		t.Fatal("the volume was mounted")
+	}
+	want := "component apps/mgr is held: it uses the encrypted resource res:apps/mgr/db, and " + resenc.ErrMountLimit.Error()
+	if err.Error() != want || !errors.Is(err, resenc.ErrMountLimit) {
+		t.Errorf("the start says %q, want %q", err, want)
+	}
+	if why := b.EncryptionHoldReason("apps/mgr"); why != "" {
+		t.Errorf("a mount that failed keeps the tile from trying again: %q", why)
 	}
 }

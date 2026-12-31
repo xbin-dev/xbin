@@ -71,12 +71,12 @@ func TestEnsureVolumeRecordsWhenMounted(t *testing.T) {
 }
 
 // covers F2 (sweep 2026-11-27 fix round) — every hand-out of a volume to a
-// backend records its type first, mounted long before or just now: main's
-// env (the plain scope's binds are its paths), the tile sandbox's mount, a
-// deployment's remap, a person's partition's remap. Each case mounts the
-// volume as a blob first (a blob request), re-declares it a filesystem
-// resource without a provision, hands it out, and then — declared a blob
-// again — the blob plane refuses it.
+// backend records its type first, mounted long before or just now: a start of
+// main, of a deployment, of a person's partition, and of a tile sandbox. Each
+// case mounts the volume as a blob first (a blob request), re-declares it a
+// filesystem resource without a provision, hands it out, and then — declared a
+// blob again — the blob plane refuses it. The env and the questions hand
+// nothing out, and record nothing.
 func TestHandOutRecordsTheType(t *testing.T) {
 	t.Run("plain scope", func(t *testing.T) {
 		fx := newBlobFx(t)
@@ -88,10 +88,18 @@ func TestHandOutRecordsTheType(t *testing.T) {
 		cal, _ := fx.b.Reg.Component(fxCalendar)
 		env, _ := fx.b.DeploymentEnv(cal, util.MainDeployment)
 		if !strings.Contains(strings.Join(env, "\n"), "XBIN_RES_PICS="+fx.mount(t, "pics")) {
-			t.Fatalf("fixture: main's env doesn't hand pics' directory: %v", env)
+			t.Fatalf("fixture: main's env doesn't name pics' directory: %v", env)
+		}
+		if got := fx.b.volumeType(k); got != "blob" {
+			t.Errorf("the env alone recorded pics as %q", got)
+		}
+		h := startOf(t, fx.b, fxCalendar, cal, "", "")
+		defer h.Release()
+		if h.Binds[fx.mount(t, "pics")].Src != fx.mount(t, "pics") {
+			t.Fatalf("fixture: main's start doesn't have pics: %v", h.Binds)
 		}
 		if got := fx.b.volumeType(k); got != "filesystem" {
-			t.Errorf("main's env handed pics as a filesystem resource; recorded %q", got)
+			t.Errorf("main started with pics as a filesystem resource; recorded %q", got)
 		}
 		fx.retype(t, "pics", "blob")
 		if code, body := fx.call(t, "GET", "res:apps/calendar/pics/", ""); code != http.StatusConflict {
@@ -105,6 +113,14 @@ func TestHandOutRecordsTheType(t *testing.T) {
 		if err != nil || m.Src != fx.mount(t, "pics") {
 			t.Fatalf("ResourceMount: %+v %v", m, err)
 		}
+		if got := fx.b.volumeType(fx.keys(t, "pics")); got != "blob" {
+			t.Errorf("the question alone recorded pics as %q", got)
+		}
+		held, err := fx.b.HoldResourceMount(fxCalendar, "res:apps/calendar/pics", "sandbox s1", 0)
+		if err != nil || held.Dir != m.Src {
+			t.Fatalf("HoldResourceMount: %+v %v", held, err)
+		}
+		defer held.Release()
 		if got := fx.b.volumeType(fx.keys(t, "pics")); got != "filesystem" {
 			t.Errorf("a tile sandbox was handed pics as a filesystem resource; recorded %q", got)
 		}
@@ -125,12 +141,13 @@ func TestHandOutRecordsTheType(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, remap := b.DeploymentEnv(v, "dev")
-		if _, ok := remap[b.fsResPath(fxCalendar, "devpics", false)]; !ok {
-			t.Fatalf("fixture: dev's remap doesn't bind devpics: %v", remap)
+		h := startOf(t, b, fxCalendar, v, "dev", "")
+		defer h.Release()
+		if _, ok := h.Binds[b.fsResPath(fxCalendar, "devpics", false)]; !ok {
+			t.Fatalf("fixture: dev's start doesn't bind devpics: %v", h.Binds)
 		}
 		if got := b.volumeType(k); got != "filesystem" {
-			t.Errorf("already mounted: dev's remap bound devpics as a filesystem resource; recorded %q", got)
+			t.Errorf("already mounted: dev started with devpics as a filesystem resource; recorded %q", got)
 		}
 		if got := b.volumeType(first); got != "filesystem" {
 			t.Errorf("first mount: dev's devonly recorded %q", got)
@@ -151,12 +168,13 @@ func TestHandOutRecordsTheType(t *testing.T) {
 		}
 		redeclare(t, b, filepath.Join(b.Reg.Root, "apps", "docs", "scope.json"), "box", "filesystem")
 		c, _ := b.Reg.Component("apps/docs")
-		_, remap := b.PartitionEnv(c, util.MainDeployment, "user:alice")
-		if rb, ok := remap[b.fsResPath("apps/docs", "box", false)]; !ok || rb.Src != b.resMount(k, false) {
-			t.Fatalf("fixture: alice's remap doesn't bind her box: %v", remap)
+		h := startOf(t, b, "apps/docs", c, "", "user:alice")
+		defer h.Release()
+		if rb, ok := h.Binds[b.fsResPath("apps/docs", "box", false)]; !ok || rb.Src != b.resMount(k, false) {
+			t.Fatalf("fixture: alice's start doesn't bind her box: %v", h.Binds)
 		}
 		if got := b.volumeType(k); got != "filesystem" {
-			t.Errorf("already mounted: alice's remap bound her box as a filesystem resource; recorded %q", got)
+			t.Errorf("already mounted: alice started with her box as a filesystem resource; recorded %q", got)
 		}
 		if got := b.volumeType(first); got != "filesystem" {
 			t.Errorf("first mount: alice's files recorded %q", got)
