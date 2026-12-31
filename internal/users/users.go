@@ -11,7 +11,6 @@
 package users
 
 import (
-	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -521,8 +520,8 @@ func (s *Store) ChangePassword(id, current, next string) error {
 	if _, ok := s.Verify(id, current); !ok {
 		return fmt.Errorf("current password is wrong")
 	}
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
+	hash, err := HashPassword(next)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -532,7 +531,7 @@ func (s *Store) ChangePassword(id, current, next string) error {
 		return fmt.Errorf("no such user %q", id)
 	}
 	nu := *u
-	nu.PassHash = hashPassword(next, salt)
+	nu.PassHash = hash
 	s.byID[nu.ID] = &nu
 	return s.persistLocked()
 }
@@ -561,6 +560,13 @@ func (s *Store) upsert(u User, password string, first bool) (*User, error) {
 	if err := sealedLevels(u.Tiles); err != nil {
 		return nil, err
 	}
+	hash := ""
+	if password != "" {
+		var err error
+		if hash, err = HashPassword(password); err != nil {
+			return nil, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if first && len(s.byID) > 0 {
@@ -587,11 +593,7 @@ func (s *Store) upsert(u User, password string, first bool) (*User, error) {
 		}
 	}
 	if password != "" {
-		salt := make([]byte, 16)
-		if _, err := rand.Read(salt); err != nil {
-			return nil, err
-		}
-		u.PassHash = hashPassword(password, salt)
+		u.PassHash = hash
 	} else if existing != nil {
 		u.PassHash = existing.PassHash
 	} else {
