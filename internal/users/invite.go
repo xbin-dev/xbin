@@ -97,6 +97,20 @@ func (s *Store) InviteUser(token string) (*User, bool) {
 	return nil, false
 }
 
+// invited reports whether somebody has an invite whose token's hash is want.
+func (s *Store) invited(want string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, u := range s.byID {
+		if u.InviteHash != "" && u.InviteExpires >= timeNow() && !u.Disabled {
+			if ok, _ := inviteMatch(u.InviteHash, want); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // RedeemInvite consumes an invite: sets the user's password and clears the
 // invite (single-use). Expired/unknown tokens fail generically
 // (ErrInvalidInvite); a password failing CheckNewPassword, and an invite the
@@ -107,6 +121,13 @@ func (s *Store) RedeemInvite(token, password string) (*User, error) {
 	}
 	h := sha256.Sum256([]byte(token))
 	want := base64.RawStdEncoding.EncodeToString(h[:])
+	if !s.invited(want) { // nothing is hashed for a link that is nobody's
+		return nil, ErrInvalidInvite
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, u := range s.byID {
@@ -122,12 +143,8 @@ func (s *Store) RedeemInvite(token, password string) (*User, error) {
 				return nil, err
 			}
 		}
-		salt := make([]byte, 16)
-		if _, err := rand.Read(salt); err != nil {
-			return nil, err
-		}
 		nu := *u
-		nu.PassHash = hashPassword(password, salt)
+		nu.PassHash = hash
 		nu.InviteHash = ""
 		nu.InviteExpires = 0
 		s.byID[nu.ID] = &nu

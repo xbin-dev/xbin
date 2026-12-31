@@ -924,6 +924,10 @@ names, are compiled once for the server:
   removed: when a later xbind names another one, tiles with the one before go on
   being built from it, on a server without a network too
   (`TestSharedGoOutlivesAVersion`).
+- **Never beside a tile's own build where less than 1.5 GB are free**
+  (`sharedaside.go`): a large tile's compiler takes 750 MB by itself. What is
+  made in the background waits until no tile has been built for 20 s, ends when a
+  tile's build begins, and begins anew after it.
 - **Another version of SQLite**: change it in `builtin-templates/agent/go.mod.tile`
   and its `go.sum`, copy the lines into `internal/runner/sqlite/go.mod.txt` and
   `go.sum.txt`, and name it in `docs/resources.md` and in

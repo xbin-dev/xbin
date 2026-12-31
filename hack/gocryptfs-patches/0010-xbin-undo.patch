@@ -28,7 +28,8 @@ other file costs anything.
     megabyte at most. A clean end takes it away; for that a mount with
     -xbin-fuse-fd, which is never unmounted, ends on SIGUSR2.
   - A file that is more than two minutes newer than the log was written to by a
-    gocryptfs without this patch, and is left as it is.
+    gocryptfs without this patch, and is left as it is. Where not all of it can
+    be read the log says so.
     What a mount puts right is new, too. So it makes the log as new before it
     changes the first file, or the next one, should this one be cut short
     itself, would leave the files half done and take the log away.
@@ -2402,7 +2403,7 @@ new file mode 100644
 index 0000000..3626d41
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_later_test.go
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,351 @@
 +package fusefrontend
 +
 +// An undo log that can't be used now, and a mount that is cut short while it uses
@@ -2660,6 +2661,33 @@ index 0000000..3626d41
 +	}
 +}
 +
++// Where nothing of such a file is half written nobody is told that something may
++// be: SQLite went on with it on the older release.
++func TestXbinUndoSaysNothingOfAWholeFile(t *testing.T) {
++	dir := t.TempDir()
++	rn := undoVolume(t, dir, Args{})
++	w := newLog(t, rn, "x", 4096)
++	w.begin()
++	w.commit(3)
++	w.synced()
++	w.commit(3)
++	kill(rn, w.f)
++	pass(t, dir, time.Hour)
++	date(t, cipherPath(t, w.n), 30*time.Minute)
++	args := Args{}
++	told, _ := listen(t, &args)
++	told()
++	rn = newVolume(t, dir, args)
++	must(t, rn.BeforeMount())
++	kill(rn)
++	if got := told(); got != "" {
++		t.Errorf("told %q of a file that is whole", got)
++	}
++	if _, err := os.Lstat(filepath.Join(dir, undoName)); err == nil {
++		t.Error("the undo log is still there")
++	}
++}
++
 +// Another may have the lock on the ciphertext folder for a while: it is asked for
 +// again before the mount goes on without an undo log. Then what is there stays, for
 +// a mount that can use it. A file system without locks is asked once.
@@ -2732,7 +2760,7 @@ new file mode 100644
 index 0000000..053a576
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend.go
-@@ -0,0 +1,442 @@
+@@ -0,0 +1,479 @@
 +package fusefrontend
 +
 +// xbin: what a mount does with an undo log (xbin_undo.go) that is still there.
@@ -3020,10 +3048,13 @@ index 0000000..053a576
 +	if err != nil || !fi.Mode().IsRegular() {
 +		return err
 +	}
-+	if fi.ModTime().After(logged.Add(undoNewer)) {
-+		return errors.New("a gocryptfs that has no undo log has written to it since")
-+	}
 +	t.size = fi.Size()
++	if fi.ModTime().After(logged.Add(undoNewer)) {
++		if t.sound(rs) {
++			return nil
++		}
++		return errors.New("a gocryptfs that has no undo log has written to it since, and not all of it can be read")
++	}
 +	err = t.mend(rs)
 +	// Also where nothing was wrong: what a gocryptfs wrote that was killed may not
 +	// be on the disk yet, and from here on the log is gone
@@ -3145,6 +3176,40 @@ index 0000000..053a576
 +		}
 +	}
 +	return nil
++}
++
++// sound reports whether all can be read that the last mount may have left half
++// written, in a file that a gocryptfs without an undo log has written to since.
++// SQLite went on with it then, as a rule, and there is nothing to tell people: a
++// day on an older release made a warning for each database of the server, though
++// all of them were whole.
++func (t *tornFile) sound(rs []undoRecord) bool {
++	if t.size == 0 {
++		return true
++	}
++	head := make([]byte, contentenc.HeaderLen)
++	n, err := t.ReadAt(head, 0)
++	if err != nil && err != io.EOF {
++		return false
++	}
++	h, err := contentenc.ParseHeader(head[:n])
++	if err != nil {
++		return false
++	}
++	t.id = h.ID
++	for _, r := range rs {
++		for _, b := range r.Blocks {
++			if t.size > t.at(b.No) && !t.readable(b.No) {
++				return false
++			}
++		}
++	}
++	for n := uint64(rs[len(rs)-1].P) / contentenc.DefaultBS; t.size > t.at(n); n++ {
++		if time.Now().After(t.until) || !t.readable(n) {
++			return false
++		}
++	}
++	return true
 +}
 +
 +// at is where block n begins.

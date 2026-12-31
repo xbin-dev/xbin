@@ -11,9 +11,6 @@
 package users
 
 import (
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/xbin-dev/xbin/internal/fsutil"
@@ -26,7 +23,6 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/util"
-	"golang.org/x/crypto/argon2"
 )
 
 const (
@@ -520,8 +516,8 @@ func (s *Store) ChangePassword(id, current, next string) error {
 	if _, ok := s.Verify(id, current); !ok {
 		return fmt.Errorf("current password is wrong")
 	}
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
+	hash, err := HashPassword(next)
+	if err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -531,7 +527,7 @@ func (s *Store) ChangePassword(id, current, next string) error {
 		return fmt.Errorf("no such user %q", id)
 	}
 	nu := *u
-	nu.PassHash = hashPassword(next, salt)
+	nu.PassHash = hash
 	s.byID[nu.ID] = &nu
 	return s.persistLocked()
 }
@@ -560,6 +556,13 @@ func (s *Store) upsert(u User, password string, first bool) (*User, error) {
 	if err := sealedLevels(u.Tiles); err != nil {
 		return nil, err
 	}
+	hash := ""
+	if password != "" {
+		var err error
+		if hash, err = HashPassword(password); err != nil {
+			return nil, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if first && len(s.byID) > 0 {
@@ -586,11 +589,7 @@ func (s *Store) upsert(u User, password string, first bool) (*User, error) {
 		}
 	}
 	if password != "" {
-		salt := make([]byte, 16)
-		if _, err := rand.Read(salt); err != nil {
-			return nil, err
-		}
-		u.PassHash = hashPassword(password, salt)
+		u.PassHash = hash
 	} else if existing != nil {
 		u.PassHash = existing.PassHash
 	} else {
@@ -798,36 +797,6 @@ func validID(id string) error {
 		return fmt.Errorf("id %q is reserved", id)
 	}
 	return nil
-}
-
-// --- password hashing (Argon2id, PHC-ish format) ---
-
-// argonTime, argonMemory and argonThreads: argon.go (argon_cheapkdf.go in
-// the unit tests' builds).
-const argonKeyLen = 32
-
-func hashPassword(password string, salt []byte) string {
-	h := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
-	return fmt.Sprintf("argon2id$%s$%s",
-		base64.RawStdEncoding.EncodeToString(salt),
-		base64.RawStdEncoding.EncodeToString(h))
-}
-
-func verifyPassword(password, encoded string) bool {
-	parts := strings.Split(encoded, "$")
-	if len(parts) != 3 || parts[0] != "argon2id" {
-		return false
-	}
-	salt, err := base64.RawStdEncoding.DecodeString(parts[1])
-	if err != nil {
-		return false
-	}
-	want, err := base64.RawStdEncoding.DecodeString(parts[2])
-	if err != nil {
-		return false
-	}
-	got := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, uint32(len(want)))
-	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
 // timeNow is a seam for tests (frozen-clock expiry checks).

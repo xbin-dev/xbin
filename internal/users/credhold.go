@@ -94,8 +94,9 @@ func (s *Store) CreateHeldInvite(id string, ttl time.Duration) (string, error) {
 	return s.createInvite(id, ttl, true)
 }
 
-// HashPassword is password's stored form, for a password held until its
-// person allows it (SetPassHash stores it then).
+// HashPassword is password's stored form, for a new one and for one held until
+// its person allows it (SetPassHash stores it then). It may wait for its turn, so
+// nobody calls it who has the store locked: every request asks the store.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
