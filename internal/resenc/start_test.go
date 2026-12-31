@@ -54,6 +54,40 @@ esac
 	}
 }
 
+// The last gocryptfs of a volume left its undo log, and the next one takes a
+// while to put the databases right before it mounts. It isn't ended when the time
+// of an ordinary mount is up.
+func TestAMountThatMendsMayTakeLonger(t *testing.T) {
+	dir := t.TempDir()
+	began, goOn := filepath.Join(dir, "began"), filepath.Join(dir, "go")
+	m, _ := standIn(t, xbinFlags, "touch "+began+"; while [ ! -e "+goOn+" ]; do sleep 0.01; done; echo it mended them; exit 7")
+	db := Volume{Label: "x/db", ScopeKey: "apps~x", Name: "db"}
+	cipher := m.CipherDir(db.ScopeKey, db.Name)
+	if err := os.MkdirAll(cipher, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{confFile: "{}", nameKey: "0123456789abcdef", undoFile: "log"} {
+		if err := os.WriteFile(filepath.Join(cipher, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const short = 50 * time.Millisecond
+	was := mountLimit
+	mountLimit = short
+	defer func() { mountLimit = was }()
+	go func() {
+		for ; ; time.Sleep(10 * time.Millisecond) {
+			if fi, err := os.Stat(began); err == nil && time.Since(fi.ModTime()) > 4*short {
+				_ = os.WriteFile(goOn, nil, 0o600)
+				return
+			}
+		}
+	}()
+	if _, err := m.Use(db, "a start", 0, nil); err == nil || !strings.Contains(err.Error(), "it mended them") {
+		t.Errorf("%v; it was to end by itself", err)
+	}
+}
+
 type run struct {
 	args     string
 	env, fds []string

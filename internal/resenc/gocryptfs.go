@@ -57,6 +57,12 @@ const volumeScryptN = 10
 // volume gets an error. A variable, for tests.
 var mountLimit = 60 * time.Second
 
+// mendLimit is how much longer it may take where the last one left its undo log
+// (leftover.go). It puts SQLite's files right then before it mounts, and gives
+// itself two minutes for it: a log of some GB is read to its end. One that was
+// ended in the middle would begin anew each time, and the volume stay down.
+var mendLimit = 2 * time.Minute
+
 // gocryptfs is the Kernel made of the program itself, fusermount and /proc.
 type gocryptfs struct {
 	root string // the workspace
@@ -103,6 +109,9 @@ func (g *gocryptfs) Mount(v View) (Server, error) {
 		return nil, err
 	}
 	end := time.Now().Add(mountLimit)
+	if _, err := os.Lstat(filepath.Join(v.Cipher, undoFile)); err == nil {
+		end = end.Add(mendLimit)
+	}
 	if err := g.make(v, end); err != nil {
 		return nil, err
 	}
@@ -139,6 +148,7 @@ var errTooLong = errors.New("gocryptfs didn't answer in time and was ended")
 // from descriptor 3 on, and answers its process number. One that isn't
 // through by end is ended, along with the daemon it forked.
 func (g *gocryptfs) run(end time.Time, pw string, extra []*os.File, args ...string) (pid int, err error) {
+	limit := time.Until(end).Round(time.Second)
 	cmd := exec.Command(g.bin, args...) // exec-ok: gocryptfs on cipher dirs under data/ — xbind-only, never sandbox-writable
 	cmd.Stdin = strings.NewReader(pw)   // -passfile /dev/stdin reads one line
 	out, err := outputFile()
@@ -163,7 +173,7 @@ func (g *gocryptfs) run(end time.Time, pw string, extra []*os.File, args ...stri
 		case <-ended:
 		case <-time.After(killGrace): // it is stuck in the kernel; it does nothing any more once it leaves it
 		}
-		return pid, fmt.Errorf("%w (%v)", errTooLong, mountLimit)
+		return pid, fmt.Errorf("%w (%v)", errTooLong, limit)
 	}
 	if err != nil {
 		said, _ := io.ReadAll(io.NewSectionReader(out, 0, 64<<10))
