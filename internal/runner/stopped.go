@@ -88,10 +88,16 @@ func (r *Runner) spawned(s *state, inst *instance) error {
 	if !stopped {
 		return nil
 	}
+	r.endLate(s, inst)
+	return errStoppedWait
+}
+
+// endLate ends inst, a version of s that a stop came too early for: whoever
+// stopped it goes on already.
+func (r *Runner) endLate(s *state, inst *instance) {
 	r.revoke(inst.token)
 	r.stopGen(inst, 2*time.Second)
-	r.live.letLooseGo(s.comp) // volumes.go: the stop came too early for it
-	return errStoppedWait
+	r.live.letLooseGo(s.comp) // volumes.go: he wants its volumes
 }
 
 // stoppedOf: a stop has found inst, and ends it.

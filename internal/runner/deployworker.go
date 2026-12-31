@@ -445,7 +445,7 @@ func (r *Runner) spawnFor(s *state, view *registry.Component, dep, bin string, g
 	stopped := s.stoppedLocked()
 	s.mu.Unlock()
 	if stopped && !r.shouldRun(s.comp, s.dep) { // it came as this was spawned
-		r.stopGen(inst, 2*time.Second)
+		r.endLate(s, inst)
 		s.cameOver(inst)
 		return nil, errStoppedWait
 	}
