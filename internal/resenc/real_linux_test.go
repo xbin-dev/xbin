@@ -315,6 +315,7 @@ func TestEndedUnderAWriter(t *testing.T) {
 	if f, err := os.ReadFile(filepath.Join(next.Dir, "z")); err != nil || len(f) != 200000 {
 		t.Errorf("what it was writing: %d bytes, %v", len(f), err)
 	}
+	<-b.read // it ends at its first write that fails; stopped before that, it has nothing to tell
 	if _, failed, _ := b.stop(); failed == 0 {
 		t.Error("the sandbox writes on, beside the new gocryptfs")
 	}
