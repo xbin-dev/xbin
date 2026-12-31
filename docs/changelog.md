@@ -10,6 +10,146 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-31
+
+- **Security. BREAKING for a backend that uses the kernel's ciphers: it gets no `AF_ALG` socket any more**
+  ([changes/2026-12-30-kernel-interfaces.md](changes/2026-12-30-kernel-interfaces.md)).
+  On a server whose kernel lacks the fix for CVE-2026-31431 (April 2026) a program with such a
+  socket can become root of the server. In a tile's backend `socket(AF_ALG, …)` answers
+  `EAFNOSUPPORT` now, as a kernel without these sockets does. A program asks for one by name
+  (`socket.AF_ALG` in Python, OpenSSL's `afalg` engine), so few do; nothing in the base image and
+  no tile that comes with xbin does. Use the language's own ciphers. Tiles with `cap:net-admin` or
+  `cap:containers` keep theirs. What closes the hole for good is an updated kernel: see to that too.
+
+- **Announced: from the next release on, a tile's backend may not use io_uring or user
+  namespaces of its own**
+  ([changes/2026-12-30-kernel-interfaces.md](changes/2026-12-30-kernel-interfaces.md)).
+  Both work as before in this release, which tells you which of your tiles use one: `bx doctor`
+  names them, and administrators get one alert for all of them together. xbind looks at the running
+  backends every ten minutes and when `bx doctor` asks, so a program that lives for seconds can be
+  missed: [isolation.md](isolation.md) says how to try yours without, and what to use instead. Node,
+  Python's uvloop and what else is built on libuv need nothing: they ask for io_uring at every start
+  and go on without it, so they aren't named. Chromium runs with `--no-sandbox` in a backend already.
+  What runs in a Docker container with its default settings runs without all three. New:
+  `refusedNext` in `GET /api/xbin/runtime` while a tile uses one, the alert kind `refused-next`.
+
+- **A backend holds little while it does little**
+  ([changes/2026-12-30-small-backends.md](changes/2026-12-30-small-backends.md)). A small Go
+  backend held 4.6 to 6.4 MB of its own on four processors and 15 on 192; it holds 1.6 now, one
+  with SQLite 2. A sandboxed backend gets no transparent huge pages it didn't ask for, where the
+  system gives them to everybody (Debian does), and a Go backend starts with `GOMAXPROCS=16` on a
+  server with more than 16 processors. A tile that computes on all of them, or on a heap of
+  hundreds of megabytes, takes either back with one line in `main`
+  ([elements.md](elements.md), *Small by default*). Backends in a VM, tiles with containers or a
+  GPU, terminals, tile sandboxes and builds are as they were.
+
+- **More people on a tile at once: they are weighed, not counted**
+  ([changes/2026-12-30-people-by-memory.md](changes/2026-12-30-people-by-memory.md)). Each
+  person's instance of a partitioned tile was reckoned at 96 MB, so with 4 GB the eleventh person
+  got "too many people's instances", of a tile that takes 3 MB a person too, and 32 a tile was the
+  end on any server. What counts now is what the instances take: a quarter of the memory for one
+  tile's people, half for everybody's ([partitions.md](partitions.md), *Limits*). With 4 GB that is
+  some three hundred people of a small tile and thirty of the agent template. As many as got in
+  before still do, whatever they take. Many who come at the same moment start a few at a time, and
+  the others wait for some seconds. While the server is short of memory, the instances that
+  nobody used for the longest stop first; none that is in use, or that somebody has open. If it runs
+  out all the same, the kernel ends a person's instance before an ordinary tile
+  ([isolation.md](isolation.md), *Resource limits*). A number that an admin set stays that number,
+  and a tile manager's still only lowers what there is.
+  `GET /api/xbin/partitions?tile=` and `POST /partitions/limits`: where no number is set,
+  `maxRunning` is how many could run at once as things are now, and the new `byMemory` is true;
+  `atMost` is the number that was set, if one is; the tile's writers, managers and admins also get
+  `running`, `fits`, `takesBytes`, `budgetBytes` and `eachBytes`. `capsHit` has the kind `memory`.
+  `bx partition limits`, `bx doctor` and the admin console's Partitions view say it in these terms
+  (`bx builtin update` for the console).
+
+- **A Go tile that nothing changed for starts without a build**
+  ([elements.md](elements.md) → Runtimes & backend lifecycle). Every start of a Go backend ran
+  `go build`, only to learn that there was nothing to do. xbind now writes down what a build
+  read (your files, what you embed, the modules you take from other tiles, the SDK, the
+  `go.mod` and `go.sum` files, the host's Go, the binary) and looks at all of it again at the next
+  start. A stopped backend gives its first answer after about 40 ms instead of 130. A change
+  counts whenever it was made, while xbind was down too. A tile with links in its code is
+  built at every start, as before. After this upgrade each Go tile is built once more, as after
+  every upgrade. `XBIN_GO_BUILD=always` has every start build, and so does a setting of the
+  operator's own for Go (`GOFLAGS`, `GOAMD64`, `GOARM64`, `GOEXPERIMENT`, a `GOTOOLCHAIN`). Under
+  `--isolate`; without it nothing changed.
+
+- **A new Go tile is built in less than a second, with SQLite too**
+  ([isolation.md](isolation.md) → Confined tool runs, [resources.md](resources.md)). The first
+  build of each tile compiled Go's own library, and SQLite's packages with it: 20 to 40 s of
+  processor time and up to 440 MB on the drive for every tile. xbind has both compiled once
+  for the whole server now, and builds read them without being able to write them. It compiles
+  Go's library in the background, 20 s after the first start of this version: half a minute of
+  processor time at the lowest priority, 170 MB under `.xbin/cache/go-shared/`, no network. SQLite
+  follows once a tile uses it, in the version that is compiled for all: **`modernc.org/sqlite`
+  v1.60.1**. The first tile that takes that version has it compiled for itself, as before; every
+  new one after it downloads and compiles nothing of it. That is 350 MB more, once for the server;
+  the sources come from the host's Go module cache or your `GOPROXY`. Any other version works as
+  before, for that tile alone. Tiles from before are built as they were, with the caches they
+  have. In a new tile's stack traces a downloaded module is at `/run/gomod/…`. Operators:
+  [maintenance.md](maintenance.md) → Go builds of tiles; `XBIN_GO_CACHE=own` switches it off.
+
+- calls: **a call from tile to tile, and every kv, blob and bus call, costs the same in a
+  workspace of a thousand tiles as in one of three.** xbind went through all grants at each call
+  between tiles and copied the list of all scopes several times at each resource call: with 1,000
+  of each a call between tiles took xbind half a millisecond more and a kv read over a
+  millisecond. Nothing else changes: who may call what is decided as before, and a revoked grant
+  ends with the next call.
+- calls: **an answer of a tile's backend that declares a `Content-Length` of at most 32 KiB goes
+  out in one piece**, or with what came of it after 10 ms (`/api/<tile>/`, published sites, a
+  sandbox's ports). Everything else is passed on piece by piece as it comes, as before: event
+  streams, answers without a declared length, longer ones. A small request takes about a fifth less of
+  xbind's processor time ([protocol/core.md](/docs/protocol/core.md) §Compression).
+- partitions: **a saved file no longer makes xbind look through every person's partition.** With
+  5,000 of them each save waited a quarter of a second for it. Now xbind does it when it starts, at
+  once when a tile, a scope or a deployment came or went, and when it is time to delete what nobody
+  claims any more. A removed tile's data is marked as before, is its tile's again when that comes
+  back, and is deleted 30 to 31 days later (14 to 15 for a deployment's).
+- limits: a saved file no longer reads the machine's memory and disk several times for every tile
+  of the workspace to see which of them wait for a higher limit: only for those that ask for one.
+- partitions: **`bx partition purge` leaves a tile that is there again alone**, also one that comes
+  back while it is purged. It went by the mark that a tile's removal had left on its people's
+  partitions, which is cleared a moment after the tile is back; a purge in that moment deleted
+  their data.
+- deployments: **the data of a tile whose deployment record can't be used is kept.** A record that
+  was damaged, or written by a newer xbind before somebody went back to an older one, names no
+  deployments; xbind took the data of all but `main` for nobody's and deleted it after 14 days, the data
+  of the deployment people use among it. It waits for the record now.
+- partitions: **what a deleted person had in people's partitions goes in every case.** Deleting a
+  person marks their data to be deleted 30 days later. What it could not mark stayed for good: when
+  xbind stopped in the middle of it, or while a tile was away that came back later. xbind knows a
+  deleted account's data by the account's id and number now, and marks it when it next looks, at
+  its first start with this version too.
+
+- **A server has room for more than a thousand encrypted volumes** ([resources.md](resources.md) §Encryption
+  at rest). Each volume of a tile is a FUSE mount, and a server allows a user that isn't root 1,000 of them
+  unless `/etc/fuse.conf` says more: the next tile with files didn't start, and only xbind's log said why. The
+  system installer adds `mount_max = 20000` at the end of the file now, at an upgrade too, unless a higher
+  number or `-1` (no limit) is there. A user install can't write the file and prints the command for root. A
+  tile that is held for this says "the server's limit of FUSE mounts is reached: mount_max in /etc/fuse.conf".
+
+- **How near the server is to its ends** (`GET /api/xbin/capacity`, for administrators;
+  [protocol/runtime.md](protocol/runtime.md) §The server's figures). People's instances and how often there was
+  no room for one, backends, encrypted volumes, FUSE mounts, requests in a minute and the memory the backends
+  hold: each now, its highest of today and of thirty days with the time, and the limit where there is one.
+  People have one only where an admin set a number for the workspace: otherwise memory decides, and how often
+  somebody was turned away says whether it was enough. The admin console shows people's instances, volumes, requests and memory as gauges on runtime → resources. `bx
+  doctor` has a line for each figure that is at 80 % of its limit now, which counts as a problem, so it ends
+  with 1 on such a server; a warning that doesn't count for one that was in the last thirty days; and one line
+  for the others. The history begins with this version.
+
+- **The installer works on openSUSE.** It stopped where the system has no `/etc/modules-load.d`, and it wrote
+  `user_allow_other` into `/etc/fuse.conf`, where openSUSE's `fusermount3` reads `/etc/fuse3.conf`: container
+  tiles' stores could not be mounted. Run it again there.
+
+- **`/ws/events`: nothing is lost at the moment the socket opens.** A client is subscribed before
+  its handshake is answered. It was after, so what was published in between never reached it. Open
+  the socket first, then read what you show ([protocol/events.md](protocol/events.md)).
+
+- **xbind holds no thread for each backend that runs.** It had one, and Go ends a program at
+  10,000 of them. A request to a person's instance no longer looks through everybody's either.
+
 ## 2026-12-30
 
 - **Security: a sandbox no longer holds the network devices of others**

@@ -2415,3 +2415,178 @@ here: cut from the old end, never reword.
     (`int` overflows in silence), the host's TLS in place of the guest's (a tile's own certificates and checks would be lost in silence).
   - *No instrumentation for preemption and no scheduler of our own*: a thread for each guest that runs, the kernel shares them out, nobody's request is ended for taking long.
   - *Found on the way*: a power cut can leave an encrypted SQLite database that doesn't open, today, above all one with a write-ahead log. Reading every unreadable block of a journal as empty, the cure that comes to mind, opens some with half a transaction in them; three blocks may (`plans/wasm/08-now.md`, 16 and 17).
+- **D446 Step 0: what a running backend costs, and how many people fit (2026-12-31).** The owner: "Let's keep the plan, execute Step 0 for now": the eighteen repairs of `plans/wasm/08-now.md`, which need no WebAssembly. D446 to D455 are what was decided on the way; the figures are in that page. This one: rows 1, 9, 11
+    and 13. `internal/sandbox/hugepages_linux.go`, `reap_linux.go`; `internal/runner/light.go`, `parttable.go`, `partroom.go`, `partadmit.go`; `internal/boot/orphans.go`, `threads.go`.
+  - **Huge pages are switched off in the sandbox's init, for ordinary backends only** (`Spec.NoHugePages`), in the form of Linux 6.18 that leaves them to a program that asks. Older kernels know only "none at all"; that is used only where the
+    system gives them to everybody. The task had it on EINVAL always: on Ubuntu, whose kernels give them to who asks, it would have taken them from those and saved nothing. Rejected: in xbind (its VMs and terminals inherit it), a manifest key (a program asks for
+    itself with one call).
+  - **`GOMAXPROCS=16` whatever the CPU limit.** The task wanted Go's own reading of the cgroup to win under a lower limit. There is no such reading: a sandbox shows no cgroupfs, and Go took all 192 processors under a quota of two (tried). Backends have no CPU cap
+    of ours either, only a weight. So 16 is never more than it was. A lower number at a lower quota was rejected: a raise at run time would not reach a program that runs. Tiles with a VM, containers or a GPU keep the server's number, as they keep huge pages.
+  - **Children are waited for in Go's poller** (`sandbox.AwaitExit`, `sandbox.Wait`): `pidfd_open`, then a signal 0 through the handle that Go has from the child's birth, which shows that the number was still the child's when it was opened. `Process.WithHandle`'s descriptor
+    can't be used itself: making it non-blocking changes what `waitid` answers to Go. Short confined runs keep their thread.
+  - **PID 1's duty waits ten seconds before it reaps anybody.** It took every ended child, xbind's own too, and their exit statuses with them whenever it won the race; a waiter in the poller would lose it more often. It also freed an init's pid while newuidmap may still be given it (D257). Rejected: a
+    list of xbind's own children (some thirty places start one).
+  - **People's instances are weighed, on top of what got in before.** The task wanted at least 4 of a tile and 8 in all whatever the memory. As many as v0.3.111 let in (up to 32 and 128) still start whatever they take, or a tile of 150 MB a person that serves ten
+    people on 4 GB today would serve six after the upgrade. The two numbers stay in the code for that alone.
+  - **Past those, the memory must be free as well**, so that an upgrade doesn't fill a server whose memory VMs and terminals have. A sixteenth of it, 128 MB to 1 GB, is "short" (then program pages are what is dropped, and everything crawls), twice that is "enough": a start stops at enough,
+    a shortage begins at short, so neither sets off the other.
+  - **One more is reckoned at the average or at what nine of ten stay under**, not at the largest: one long conversation would turn everybody away. While nothing is known of a tile it is 96 MB, and one quiet instance goes for one start.
+  - **A shortage stops nobody who would be back at once**: no open page (it reconnects), nothing called by a job in the last two minutes. An eviction for a start still may stop one with an open page, as before.
+  - **An admin's number takes the memory's place, a tile manager's doesn't.** The task had both win. A manager may only lower, and a number of theirs, set while the tile was small, would have let it have the server's memory once it was large. It holds beside the memory or the admin's number.
+    So any number of theirs is taken where no admin set one: a refusal above "what fits now" would have refused, on a busy day, what v0.3.111 took.
+  - **`maxRunning` keeps its place in the API** and means, where no number is set, how many could run at once as things are now; `byMemory` tells which, `atMost` what was set. It is never 0 for want of room: pages and `bx` of before read 0 as "no cap". How many run now is told only to who sees
+    the tile's totals.
+  - **`/ws/events` subscribes before it answers the handshake** (found while testing: a test of it hung when the event it had just published was lost). The other way, a wait in the test, would have left the same gap to every page.
+  - **A crowd starts a few at a time** (`startPlace`, found in the review). A start takes 12 MB on a small server and 0.1 to 0.2 s of a processor, because what sets the sandbox up is xbind's own program. With nothing but the memory of
+    running instances to stop it, 170 people who came back to a server with 2 GB at the same moment had xbind itself ended by the kernel (80 with 1 GB; with 4 GB it went as far as 3.98 of 4.1). As many start at once as the memory that is to stay free carries at 16 MB each, eight for
+    each processor at most, one tile's three quarters of that. Rejected: reckoning a start at 16 MB when it is let in, which turns away hundreds who have room a second later; a place that is kept until the backend is up, since a backend may call another before it listens; one queue for all, in which one
+    tile whose backend hangs would hold up everybody's.
+  - **When memory runs out a person's instance goes before anybody's tile** (`Spec.FirstToGo`, 500 above xbind's score, the others 250). They are let in while they are small, by the hundred; when they grow together, the largest sandbox was somebody else's ordinary tile. Rejected: a hard limit on
+    the node of a tile's people, which would end what runs today where few people hold much.
+  - **Whether an instance is quiet is asked again as it is stopped**, under the lock that hands it out.
+  - **The server's figures have a limit for people only where a number is set.** "Room for so many more at 96 MB" as a limit called a server full at 81 of 204, and was compared with the most of a month ago.
+  - Taken out: the ways into the table of instances by place and by tile (the one of an earlier account is found by the partition id that was resolved last), and one of two readings of what a leaf holds.
+- **D447 Work that grows with the workspace leaves the request and the save (2026-12-31).** Step 0, rows 7, 8, 10 and 12. `internal/registry/wsview.go`, `internal/revproxy`, `internal/broker/nssweep.go`.
+  - **One view of the workspace manifest for each change, with an index of the grant table by caller
+    and target** (`internal/registry/wsview.go`). Made at the first question after a change, dropped
+    under the lock that replaces the manifest, so no question asked after a revoke has answered gets
+    an older one.
+    - Against a generation number that the broker compares: two reads (the number, the table) that
+      have to belong together. Kept beside the table and replaced with it there is nothing to compare.
+    - Against making it in `MutateWorkspace` and `Rescan` at once: one of its inputs changes without
+      the registry being told (whether a sealed component's default provider is there), so a question
+      has to be able to make it anyway. That input is asked at every question, as before.
+    - Against an index in `grantedRole` alone: `Workspace()` was copied by every other reader on the
+      way too (each http slot, a page's interfaces, the ingress lookup at each public request, what
+      waits for approval at each save).
+    - The price: all readers share one manifest. Nobody may write into what `Workspace()` returns;
+      checked over the suites of twelve packages, and a test keeps the usual readers to it. The index
+      is separate from the rows it was made of, so even such a mistake would not change who may call what.
+  - **`Registry.Scope` and `Registry.ScopeAbove`** for one scope. `Scopes()` still copies, for what goes
+    through all of them. Against handing out the map itself: one caller that writes into it would
+    break everybody.
+  - **A short answer waits 10 ms at most, not for its end** (`internal/revproxy`). The plan said
+    `FlushInterval` 0 for a declared length of up to 32 KiB. Then an answer that declares its length and
+    takes its time (a long poll that sends its header first, progress in dots) is held back until it is
+    whole, which works today. With 10 ms it isn't, and the cost is the same within what can be measured.
+  - **What came of an answer that breaks off still goes out before the connection is cut.** With one
+    write it would have been a connection that closes without a byte, and Chromium sends such a request
+    again on a connection it had used before, a POST too (its `ShouldResendRequest`, read on 2026-12-30:
+    it asks for no method).
+  - **The copy buffer of the reverse proxy is kept for the next answer.** Not in the plan; the profile
+    showed that it is 72 % of what a small request allocates. `httputil` gives it back itself after every
+    answer; over HTTP/2 too that is safe, because Go's server encodes a frame before a write can return
+    (since 1.21, go.dev/issue/58446; tried in a forced order).
+  - **One place for all reverse proxies of xbind**, with a test that finds a new one. The third was the
+    port of a tile sandbox. The SDK's and the agent template's own (a manager that relays a sandbox's
+    port) stay as they are.
+  - **The namespaces are swept when a tile, a scope or a deployment came or went, and when a mark's time
+    is up** (`internal/broker/nssweep.go`). "Came or went" is asked by comparing who is there with who was
+    there at the last sweep, from memory; a tile that is paused or runs again counts too, because nothing
+    of a paused one is deleted before a manager decided.
+    - Against counters in the registry and the deployments plane that say "something changed": every
+      way a deployment can come, go or stop counting (a record that isn't the tile's any more) would
+      have to raise one. The comparison asks exactly what the sweep asks, 0.02 ms for 1,000 tiles.
+    - Against a hook where a deployment's record changes: while a deployment is being removed its data
+      is about to be deleted by the removal itself; a sweep in between takes hold of it, and the removal
+      fails. The clock's look can fall into that moment too: a removal waits for a sweep that is at its data, up to
+      5 seconds (for another act it doesn't).
+    - Against a sweep once a day, which I had first: it reads four small files for each person's
+      partition, nearly always for nothing, and nothing may walk the workspace on a timer. All that time
+      decides is when a mark is 14 or 30 days old, so the sweep that finds a mark tells the clock when
+      that is, and whoever sets one asks for one more sweep, which finds it. The clock sweeps then, once a day at most, and never in a workspace where nothing is marked.
+    - What a sweep had to leave (an act holds it, it failed, it could not be read) is tried again after a
+      minute, then after twice as long each time, up to a day. Before, any save tried it.
+    - The sweep a save causes comes last in its batch: the reloads go out first.
+  - **What a save asks of the machine for limits** (`RefreshLimitAsks`: its memory, its disk, six times a
+    tile) is asked for tiles whose manifests name a limit, not for all. Not in the plan; it
+    was a third of a save's work at 1,000 tiles once the rows above were mended.
+  - **A purge asks again.** Orphaned partitions were purged by their mark. The mark of a removed tile
+    is no reason any more once the tile is there.
+  - **A small answer whose backend names no Content-Type has none, as before** (declared length under 4 KiB). With header and body in one write Go's server looks at the body and names
+    one: text/html for what somebody typed, beside nosniff too, text/plain for a stylesheet, which browsers refuse, and only for answers that are there within 10 ms. Measured on real xbinds
+    with a Node backend: before, 1 to 3 of 40 small answers had a type of xbind's making, 27 to 40 of 40 from 4,000 bytes on; the author's version 40 of 40 of every length; now none of the small
+    ones, and the longer ones as they were. Against naming none for any (which I had first, and what the documentation says): a page of 10 KB in the wild may lean on the
+    `charset=utf-8` it got without knowing. **For the owner**: whether xbind should never name one. It would be one answer instead of two, and the text a person wrote would never
+    be called HTML by xbind; it needs a changelog entry and perhaps a release that warns.
+  - **A deleted account's tombstone orphans what it left** (`partitionOrphanEvent`, `users.Store.WasRetired`). Until now a sweep couldn't tell a deleted person from an unknown one, so
+    what the deletion couldn't mark was kept for good. Against marking over a mark (a person deleted while the tile is away) and against looking after each new account (somebody new
+    under the id), both of which I had first: two rules for two of the orders of events, where this one has them all. What is left: an account deleted without a tombstone, by an old xbind
+    or by hand, whose id somebody new gets; that waits for a sweep with another reason, or the next start.
+  - **A sweep reads what a person's partition says of an act once more when it holds it**: an act that ended in between was taken for a crash, and the partition for partial.
+  - **A removal that couldn't delete its data asks for a sweep at the next look.** Against leaving it to a reason of its own: none comes when a deployment of the name is added
+    again within the minute, and the mark "being removed" then stays on the new one's data.
+  - **A purge asks again before each deletion**, not only when it lists: the list may hold thousands.
+  - **A tile whose deployment record can't be used claims every deployment's data in its scope.** Found while asking what a sweep may delete too early; not from this package (it
+    was so since D127t), but the clock made it certain. Against a grace period of its own: nobody would know how long.
+  - **The copy of the old authority code goes out of the tests.** It was the package's proof that the answers are the same; a proof is made once. It was made again here
+    with the tree before the change itself instead of a copy, and two tables keep what only it had covered.
+  - Found and left: a tile with two `provides` of the same service and different roles: which of the two a binding grants is decided by the order Go goes
+    through a map, anew at each call (`httpProvideFor`). It was so before; the fix is one line (by name), but it decides something for tiles in the wild. The rest of what a save walks (every folder, `Provision`, `go.work`): step 5 of the plan.
+- **D448 A server has room for more than a thousand encrypted volumes, and says how near it is to its ends (2026-12-31).** Rows 14 and 15 of `plans/wasm/08-now.md`. `internal/resenc/mountlimit.go`,
+  `internal/tilehist/highs.go`, `internal/boot/capacity.go`, `internal/runner/capacity.go`, `cmd/bx/doctor_capacity.go`, `workspace-template/tiles/admin/tabs/capacity*.js`; `deploy/install.sh` between "BEGIN fuse.conf" and
+  "END fuse.conf" (`hack/dev-setup.sh` cuts the same functions out of it).
+  - *The installer appends `mount_max = 20000`.* fusermount3 counts everybody's FUSE mounts on the server and refuses a user that isn't root at 1,000. A volume's process takes some 4 MB, so 20,000 volumes end with the
+    server's memory, not there; the kernel's own end is 100,000 mounts of any kind. It can't be "none" by default: a program that mounts in a loop should still find an end. The last mount_max of the file counts, so a line at
+    its end is enough: a higher number and -1 are kept, and every line there is. No setting for another number: who wants one writes it into the file.
+  - *openSUSE's fusermount3 reads `/etc/fuse3.conf`*, so the installer (zypper), xbind and bx use that one there. It exists nowhere else.
+  - *A sandbox's root doesn't count.* The plan said each fuse-overlayfs root is one, too. It is mounted in the sandbox's own namespaces, where fusermount3 has no part. So the limit was about 1,000 volumes, not 500 tiles with files.
+  - *Many mounts cost each start.* A new sandbox begins with a copy of the server's table: 8 ms for each thousand mounts here, 170 ms at 20,000. The limit is room, not a goal: what isn't used should be closed (row 3).
+  - *xbind counts its own mounts*, and reads the server's table once a minute for other programs' (2 ms at 1,000 mounts, 44 at 20,000).
+  - *The highs are one small JSON file beside the tiles' histories* (`.xbin/hist/capacity.json`), with their clock, their writer and their rule: at most every ten minutes, only when something grew, and as xbind stops. No timer
+    and no table of its own, and an xbind from before leaves it alone. A day is one of the server's clock. Days that don't count are dropped only as the file is written: a server that starts with a wrong clock must not lose them.
+    The busiest minute is read from the tiles' ten-second buckets, not counted a second time.
+  - *People's instances have a limit only where an administrator set a number.* Since they are limited by the memory they take, how many more fit moves with each that starts: as a limit it read "194 of 208" where the tile had
+    room for 310, and "0 (most 194) of 21" an hour later. That the memory was the limit shows as `capsHit`: each start refused or put off, each quiet instance stopped for somebody's start or for want of memory.
+  - *The memory is what the kernel can't take back* (`cgroup.Held`), not `memory.current`: thirty small tiles have 782 MiB there and hold 332, the rest are their programs' pages. The totals on the same page count those; the gauge's
+    tooltip says so.
+  - *Near is 80 % of the limit of today, now.* `bx doctor` counts that as a problem. What was near in the thirty days is a warning that doesn't count, as a pending reboot is: it may be over, nobody can end it before the month
+    does, and a script that reads the exit status would hear of nothing else for as long. For backends, volumes and requests there is no limit in xbind, and one that we made up would be wrong on most servers.
+  - *Four gauges.* People's instances (one a person and tile, so not "People"), volumes against the limit of mounts with other programs' as the pale part, requests a minute, the backends' memory with everything else on the server as
+    the pale part, which counts for the colour: the server's memory runs out whoever takes it. The backends that run are no gauge: they have no end, and are the first number of the next block on the page.
+  - Rejected: `memory.current` against the server's (above), `mount_max = -1` (above), raising it from xbind (it isn't root, and /etc isn't its), a start that is refused *before* fusermount3 says no (another program's mount may
+    end in that moment; only fusermount3 knows), telling root to run the installer for a refused mount (beside a user install that makes a second, system-wide one), a flag "near" in the API (now and thirty days ago are two things).
+- **D449 A start builds nothing when nothing its last build read has changed (2026-12-31).** Step 0, row 5: 90 of the 130 ms from a stopped Go tile to its first answer were a `go build` that had nothing to do. A build of a work tree that went well is written
+  down with all it read (`.xbin/cache/tile/<key>/built.json`, in a directory that no build is given) and a start looks at each of those files and directories again: 0.5 ms for a small tile, 3 to 7 for the agent template's thousand files.
+  - *What a build reads is the go command's word* (`go list -deps`, beside the build in its sandbox), with what it looks for and doesn't find: a `go.mod` between a package and its module or what it embeds, a second module that could hold the package (at its root too), `default.pgo`, a missing `go.sum`. Go's library and downloaded modules
+    aren't looked at: the toolchain's programs and the `go.sum` files stand for them, the go command doesn't look at an unpacked module again either, and what a tile's build can write into its own module cache it could as well compile into its binary.
+  - *A file is its size, mtime, ctime and inode; whatever is younger than the build's begin less 50 ms isn't written down* (3 s where a time has no fraction), by xbind's clock and by the file system's, which is read off the go.work written for the build. That is git's rule for its index.
+  - *A directory is its times and a hash of its names.* Its times alone say that a file came too late on CephFS: files are created asynchronously there (the default since Linux 5.16), everybody on the machine sees the file, and the directory's times change when the server answers. A start in between left the new file out. Its size is left out: on
+    CephFS it is that of all beneath it and arrives late as well.
+  - *In doubt, build.* Links in a tile, more than 20,000 files, two builds of a tile at once, a clock that was set, any setting of the operator's own for Go (`goSettings`, the rule that the release's own builds go by, D415): such a tile builds at every start, as all did. The first version knew which `GOFLAGS` do no harm; that was forty lines for
+    servers that nobody has named.
+  Not seen: what a program writes through a file mapping that it keeps open, for which the kernel gives no new time until the page was written back. The go command, which hashes every file, would see that.
+  Rejected: trusting the watcher (a tile's dependencies tell nobody, and what happens while xbind is down is missed), hashing the files (a thousand reads at each start, for a certainty that ctime gives but for the case above, and "changed while it was built" would still be told by times), the go command's own `-n` or `list -export` (they cost what
+  the build costs), a sandbox of its own for the list (twice the sandboxes for a look at the files in the middle of the build), and keeping the record beside the binary (a tile's build writes there).
+- **D450 Go's library is compiled once for the server, and SQLite once a tile asks for it; the path of a tile's modules is constant for new tiles alone (2026-12-31).** Step 0, row 4. Two read-only caches in the go command's own layout under `.xbin/cache/go-shared/`, made in the background by confined runs that are given nothing of the workspace, and
+  asked through `bx __go-cache` (GOCACHEPROG) before the tile's own cache, which stays the only one that a build writes (D78 stands: no tile can put anything where another reads).
+  - *In `bx`, not in xbind and not a third program*: it is a fifth of xbind's size, static, already there in every release, and starts in 9 ms (xbind in 15).
+  - *SQLite's modules are at `/run/gomod` in every sandbox*, because a package outside GOROOT has its directory in its key. A tile with a cache from before keeps its path (`modules.json`) until another Go builds: its cache would be of no use then anyway. Until then it is built exactly as before, without the helper: it has Go's library, and nothing
+    shared fits the rest. Rejected: `-trimpath` for all builds (it changes every key and every stack trace at once), and moving old tiles at their next build (fifty tiles that compile their modules again at one boot).
+  - *The shared modules stand in for the tile's module cache* when its go.mod files ask for SQLite's modules and nothing else: unpacking SQLite's sources alone takes 1.8 s of processor, more than all the rest of such a build. A build that then misses something is run again with a module cache of the tile's own, which it keeps.
+  - *Hence a version of SQLite is never removed*, and its sources are apart from what a Go compiled of them (`sqlite-<version>/{go.mod,go.sum,mod,go-build-<go>}`). The next one who changes the version of SQLite needs to do nothing for tiles with this one; a server that lived through it has 350 MB more.
+  - *Only Go's library and `modernc.org/sqlite` in one version* (v1.60.1: the agent template's; docs/resources.md named none before), and the ones an earlier xbind named, checked by a `go.sum` that xbind carries. Whatever else tiles use has too many versions to be kept for all.
+  - *Go's library without being asked for*, on servers without a Go tile too: 170 MB and half a minute of processor at the lowest priority, no network, so that the first tile somebody makes is the quick one. *SQLite when a tile that was built names that version*: many servers have none, and it is 350 MB from the network. The first such tile pays as
+    before.
+  - *What is missing is looked for after each build*, not only after a start: the host's Go is updated under a running xbind too. *Another Go is one with other programs* (their paths, sizes and times), not one of another version: distributions mend theirs without a new version, and the library of the one before would have stayed for good, of use to
+    nobody.
+  - *With settings of the operator's own for Go nothing compiled is shared*, rather than a library for each set of them.
+  Rejected: a shared cache that builds write (D78), one filled by copying entries out of tiles' caches (a tile could have put them there), hard links from the shared cache into each tile's (a build could write through them), and shipping the compiled cache in the release (170 MB for one version of Go, which is the host's to choose).
+- **D451 A backend gets no `AF_ALG` socket any more; it loses io_uring and new user namespaces with the next release, and this one says who uses those (2026-12-31).** Row 18 of `plans/wasm/08-now.md`, rule 11 of `docs/compat.md`.
+  - *`AF_ALG` at once.* CVE-2026-31431: on a kernel from before the fix of April and May 2026 whoever has such a socket with a key becomes root of the server. A hole closes in the release that finds it, and nothing we ship uses these sockets. `socket(AF_ALG)` is `EAFNOSUPPORT` for backends, xbind's own confined tools and a VM's jail, which share the list
+    (`backendProgram`); `cap:net-admin` and `cap:containers` keep what they had.
+    That alone wouldn't close it: from Linux 5.19 on a ring of io_uring makes such a socket and no filter sees it (tried on 6.1, 6.8, 6.12, 6.18, 7.2). On the affected kernels only `setsockopt(2)` gives it its key, but for stable releases of March and April 2026 (6.12.78 to .84, 6.18.16 to .21, 6.19.6 to .11), so the filter refuses the level `SOL_ALG`
+    too. It is whole with io_uring's refusal, or with an updated kernel; the documentation says so.
+  - *It is about a backend, not about who writes the tile*: a tile's `setup` script runs without a filter and with all capabilities of its namespace, and has the three (tried). Left for the owner.
+  - *Who uses the two others is read off `/proc`* (`internal/runner/refusednext.go`): among what a running backend's processes have open a ring of io_uring, and a process in another user namespace than the backend's first. Every ten minutes from the tile history's slow tick, and when somebody asks. Told in the log once for each tile and kind, in one line of `bx doctor`
+    that is no problem (it reads `GET /runtime`, which has `refusedNext` while there is something to say), and in one alert to administrators for all tiles together. Not looked at: `cap:net-admin`, `cap:containers`, VMs, and sealed components (nobody in the workspace could change those). In memory only. A tile stays named until every backend of it that runs has started
+    since and none does it: a use between two looks isn't forgotten with the next one, and a mended tile is off the list as soon as it runs.
+  - *Rejected: a watch that asks xbind at each such call.* The backends' filter answered with `SECCOMP_RET_USER_NOTIF`, xbind let every call go on and looked who it was. It was built, reviewed, tried on 13 kernels from 4.19 to 7.4, and it worked. But it was
+    1,300 lines of code and 2,300 of tests in the way of every backend's system calls, with a store and two routes that would have had to stay (rule 2), to warn for one release. The look is 260 lines and can hurt nobody.
+    What is lost: a program that lives for seconds can be missed (the pages say so, and how to try one without). The tile's managers aren't told, only administrators. Nobody dismisses it for everybody; each person hides the alert for themselves. The log names the process by its number, not by its program.
+  - *Node isn't named, nor anything else on libuv.* The plan's remedy for it (`UV_USE_IO_URING=0`) doesn't work: libuv sets up a ring for `epoll_ctl` at every start, whatever the variable says, three times in a Node process. It goes on when that is refused (tried: Node 22.23, 26.15, uvloop 0.24, CMake 4.5, with `ENOSYS` and `EPERM`). Its two ring sizes (256, 64; `SqMask` in `fdinfo`) don't
+    count in Node and Python tiles, nor in a process that has libuv in its maps. A kernel before 5.16 doesn't say how large a ring is: there a ring counts only where no libuv is.
+  - *A look ends after a second for each tile.* A tile can open millions of descriptors, and a ring with half a million registered files takes the kernel 0.6 s to describe (measured). Whoever asks meanwhile gets what is known and doesn't wait.
+  - Rejected also: `SECCOMP_RET_LOG` (the kernel's log, which xbind may not read); `ptrace`; a file with what was seen; an alert for a refused `AF_ALG` socket (the program says what it was told).
+  - The next release refuses: `ENOSYS` for the three io_uring calls and for `clone3`, `EPERM` for `clone` and `unshare` with `CLONE_NEWUSER`, and `max_user_namespaces` 0 beside it (`scCall` and `scAnswer` are there). `refusednext.go` in the runner and in boot goes with it, and every line that says `refusedNext` or `refused-next`: `GET /runtime` has the field only while there is something to say, so nobody misses it.
+  - *Nobody waits for a look.* A program can make a read of its own `/proc/<pid>/maps` wait for ever (a page fault on a file system that it serves itself and doesn't answer for, with its address space locked). The look has a goroutine of its own, one at a time; the slow tick and whoever asks wait three seconds at most and get what was seen before.
