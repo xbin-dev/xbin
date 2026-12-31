@@ -331,7 +331,7 @@ func TestBuildRoom(t *testing.T) {
 		cpus       int
 		mem        int64
 		all, heavy int
-	}{{2, 1966 << 20, 4, 1}, {4, 3914 << 20, 8, 2}, {1, 960 << 20, 2, 1}, {1, 480 << 20, 2, 1}, {2, 64 << 30, 4, 1}, {32, 4 << 30, 8, 2}, {16, 64 << 30, 32, 8}, {192, 755 << 30, 384, 96}} {
+	}{{2, 1966 << 20, 4, 1}, {4, 3914 << 20, 8, 2}, {1, 960 << 20, 2, 1}, {1, 480 << 20, 2, 1}, {2, 64 << 30, 4, 1}, {32, 4 << 30, 8, 2}, {16, 64 << 30, 32, 8}, {192, 755 << 30, 384, 96}, {8, 0, 16, 4}} {
 		if all, heavy := roomFor(c.cpus, c.mem); all != c.all || heavy != c.heavy {
 			t.Errorf("%d processors, %d MB: %d and %d heavy, want %d and %d", c.cpus, c.mem>>20, all, heavy, c.all, c.heavy)
 		} else if heavy*min(3, all) > all {

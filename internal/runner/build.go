@@ -524,12 +524,13 @@ func buildMemLimit(host int64) int64 {
 var passGoEnv = []string{"GOPRIVATE", "GONOPROXY", "GONOSUMDB", "GONOSUMCHECK", "GOSUMDB",
 	"GOINSECURE", "GOVCS", "GOTOOLCHAIN", "GOAUTH", "GOAMD64", "GOARM64", "GOEXPERIMENT"}
 
-// nonPrimaryBuilds is the one build limiter (07-runtime §10.3; D127q;
-// 06-security T10 item 4): at most max(1, NumCPU/4) builds for non-primary
-// deployments at once, workspace-wide, shared by every tile: Go builds and
-// env-layer setups. A primary's build never waits for it: it builds as
-// every build does today, so the zero state keeps its timing and the
-// primary always goes first.
+// nonPrimaryBuilds is the build limiter of deployments (07-runtime §10.3;
+// D127q; 06-security T10 item 4): at most max(1, NumCPU/4) builds for
+// non-primary deployments at once, workspace-wide, shared by every tile: Go
+// builds and env-layer setups. A primary's build never waits for it: it builds
+// as every build does today, so the zero state keeps its timing and the
+// primary always goes first. (For the machine's memory all of them wait:
+// buildRoom.)
 var nonPrimaryBuilds = make(chan struct{}, max(1, runtime.NumCPU()/4))
 
 // buildTurn waits for a turn of the build limiter for a build of view c,
@@ -566,8 +567,12 @@ var buildTurns = sync.OnceValue(func() (turns struct{ all, heavy chan struct{} }
 })
 
 // roomFor is how many builds run at once on a machine, and how many of them
-// can be heavy. (One that is said to have 2 GB shows a little less.)
+// can be heavy. (One that is said to have 2 GB shows a little less. 0: nobody
+// knows.)
 func roomFor(cpus int, mem int64) (all, heavy int) {
+	if mem <= 0 {
+		mem = 1 << 50
+	}
 	return max(2, min(2*cpus, int((mem+1<<28)>>29))), max(1, min(cpus/2, int((mem+1<<28)/(3<<29))))
 }
 
