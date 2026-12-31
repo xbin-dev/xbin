@@ -145,6 +145,9 @@ func (k *Kernel) volume(v resenc.View) error {
 	c, p := conf{Creator: "resenctest", Password: hex.EncodeToString(digest[:])}, filepath.Join(v.Cipher, "gocryptfs.conf")
 	b, err := os.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) && !v.ReadOnly {
+		if ents, err := os.ReadDir(v.Cipher); len(ents) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("the volume at %s has lost its key, or can't be read: %d files, %v", v.Cipher, len(ents), err) // (no new key beside what another one encrypted)
+		}
 		c.ScryptObject.N = 1 << 10
 		b, _ = json.Marshal(c)
 		id := make([]byte, 16)
