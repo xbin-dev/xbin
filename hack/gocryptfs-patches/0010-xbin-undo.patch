@@ -1055,10 +1055,10 @@ index 0000000..da408b9
 +}
 diff --git a/internal/fusefrontend/xbin_undo_help_test.go b/internal/fusefrontend/xbin_undo_help_test.go
 new file mode 100644
-index 0000000..bf4c306
+index 0000000..950dad3
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_help_test.go
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,274 @@
 +package fusefrontend
 +
 +// SQLite's log and its journal as SQLite writes them, for the tests of the undo log.
@@ -1071,6 +1071,7 @@ index 0000000..bf4c306
 +	"slices"
 +	"strconv"
 +	"strings"
++	"sync"
 +	"syscall"
 +	"testing"
 +
@@ -1288,17 +1289,22 @@ index 0000000..bf4c306
 +		files[cipherPath(t, n)] = name
 +	}
 +	var synced []string
++	var mu sync.Mutex // several files are mended at once
 +	count := func(fd int) error {
 +		p, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(fd))
 +		if err != nil {
 +			t.Error(err)
 +		}
++		mu.Lock()
++		defer mu.Unlock()
 +		synced = append(synced, files[strings.TrimSuffix(p, " (deleted)")])
 +		return nil
 +	}
 +	nametransform.Fsync, fdatasync = count, count
 +	t.Cleanup(func() { nametransform.Fsync, fdatasync = syscall.Fsync, unix.Fdatasync })
 +	return func() string {
++		mu.Lock()
++		defer mu.Unlock()
 +		s := strings.Join(synced, " ")
 +		synced = nil
 +		return s
@@ -1329,10 +1335,10 @@ index 0000000..bf4c306
 +}
 diff --git a/internal/fusefrontend/xbin_undo_later_test.go b/internal/fusefrontend/xbin_undo_later_test.go
 new file mode 100644
-index 0000000..28d2b86
+index 0000000..9ac9749
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_later_test.go
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,299 @@
 +package fusefrontend
 +
 +// An undo log that can't be used now, and a mount that is cut short while it uses
@@ -1350,6 +1356,8 @@ index 0000000..28d2b86
 +	"time"
 +
 +	"golang.org/x/sys/unix"
++
++	"github.com/rfjakob/gocryptfs/v2/internal/nametransform"
 +)
 +
 +// hurt is a volume whose last mount was cut short so long ago, while SQLite wrote
@@ -1374,12 +1382,18 @@ index 0000000..28d2b86
 +	for _, w := range logs {
 +		tear(t, cipherPath(t, w.n), int64(w.safe/4096))
 +	}
++	pass(t, dir, ago)
++	return dir, logs
++}
++
++// pass lets so much time go by: all that is in the folder is older.
++func pass(t *testing.T, dir string, d time.Duration) {
++	t.Helper()
 +	entries, err := os.ReadDir(dir)
 +	must(t, err)
 +	for _, e := range entries {
-+		date(t, filepath.Join(dir, e.Name()), ago)
++		date(t, filepath.Join(dir, e.Name()), d)
 +	}
-+	return dir, logs
 +}
 +
 +// date makes a file so old.
@@ -1420,11 +1434,15 @@ index 0000000..28d2b86
 +// what was synced before it).
 +func noRoom(t *testing.T, log string, synced func() string, first string) (undo func()) {
 +	full := &os.PathError{Op: "write", Err: syscall.ENOSPC}
-+	var once sync.Mutex
++	var mu sync.Mutex // several files are mended at once
++	came := false
 +	putBack = func(f *os.File, b []byte, off int64) (int, error) {
-+		if !once.TryLock() {
++		mu.Lock()
++		defer mu.Unlock()
++		if came {
 +			return 0, full
 +		}
++		came = true
 +		if fi, err := os.Stat(log); err != nil || time.Since(fi.ModTime()) > undoNewer {
 +			t.Errorf("a file is changed while the undo log is old: %v, %v", fi, err)
 +		}
@@ -1454,6 +1472,10 @@ index 0000000..28d2b86
 +		"there is no room on the disk": {time.Hour, func(rn *RootNode, log string) func() {
 +			return noRoom(t, log, tally(t, rn, nil), "undo")
 +		}, syscall.ENOSPC},
++		"it can't be made new": {time.Hour, func(*RootNode, string) func() {
++			nametransform.Fsync = func(int) error { return syscall.EIO }
++			return func() { nametransform.Fsync = syscall.Fsync }
++		}, syscall.EIO},
 +		// Then the undo log isn't made older: the files that nothing was put back in
 +		// would be newer
 +		"there is no room, and the clock is behind": {-time.Hour, func(rn *RootNode, log string) func() {
@@ -1490,6 +1512,33 @@ index 0000000..28d2b86
 +	j := &tornFile{File: bad, rn: rn, name: "x-journal", size: 5000, until: time.Now().Add(time.Hour)}
 +	if err := j.mend([]undoRecord{{P: 4096}}); !errors.Is(err, syscall.EIO) {
 +		t.Errorf("a journal whose beginning can't be read: %v", err)
++	}
++}
++
++// The undo log is made as new only when a file has to be changed. Where nothing
++// was being written its time doesn't matter, and a disk without any room is no
++// reason not to mount the volume.
++func TestXbinUndoLogIsMadeNewForAChange(t *testing.T) {
++	for _, torn := range []bool{false, true} {
++		dir := t.TempDir()
++		rn := undoVolume(t, dir, Args{})
++		w := newLog(t, rn, "x", 4096)
++		w.begin()
++		w.commit(3)
++		w.synced()
++		w.commit(3)
++		synced := tally(t, rn, map[string]*Node{"x-wal": w.n})
++		want := "x-wal folder"
++		if torn { // it is to end before this one
++			tear(t, cipherPath(t, w.n), int64(w.safe/4096+1))
++			want = "undo x-wal folder"
++		}
++		kill(rn, w.f)
++		pass(t, dir, time.Hour)
++		undoVolume(t, dir, Args{})
++		if got := synced(); got != want {
++			t.Errorf("torn %v: synced %q, want %q", torn, got, want)
++		}
 +	}
 +}
 +
@@ -1591,10 +1640,10 @@ index 0000000..28d2b86
 +}
 diff --git a/internal/fusefrontend/xbin_undo_mend.go b/internal/fusefrontend/xbin_undo_mend.go
 new file mode 100644
-index 0000000..b6f89ce
+index 0000000..8cd5c94
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend.go
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,434 @@
 +package fusefrontend
 +
 +// xbin: what a mount does with an undo log (xbin_undo.go) that is still there.
@@ -1753,20 +1802,26 @@ index 0000000..b6f89ce
 +	}
 +	// What is put right is new then, and the log is old: the power was off for
 +	// longer than undoNewer, as a rule. Should this mount be cut short too, the next
-+	// one would leave the files alone for that. So the log is made as new first. Not
-+	// if there is a file in it that is newer already: that has to be seen again.
-+	older := false
++	// one would leave the files alone for that. So the log is made as new before the
++	// first of them is changed. Not if there is a file in it that is newer already:
++	// that has to be seen again.
++	older := !time.Now().After(fi.ModTime())
 +	for path := range files {
 +		older = older || rn.newer(path, fi.ModTime())
 +	}
-+	if len(files) > 0 && !older && time.Now().After(fi.ModTime()) {
-+		if err = rn.undo.date(); err == nil {
++	first := sync.OnceValue(func() error {
++		if older {
++			return nil
++		}
++		err := rn.undo.date()
++		if err == nil {
 +			err = nametransform.Fsync(int(log.Fd()))
 +		}
 +		if err != nil {
-+			return fmt.Errorf("its time can't be set: %w", err)
++			return undoError{fmt.Errorf("its time can't be set: %w", err)}
 +		}
-+	}
++		return nil
++	})
 +	var wg sync.WaitGroup
 +	hands, later := make(chan bool, undoHands), make(chan error, len(files))
 +	for _, rs := range files {
@@ -1774,8 +1829,8 @@ index 0000000..b6f89ce
 +		hands <- true
 +		go func(rs []undoRecord) {
 +			defer func() { <-hands; wg.Done() }()
-+			err := rn.mendFile(rs, fi.ModTime(), until)
-+			if why := short(err); why != nil {
++			err := rn.mendFile(rs, fi.ModTime(), until, first)
++			if why := passing(err); why != nil {
 +				later <- why
 +			} else if err != nil {
 +				tlog.Warn.Printf("one of SQLite's files is left as the last mount left it, which was cut short: %v", err)
@@ -1791,8 +1846,16 @@ index 0000000..b6f89ce
 +	return err
 +}
 +
-+// short is why err came, if the system has no room, memory or descriptors now.
-+func short(err error) error {
++// undoError is trouble with the log, for which no file was changed.
++type undoError struct{ error }
++
++// passing is why err came, if it isn't the file's fault: the log can't be made
++// new, or the system has no room, memory or descriptors now.
++func passing(err error) error {
++	var log undoError
++	if errors.As(err, &log) {
++		return log.error
++	}
 +	var why syscall.Errno
 +	if errors.As(err, &why) {
 +		switch why {
@@ -1834,8 +1897,9 @@ index 0000000..b6f89ce
 +}
 +
 +// mendFile puts one file right by its records, the newest of them last. logged
-+// is the log's time. An error: the file, or a part of it, is as it was.
-+func (rn *RootNode) mendFile(rs []undoRecord, logged, until time.Time) (err error) {
++// is the log's time, and first is called before the file is changed. An error: the
++// file, or a part of it, is as it was.
++func (rn *RootNode) mendFile(rs []undoRecord, logged, until time.Time, first func() error) (err error) {
 +	defer func() {
 +		if p := recover(); p != nil {
 +			err = fmt.Errorf("panic: %v", p)
@@ -1853,7 +1917,7 @@ index 0000000..b6f89ce
 +	if err != nil {
 +		return err
 +	}
-+	t := &tornFile{File: os.NewFile(uintptr(fd), ""), rn: rn, name: rs[0].Name, until: until}
++	t := &tornFile{File: os.NewFile(uintptr(fd), ""), rn: rn, name: rs[0].Name, until: until, first: first}
 +	defer t.Close()
 +	fi, err := t.Stat()
 +	if err != nil || !fi.Mode().IsRegular() {
@@ -1901,7 +1965,8 @@ index 0000000..b6f89ce
 +	rn    *RootNode
 +	name  string
 +	until time.Time
-+	size  int64 // on the disk
++	first func() error // comes before any change
++	size  int64        // on the disk
 +	id    []byte
 +}
 +
@@ -1949,6 +2014,9 @@ index 0000000..b6f89ce
 +		at := t.at(b.No)
 +		if i > 0 && kept[i-1].No == b.No || t.size < at || t.size > at && t.whole(b.No) {
 +			continue
++		}
++		if err := t.first(); err != nil {
++			return err
 +		}
 +		if _, err := putBack(t.File, b.old, at); err != nil {
 +			return err
@@ -2003,16 +2071,19 @@ index 0000000..b6f89ce
 +	if n == 0 {
 +		size = 0
 +	}
++	if err := t.first(); err != nil {
++		return err
++	}
 +	tlog.Warn.Printf("one of SQLite's files was being written when the last mount was cut short, and ends before block #%d now", n)
 +	t.rn.args.Events.report(eventCut, t.name, int64(n))
 +	return t.Truncate(size)
 +}
 diff --git a/internal/fusefrontend/xbin_undo_mend_test.go b/internal/fusefrontend/xbin_undo_mend_test.go
 new file mode 100644
-index 0000000..26fa40d
+index 0000000..351cd98
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_mend_test.go
-@@ -0,0 +1,775 @@
+@@ -0,0 +1,776 @@
 +package fusefrontend
 +
 +import (
@@ -2656,14 +2727,15 @@ index 0000000..26fa40d
 +	must(t, err)
 +	must(t, patch(path, 18+3*4128+1000, make([]byte, 100)))
 +	r := []undoRecord{{Path: filepath.Base(path), Name: "x-wal", ID: raw[2:18], P: 4096}}
-+	if err := rn.mendFile(r, time.Now(), time.Now().Add(-time.Second)); err == nil {
++	first := func() error { return nil }
++	if err := rn.mendFile(r, time.Now(), time.Now().Add(-time.Second), first); err == nil {
 +		t.Error("there was no time, and it looked at all of the file")
 +	}
 +	if fi, err := os.Stat(path); err != nil || fi.Size() != int64(len(raw)) {
 +		t.Errorf("the file was changed: %v, %v", fi, err)
 +	}
 +	synced := tally(t, rn, map[string]*Node{"x-wal": lookup(t, &rn.Node, "x-wal")})
-+	must(t, rn.mendFile(r, time.Now(), time.Now().Add(time.Minute)))
++	must(t, rn.mendFile(r, time.Now(), time.Now().Add(time.Minute), first))
 +	if fi, err := os.Stat(path); err != nil || fi.Size() != 18+3*4128 {
 +		t.Errorf("the file isn't cut off where it can't be read: %v, %v", fi, err)
 +	}
@@ -2790,10 +2862,10 @@ index 0000000..26fa40d
 +}
 diff --git a/internal/fusefrontend/xbin_undo_test.go b/internal/fusefrontend/xbin_undo_test.go
 new file mode 100644
-index 0000000..173e902
+index 0000000..c364b46
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_undo_test.go
-@@ -0,0 +1,758 @@
+@@ -0,0 +1,768 @@
 +package fusefrontend
 +
 +import (
@@ -3093,12 +3165,20 @@ index 0000000..173e902
 +	}
 +}
 +
-+// descriptors is how many files this process has open.
-+func descriptors(t *testing.T) int {
++// descriptors is how many files of rn's ciphertext folder this process has open.
++// (All that it has open says nothing: those of earlier tests are closed when Go's
++// collector gets to them.)
++func descriptors(t *testing.T, rn *RootNode) (n int) {
 +	t.Helper()
 +	fds, err := os.ReadDir("/proc/self/fd")
 +	must(t, err)
-+	return len(fds)
++	for _, fd := range fds {
++		path, _ := os.Readlink("/proc/self/fd/" + fd.Name())
++		if strings.HasPrefix(path, rn.args.Cipherdir+"/") {
++			n++
++		}
++	}
++	return n
 +}
 +
 +// A journal is made and removed for each commit: nothing of it is kept, no
@@ -3123,7 +3203,9 @@ index 0000000..173e902
 +			j.f.Release(ctx)
 +		}
 +		if i == 0 {
-+			before = descriptors(t)
++			if before = descriptors(t, rn); before == 0 {
++				t.Fatal("not even the undo log is open")
++			}
 +		}
 +	}
 +	w := newLog(t, rn, "y", 4096)
@@ -3144,7 +3226,7 @@ index 0000000..173e902
 +	if n := rn.undo.known.Load(); n != 0 {
 +		t.Errorf("%d files are known, want none: all are closed and synced", n)
 +	}
-+	if n := descriptors(t); n != before {
++	if n := descriptors(t, rn); n != before {
 +		t.Errorf("%d descriptors are open, %d were after the first commit", n, before)
 +	}
 +}
