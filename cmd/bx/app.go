@@ -103,6 +103,9 @@ type tunnelView struct {
 	Devices    struct {
 		Total, TunnelPaired, Classic, Connected, Synced int
 	} `json:"devices"`
+	Conns []struct {
+		KeyExchange string `json:"keyExchange"`
+	} `json:"conns"`
 	LockedOut *int   `json:"lockedOut"`
 	Token     string `json:"token"`
 }
@@ -202,10 +205,27 @@ func printTunnel(v tunnelView) {
 	d := v.Devices
 	fmt.Printf("  iroh-only: %s · devices: %d paired with the tunnel (%d connected, %d synced), %d classic\n",
 		only, d.TunnelPaired, d.Connected, d.Synced, d.Classic)
+	if pq, old := keyExchanges(v); pq+old > 0 {
+		fmt.Printf("  open connections: %d post-quantum (X25519MLKEM768), %d not (X25519: the app needs an update)\n", pq, old)
+	}
 	if v.LockedOut != nil && *v.LockedOut > 0 {
 		fmt.Printf("  %d devices aren't paired with the tunnel and are locked out until they pair again\n", *v.LockedOut)
 	}
 	if v.Token != "" {
 		fmt.Println("  new token (shown once):", v.Token)
 	}
+}
+
+// keyExchanges counts the open connections whose keys a quantum computer
+// can't work out later, and those of apps from before.
+func keyExchanges(v tunnelView) (pq, old int) {
+	for _, c := range v.Conns {
+		switch c.KeyExchange {
+		case "X25519MLKEM768":
+			pq++
+		case "X25519":
+			old++
+		}
+	}
+	return pq, old
 }
