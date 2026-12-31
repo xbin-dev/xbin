@@ -117,9 +117,18 @@ func fetchRoutes(ctx context.Context) ([]route, error) {
 // staticConfig renders traefik's static config. The file provider watches the
 // dynamic dir, so route changes hot-reload without a traefik restart; only a
 // settings change (ACME email/staging/TLS mode) restarts the process.
+//
+// Which key exchange a visitor gets is left to traefik's own list: it has
+// X25519MLKEM768 first and the ones older browsers need after it. A list of
+// ours (tls.options' curvePreferences) would stay as it is while theirs moves.
+// The look for a newer traefik is off: which one runs is the setup's pin, and
+// traefik says that it collects usage data with it.
 func staticConfig(dir string, s settings) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `[entryPoints]
+	fmt.Fprintf(&b, `[global]
+  checkNewVersion = false
+
+[entryPoints]
   [entryPoints.web]
     address = ":80"
   [entryPoints.websecure]

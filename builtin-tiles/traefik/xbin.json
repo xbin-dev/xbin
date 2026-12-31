@@ -57,9 +57,10 @@
   ],
 
   // Fetch the pinned traefik binary at env-layer build time (runs once, with
-  // net:internet, cached until this script changes). Version-pinned over
-  // https from the official release; bump V here to upgrade. --no-same-owner:
-  // the archive's files belong to uid 1001, which a sandbox that maps only
-  // its own uid can't chown to.
-  "setup": "set -e; V=3.1.7; A=$(dpkg --print-architecture); cd /usr/local/bin; curl -fsSLo t.tgz \"https://github.com/traefik/traefik/releases/download/v${V}/traefik_v${V}_linux_${A}.tar.gz\"; tar xzf t.tgz --no-same-owner traefik; rm t.tgz; chmod +x traefik; ./traefik version"
+  // net:internet, cached until this script changes). V is the release, and the
+  // two sums are its own, of traefik_v<V>_checksums.txt: a file that isn't the
+  // release's is never unpacked. Another release changes all three.
+  // --no-same-owner: the archive's files belong to uid 1001, which a sandbox
+  // that maps only its own uid can't chown to.
+  "setup": "set -e; V=3.8.3; A=$(dpkg --print-architecture); case $A in amd64) S=363fd1d499dd6a17b9acab8650a254f9d3581f115c0d46c8f6ad21fc98743cd1;; arm64) S=eba6d6d2ba625e757aa1c4eb0556aff69427939defa769199e45792d4b6dea23;; *) echo \"no traefik for $A here\"; exit 1;; esac; cd /usr/local/bin; curl -fsSLo t.tgz \"https://github.com/traefik/traefik/releases/download/v${V}/traefik_v${V}_linux_${A}.tar.gz\"; echo \"$S  t.tgz\" | sha256sum -c -; tar xzf t.tgz --no-same-owner traefik; rm t.tgz; chmod +x traefik; ./traefik version"
 }

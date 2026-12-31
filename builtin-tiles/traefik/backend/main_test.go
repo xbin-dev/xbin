@@ -10,7 +10,10 @@ import (
 // Pinned exactly, so a change to what traefik is told is a deliberate diff.
 func TestStaticConfig(t *testing.T) {
 	got := staticConfig("/data", settings{Email: "ops@example.com", Staging: true})
-	want := `[entryPoints]
+	want := `[global]
+  checkNewVersion = false
+
+[entryPoints]
   [entryPoints.web]
     address = ":80"
   [entryPoints.websecure]
