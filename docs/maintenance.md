@@ -2818,6 +2818,44 @@ Firecracker fetch, turns on KVM for the runner, and boots the VM
 integration tests on a small exported ubuntu image twice: on KVM, then with
 `XBIN_VM_ACCEL=emulate`.
 
+### Moving to another Go
+
+Everything of ours is built with the newest stable Go; `make pins` warns when
+go.dev has a newer one than the pins. The change, in this order:
+
+1. **Read** its release notes and `doc/godebug.md` in its tree. A setting that
+   was removed ends the build of a tile that sets it (`//go:debug`), and a
+   module can use something that is gone. A `go` line decides about defaults, and
+   the go.work of a tile's build says 1.24 at least.
+2. **The pins, in one commit**: `go.mod`, `go.work`, `relay/go.mod`,
+   `test/torn/go.mod`, `test/reusefs/go.mod`; `GO_VERSION` and `GO_MIN` in
+   `deploy/install.sh`; `GO_VERSION` in `docker/rootfs.Dockerfile` (a new base
+   image, and what most servers build tiles with); `BUILDER_IMAGE` and
+   `BUILDER_DIGEST` in `hack/build-gocryptfs.sh`, both from one lookup (the
+   helper set has another key then: publish it); the version in
+   `docs/elements.md`. `make pins-offline` names what was forgotten. CI takes
+   go.mod's. The `go` lines of the sdk, the examples, the builtin tiles and the
+   templates stay: they are a promise ([compat.md](/docs/compat.md)).
+3. **`make fmt`**, and what `make vet` finds. Run `hack/dev-setup.sh` again on each
+   machine: its `.dev.mk` may name the gofmt of the version before.
+4. **Check**: `make check`, `make tile-check`, the same on the oldest Go that the
+   tiles promise (`GOTOOLCHAIN=go1.26.0 hack/tile-check.sh`), the integration
+   suites `runner`, `test` and `isolated`, `GOCRYPTFS_LOCAL=1 make gocryptfs`.
+5. **Measure the first start after an upgrade**, where every tile is compiled
+   anew: a virtual server with two processors and 2 GB, with 20 small tiles and 5
+   with SQLite that the release before has built, upgraded with the new bundle, and
+   all tiles asked at once when xbind is back. Each must answer, and the kernel
+   must have ended nothing (`dmesg`). On 2026-12-31, beside a busy host: the last
+   one answered after 146 s (after 13 with the Go unchanged), and after 73 s with
+   four processors and 4 GB; with five versions of SQLite after 257 and 144 s.
+6. **Changelog**, and a migration note when a setting is gone or a module that
+   people use doesn't build.
+
+**With 1.27.6** (or whichever has the mend; go.dev/issue/83882 must be closed in
+it): a Go program can stand still for a minute (go.dev/issue/81759, in 1.26.0
+to 1.27.5), and two timers hold that to a second: `endLongStops` in
+`internal/boot/threads.go`, and the one in gocryptfs's patches. Both go then.
+
 ## Prebuilt helpers (`make helpers`, D126)
 
 xbind runs native helpers it doesn't compile: the **containerfs** group

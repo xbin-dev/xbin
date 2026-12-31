@@ -20,6 +20,8 @@ func afterAnUpdate(t *testing.T, filled func(name string) error) *Runner {
 	plainGo(t)
 	r := &Runner{Root: t.TempDir(), Isolate: true}
 	putIn(t, r.sharedDir(), "library-another/x", "")
+	putIn(t, r.sharedDir(), "sqlite-before/go.mod", strings.Replace(sqliteMod, "modernc.org/sqlite v1.", "modernc.org/sqlite v1.0", 1))
+	putIn(t, r.sharedDir(), "sqlite-before/mod/cache/download/x", "")
 	r.SetSharedGo(SharedGo{Bx: "/i/bx", MemFree: func() int64 { return 1 }}) // too little for what nobody waits for
 	r.builds.shared.fill = func(name, temp string) error {
 		if err := filled(name); err != nil {
@@ -39,7 +41,8 @@ func afterAnUpdate(t *testing.T, filled func(name string) error) *Runner {
 // After an update of Go every tile that starts would compile Go's library.
 // One of them has it made for all, once, whatever memory is free, and no other
 // build goes on before it is there. SQLite's part is waited for by the tiles
-// that name it, and by them alone.
+// that name it, and by them alone. A version that none of them names isn't
+// compiled while they wait.
 func TestBuildsWaitForTheSharedCaches(t *testing.T) {
 	const each = 8
 	var mu sync.Mutex
@@ -84,7 +87,7 @@ func TestBuildsWaitForTheSharedCaches(t *testing.T) {
 	if want := []string{"library", "sqlite", "sqlite's packages"}; !slices.Equal(made, want) {
 		t.Errorf("made: %q, want each once: %q", made, want)
 	}
-	if ents, _ := os.ReadDir(r.sharedDir()); len(ents) != 2 {
+	if ents, _ := os.ReadDir(r.sharedDir()); len(ents) != 3 { // the library, and two versions of SQLite
 		t.Errorf("what another Go compiled is still there: %v", ents)
 	}
 }
