@@ -128,23 +128,34 @@ export function sshState(ssh, { self = 'apps/sandbox-terminal', manager = false 
     text: `Log in with a key you registered here: ssh <sandbox>@${t.host.includes(':') ? `[${t.host}]` : t.host}${t.port === 22 ? '' : ` -p ${t.port}`}` };
 }
 
-// knownHosts: the host key as a known_hosts line for the address ('' = no
+// hostKeys: the tile's host keys: the Ed25519 one that every ssh knows, then
+// the post-quantum one. An ssh that knows the host by the second alone, by
+// its known_hosts line, asks for that one.
+export const hostKeys = (ssh) => (ssh && (ssh.hostKeys || (ssh.hostKey ? [ssh.hostKey] : []))) || [];
+
+// knownHosts: a host key as a known_hosts line for the address ('' = no
 // address or no key yet).
-export function knownHosts(ssh) {
+export function knownHosts(ssh, key = ssh && ssh.hostKey) {
   const t = sshTarget(ssh);
-  const k = ssh && ssh.hostKey && ssh.hostKey.publicKey;
+  const k = key && key.publicKey;
   if (!t || !k) return '';
   return `${t.port === 22 ? t.host : `[${t.host}]:${t.port}`} ${k}`;
 }
+
+// makeKey: the commands that make a key worth registering, the better one
+// first, each with the ssh it is for: post-quantum where the tile takes it,
+// else RSA. (Ed25519, ECDSA and security keys are taken as well.)
+export const makeKey = (ssh) => (ssh && ssh.postQuantum ? [{ cmd: 'ssh-keygen -t mldsa44-ed25519', ssh: 'OpenSSH 10.6 or later' },
+  { cmd: 'ssh-keygen -t rsa -b 3072', ssh: 'an older one' }] : [{ cmd: 'ssh-keygen -t rsa -b 3072', ssh: '' }]);
 
 // keyCheck: what is wrong with a pasted public key before it is sent ('' =
 // nothing the page can tell; the backend checks the rest).
 export function keyCheck(text) {
   const t = String(text || '').trim();
-  if (!t) return 'Paste a public key — the contents of ~/.ssh/id_ed25519.pub, say.';
+  if (!t) return 'Paste a public key: the line in a .pub file in ~/.ssh.';
   if (/PRIVATE KEY/.test(t)) return 'That is a PRIVATE key — never paste it anywhere. Paste the .pub file next to it.';
   if (t.split(/\r?\n/).filter((l) => l.trim()).length > 1) return 'One key at a time: a single line.';
-  if (!/^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-\S+|sk-\S+)\s+\S+/.test(t)) return 'That doesn\'t look like an OpenSSH public key (ssh-ed25519 AAAA… comment).';
+  if (!/^(ssh-(mldsa44-ed25519|ed25519|rsa|dss)|ecdsa-sha2-\S+|sk-\S+)\s+\S+/.test(t)) return 'That doesn\'t look like an OpenSSH public key (ssh-rsa AAAA… comment).';
   return '';
 }
 

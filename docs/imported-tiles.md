@@ -747,11 +747,19 @@ list says it can be replaced by one (asked at most once a day, at the
 tile's daily check). You can also ask for a type: `--type rsa4096` or
 `--type mldsa44-ed25519` (refused for a host that doesn't take it).
 
-**Host keys.** A sign-in trusts the host keys it saw when it was made. When
-the host later presents another one, its fetches stop with a sentence that
-says so (refusal `host-key`): compare the keys it has now (`bx import
-hostkey <id>`) with the ones the host publishes, then trust them (`bx
-import hostkey <id> --trust`).
+**Host keys.** A sign-in trusts the host keys it saw when it was made. Of
+those it asks for the post-quantum one first (where this server's ssh knows
+the type), then for RSA of 2048 bits or more, and for the elliptic curves
+last, where ssh itself asks for Ed25519. That is an order and refuses
+nothing: a host that says it has its Ed25519 key alone is taken by that one,
+if the sign-in knows it. A host that has changed one of its keys and kept
+another goes on with the one it kept, and xbind's log names the sign-in. When
+it has none of the keys known, its fetches stop with a sentence that says so
+(refusal `host-key`): compare the keys it has now (`bx import hostkey <id>`)
+with the ones the host publishes, then trust them (`bx import hostkey <id>
+--trust`); that also takes in a type the host has got since. A fetch without
+a sign-in, with the account's own `~/.ssh`, asks as that account's ssh
+configuration says.
 
 **The vault.** The token or private key is kept sealed in the workspace
 vault (`data/imports/signin-secrets.json`, beside the metadata in

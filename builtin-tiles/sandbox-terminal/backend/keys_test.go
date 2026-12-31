@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,23 +135,65 @@ func TestKeysAPI(t *testing.T) {
 	}
 }
 
-// The host key persists in the vault; a vault that errors (other than a
-// missing key) never gets a fresh one.
-func TestHostKey(t *testing.T) {
+// The host keys persist in the vault: the Ed25519 one of a tile from before
+// there were two stays the first, and a second is made beside it. A vault
+// that errors (other than a missing key) never gets a fresh one; when only
+// the second can't be had, the tile goes on with the first.
+func TestHostKeys(t *testing.T) {
 	t.Parallel()
 	v := &memVault{}
 	tile := newTile(self, &memKV{}, v.get, v.set, func() []manager { return nil }, nil)
-	a, err := tile.loadHostKey()
-	if err != nil {
-		t.Fatal(err)
+	fps := func() (out []string) {
+		t.Helper()
+		ks, err := tile.loadHostKeys()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range ks {
+			out = append(out, k.PublicKey().Type()+" "+ssh.FingerprintSHA256(k.PublicKey()))
+		}
+		return out
 	}
-	b, err := tile.loadHostKey()
-	if err != nil || string(a.PublicKey().Marshal()) != string(b.PublicKey().Marshal()) {
-		t.Fatalf("the host key changed: %v", err)
+	first := fps()
+	if again := fps(); !slices.Equal(first, again) || !strings.HasPrefix(first[0], "ssh-ed25519 ") {
+		t.Fatalf("the host keys changed: %v, %v", first, again)
+	}
+	if want := map[bool]int{true: 2, false: 1}[postQuantum]; len(first) != want {
+		t.Fatalf("%d host keys, want %d: %v", len(first), want, first)
+	}
+	if postQuantum {
+		if !strings.HasPrefix(first[1], "ssh-mldsa44-ed25519 ") {
+			t.Fatalf("the second: %v", first)
+		}
+		delete(v.m, hostKeyPQSecret) // a tile from before
+		if now := fps(); now[0] != first[0] || len(now) != 2 || now[1] == first[1] {
+			t.Fatalf("beside the one it had: %v, before %v", now, first)
+		}
+		v.m[hostKeyPQSecret] = "not a key"
+		if now := fps(); !slices.Equal(now, first[:1]) || v.m[hostKeyPQSecret] != "not a key" {
+			t.Fatalf("a second one that can't be read: %v, now %q", now, v.m[hostKeyPQSecret])
+		}
 	}
 	v.err = errors.New("vault: 503 Service Unavailable: sealed")
-	if _, err := tile.loadHostKey(); err == nil {
+	if _, err := tile.loadHostKeys(); err == nil {
 		t.Fatal("a sealed vault made a key")
+	}
+}
+
+// The list stays within what the tile's storage holds of it: a key that
+// would make it larger is refused, and the ones there are kept.
+func TestKeysFitTheStore(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.register("alice")
+	r.tile.mu.Lock()
+	r.tile.keys[0].PublicKey += " " + strings.Repeat("x", maxKeysBytes)
+	r.tile.mu.Unlock()
+	if st, b := r.do("POST", "/keys", "bob", "read", map[string]any{"publicKey": authorized(newKey(t), "")}); st != 409 || !strings.Contains(string(b), "as many keys as it takes") {
+		t.Fatalf("a key past the store's size: %d %s", st, b)
+	}
+	if n := len(r.tile.keysOf("")); n != 1 {
+		t.Fatalf("%d keys", n)
 	}
 }
 

@@ -1,5 +1,5 @@
 {
-  "about": "the same tile's SSH keys as a manager of it sees them: theirs, who is connected, the address people use, the host key",
+  "about": "the same tile's SSH keys as a manager of it sees them: theirs, who is connected, the address people use, the host keys",
   "self": "apps/sandbox-terminal",
   "now": "2026-12-26T14:13:20Z",
   "iface": {
@@ -33,7 +33,20 @@
             "type": "ssh-ed25519",
             "fingerprint": "SHA256:k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M",
             "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"
-          }
+          },
+          "hostKeys": [
+            {
+              "type": "ssh-ed25519",
+              "fingerprint": "SHA256:k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M",
+              "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"
+            },
+            {
+              "type": "ssh-mldsa44-ed25519",
+              "fingerprint": "SHA256:u7RwT2bQe9ZkVn4sYx1cJ6pLm8dHf0aGi3oKqWtE5Bs",
+              "publicKey": "ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"
+            }
+          ],
+          "postQuantum": true
         }
       }
     },

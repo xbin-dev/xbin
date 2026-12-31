@@ -85,6 +85,7 @@ type Auth struct {
 	Ref               // what a sentence may name
 	secret     []byte // the token, or the private key (OpenSSH's own file format)
 	knownHosts []byte // ssh: the host keys the sign-in trusts, known_hosts lines
+	keyOrder   string // ssh: which of them this run asks for first (hostKeyOrder), "" for ssh's own order
 }
 
 // Ref is a sign-in as a sentence or an answer names it: never its secret.
@@ -195,8 +196,9 @@ func needsSignIn(rawURL string) *NeedsSignIn {
 // signInRun is a failed run's error that had a sign-in: unreachable()
 // says it was refused, naming it, never its secret.
 type signInRun struct {
-	err error
-	ref Ref
+	err      error
+	ref      Ref
+	keyOrder string // the run's (Auth)
 }
 
 func (e *signInRun) Error() string { return e.err.Error() }
@@ -276,7 +278,7 @@ func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, plan dialPlan, rawURL s
 			in = keyMount
 		}
 		pinAddr, alias, _ := plan.sshPin(rawURL) // the address judged, the host keys under the host's name (pins.go)
-		extra = []string{"-c", "core.sshCommand=" + sshCommand(filepath.Join(in, "key"), filepath.Join(in, "known_hosts"), pinAddr, alias)}
+		extra = []string{"-c", "core.sshCommand=" + sshCommand(filepath.Join(in, "key"), filepath.Join(in, "known_hosts"), pinAddr, alias, a.keyOrder)}
 	default:
 		a.wipe()
 		return nil, fmt.Errorf("gitsrc: a sign-in of kind %q", a.Kind)
@@ -297,8 +299,9 @@ func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, plan dialPlan, rawURL s
 // the rule judged for the host, which ssh connects to instead of
 // resolving the name again; alias the name the host keys are checked
 // under (pins.go) — single-quoted, since [name]:port is a pattern to the
-// shell.
-func sshCommand(key, knownHosts, addr, alias string) string {
+// shell. hostKeys, when set, is which of the host's keys is asked for, the
+// first one first (hostKeyOrder).
+func sshCommand(key, knownHosts, addr, alias, hostKeys string) string {
 	cmd := "ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes" +
 		" -o UserKnownHostsFile=" + knownHosts + " -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no" +
 		" -o IdentitiesOnly=yes -o IdentityFile=" + key + " -o IdentityAgent=none -o CertificateFile=none" +
@@ -306,6 +309,9 @@ func sshCommand(key, knownHosts, addr, alias string) string {
 		" -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 -o LogLevel=ERROR"
 	if addr != "" && alias != "" && !strings.ContainsAny(addr+alias, "'\\ ") {
 		cmd += " -o HostName=" + addr + " -o 'HostKeyAlias=" + alias + "' -o CheckHostIP=no"
+	}
+	if hostKeys != "" {
+		cmd += " -o HostKeyAlgorithms=" + hostKeys
 	}
 	return cmd
 }

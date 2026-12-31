@@ -175,8 +175,8 @@ const keysTpl = () => {
             @tap=${() => removeKey(k)}>Remove</button></actions>
         </row>`) : html`<empty icon="key" text="No keys yet — add your public key to log in over SSH."/>`}
     </section>
-    ${ro ? nothing : html`<section title="Add a key" footer="ed25519, ECDSA, security keys (sk-…) or RSA of 2048 bits or more. A key is one person's.">
-      <field label="Public key" kind="multiline" placeholder="ssh-ed25519 AAAAC3Nza… you@laptop" value=${draft.key} error=${draft.keyErr || nothing}
+    ${ro ? nothing : html`<section title="Add a key" footer=${`Make one: ${T.makeKey(me && me.ssh).map((m) => m.cmd + (m.ssh ? ` (${m.ssh})` : '')).join(', or ')}.`}>
+      <field label="Public key" kind="multiline" placeholder="ssh-… AAAA… you@laptop" value=${draft.key} error=${draft.keyErr || nothing}
         @input=${(e) => { draft.key = e.value; draft.keyErr = ''; paint(); }}/>
       <field label="Name" placeholder="default: the key's comment" value=${draft.name} @input=${(e) => { draft.name = e.value; paint(); }}/>
       <button role="primary" icon="plus" ?busy=${busy === 'key'} ?disabled=${!draft.key.trim()} @tap=${addKey}>Add key</button>

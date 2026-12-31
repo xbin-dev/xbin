@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -106,11 +107,36 @@ type run struct {
 	truncate bool          // keep the first max bytes, no error
 	stdin    []byte
 	env      []string
+	sshOrder bool // the host's keys asked for in ssh's own order, not xbind's (hostKeyOrder)
 }
 
 // git runs git confined and answers its stdout; a failure's error is
 // confine's (*confine.ExitError carrying git's stderr).
+//
+// A host may change one of the keys it is known by and keep another: github
+// did in March 2023, its RSA key. ssh alone doesn't notice, as it asks for
+// Ed25519 first, and xbind did not before it had an order of its own. So a
+// run refused for the key asked for first is run once more in ssh's order,
+// and the log says what was found.
 func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error) {
+	out, err := r.gitOnce(ctx, o, args...)
+	var s *signInRun
+	if errors.As(err, &s) && s.keyOrder != "" && hostKeyRefused(err) {
+		o.sshOrder = true
+		if out, err = r.gitOnce(ctx, o, args...); err == nil {
+			log.Printf("imports: %s has changed one of the ssh host keys %s knows and was taken by another: compare them (bx import hostkey %s)", s.ref.Host, s.ref.words(), s.ref.ID)
+		}
+	}
+	return out, err
+}
+
+// hostKeyRefused: ssh doesn't trust the key the host presented.
+func hostKeyRefused(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "host key verification failed")
+}
+
+// gitOnce is one run of git's.
+func (r *Remote) gitOnce(ctx context.Context, o run, args ...string) ([]byte, error) {
 	argv := make([]string, 0, 1+2*len(gitConfig)+len(args))
 	argv = append(argv, "git")
 	for _, kv := range gitConfig {
@@ -170,6 +196,9 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 			return nil, err
 		}
 		if auth != nil {
+			if auth.Kind == KindSSH && !o.sshOrder {
+				auth.keyOrder = r.hostKeyOrder(ctx, auth.knownHosts)
+			}
 			done, err := r.attach(&c, 1+2*len(gitConfig), auth, plan, o.net)
 			if err != nil {
 				return nil, err
@@ -204,7 +233,7 @@ func (r *Remote) git(ctx context.Context, o run, args ...string) ([]byte, error)
 		res.Stdout, res.Stderr = auth.scrub(res.Stdout), auth.scrub(res.Stderr)
 		auth.scrubErr(err)
 		if err != nil {
-			err = &signInRun{err: err, ref: auth.Ref}
+			err = &signInRun{err: err, ref: auth.Ref, keyOrder: auth.keyOrder}
 		}
 	}
 	if err != nil {

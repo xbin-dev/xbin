@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,7 +30,7 @@ type keyRec struct {
 	ID          string `json:"id"`          // the key's SHA-256, base64url (route-safe)
 	User        string `json:"user"`        // the person it logs in as
 	Name        string `json:"name"`        // a label (the key's comment unless given)
-	Type        string `json:"type"`        // ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa, sk-…
+	Type        string `json:"type"`        // ssh-mldsa44-ed25519, ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, sk-…
 	Fingerprint string `json:"fingerprint"` // SHA256:… as ssh-keygen -l prints it
 	PublicKey   string `json:"publicKey"`   // the authorized_keys line, without a comment
 	Added       int64  `json:"added"`       // unix ms
@@ -44,7 +45,25 @@ const (
 	maxKeysPerUser = 20
 	maxKeys        = 2000
 	maxKeyName     = 64
+	// maxKeysBytes bounds the list as it is stored: a kv value holds 1 MiB,
+	// a post-quantum key takes 2 KB of it, and a key's times are added later.
+	maxKeysBytes = 900 << 10
 )
+
+// postQuantum: this build knows ssh-mldsa44-ed25519, OpenSSH 10.6's key type
+// that joins ML-DSA to Ed25519. x/crypto has it when Go is 1.27 or later;
+// without it the tile runs as it did before the type.
+var postQuantum = slices.Contains(ssh.SupportedAlgorithms().PublicKeyAuths, ssh.KeyAlgoMLDSA44Ed25519)
+
+// howToMake is how a key is made that is worth registering. Ed25519 and
+// P-256 are taken, too, and not recommended any more: the US statement of
+// 2026-12-30 wants the small elliptic curves replaced.
+func howToMake() string {
+	if postQuantum {
+		return "ssh-keygen -t mldsa44-ed25519 (OpenSSH 10.6 or later) or ssh-keygen -t rsa -b 3072"
+	}
+	return "ssh-keygen -t rsa -b 3072"
+}
 
 // keyID is a key's id: its SHA-256 over the wire form, base64url.
 func keyID(k ssh.PublicKey) string {
@@ -57,7 +76,7 @@ func keyID(k ssh.PublicKey) string {
 func parseKey(line string) (ssh.PublicKey, string, error) {
 	line = strings.TrimSpace(line)
 	if line == "" {
-		return nil, "", errors.New("paste a public key (the contents of ~/.ssh/id_ed25519.pub, say)")
+		return nil, "", errors.New("paste a public key: the line in a .pub file in ~/.ssh")
 	}
 	if strings.Contains(line, "PRIVATE KEY") {
 		return nil, "", errors.New("that is a PRIVATE key — never paste it anywhere; paste the .pub file's line instead")
@@ -66,6 +85,9 @@ func parseKey(line string) (ssh.PublicKey, string, error) {
 		return nil, "", errors.New("one key at a time: paste a single line")
 	}
 	pk, comment, opts, rest, err := ssh.ParseAuthorizedKey([]byte(line))
+	if errors.Is(err, errors.ErrUnsupported) {
+		return nil, "", errors.New("post-quantum keys need this tile built with Go 1.27 or later, and this server's Go is older: until an admin updates it, use an RSA key (" + howToMake() + ")")
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("not an SSH public key: %v", err)
 	}
@@ -76,16 +98,16 @@ func parseKey(line string) (ssh.PublicKey, string, error) {
 		return nil, "", errors.New("certificates aren't taken: paste the plain public key")
 	}
 	switch pk.Type() {
-	case ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521,
+	case ssh.KeyAlgoMLDSA44Ed25519, ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521,
 		ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
 	case ssh.KeyAlgoRSA:
 		if ck, ok := pk.(ssh.CryptoPublicKey); ok {
 			if bits := rsaBits(ck); bits < 2048 {
-				return nil, "", fmt.Errorf("an RSA key of %d bits is too weak: use ed25519 (ssh-keygen -t ed25519), or RSA of 2048 bits or more", bits)
+				return nil, "", fmt.Errorf("an RSA key of %d bits is too weak: make another one with %s", bits, howToMake())
 			}
 		}
 	default:
-		return nil, "", fmt.Errorf("keys of type %s aren't taken: use ed25519 (ssh-keygen -t ed25519)", pk.Type())
+		return nil, "", fmt.Errorf("keys of type %s aren't taken: make one with %s", pk.Type(), howToMake())
 	}
 	return pk, strings.TrimSpace(comment), nil
 }
@@ -145,7 +167,10 @@ func (t *Tile) saveKeysLocked(keys []keyRec) error {
 	return nil
 }
 
-var errKeysUnloaded = errors.New("the keys aren't loaded yet (the tile's storage didn't answer) — try again shortly")
+var (
+	errKeysUnloaded = errors.New("the keys aren't loaded yet (the tile's storage didn't answer) — try again shortly")
+	errKeysFull     = errors.New("this tile holds as many keys as it takes")
+)
 
 // addKey registers line for user.
 func (t *Tile) addKey(user, line, name string) (keyRec, int, error) {
@@ -179,9 +204,12 @@ func (t *Tile) addKey(user, line, name string) (keyRec, int, error) {
 		return keyRec{}, 409, fmt.Errorf("you have %d keys registered, the most one person may — remove one first", mine)
 	}
 	if len(t.keys) >= maxKeys {
-		return keyRec{}, 409, errors.New("this tile holds as many keys as it takes")
+		return keyRec{}, 409, errKeysFull
 	}
 	next := append(append([]keyRec(nil), t.keys...), rec)
+	if b, _ := json.Marshal(next); len(b) > maxKeysBytes {
+		return keyRec{}, 409, errKeysFull
+	}
 	if err := t.saveKeysLocked(next); err != nil {
 		return keyRec{}, 503, err
 	}

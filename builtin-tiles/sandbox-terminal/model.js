@@ -67,3 +67,11 @@ export const key = (k, now = Date.now()) => {
   const r = T.keyRows([k], now)[0];
   return { ...r, short: r.fingerprint.replace(/^SHA256:/, '').slice(0, 16), off: !!r.inactive, usedAt: k.lastUsed || 0 };
 };
+
+// hostKeys(ssh): each host key as lines of the keys screen: its type and
+// fingerprint, then its known_hosts line, both to copy.
+export const hostKeys = (ssh) => T.hostKeys(ssh).map((k) => {
+  const line = T.knownHosts(ssh, k);
+  return [{ label: k.type, value: k.fingerprint.replace(/^SHA256:/, ''), mono: true, action: { copy: k.fingerprint } },
+    line && { label: 'For known_hosts', value: line.split(' ').slice(0, 2).join(' '), mono: true, action: { copy: line } }].filter(Boolean);
+});

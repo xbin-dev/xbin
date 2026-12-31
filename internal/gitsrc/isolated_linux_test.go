@@ -98,6 +98,7 @@ func TestIsolated(t *testing.T) {
 		{"token stays with its host", TestTokenSignInStaysWithItsHost},
 		{"ssh key sign-in", TestSSHKeySignInRSA},
 		{"ssh host key changed", TestSSHHostKeyChanged},
+		{"ssh host key asked for first", TestSSHHostKeyAskedForFirst},
 		{"ssh key left nowhere", TestSSHKeyLeftNowhere},
 		// the review of 2026-12-07: the image's git, curl and ssh dial what
 		// the rule judged — an address it can't read, or a numeric spelling,

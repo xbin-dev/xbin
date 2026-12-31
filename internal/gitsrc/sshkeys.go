@@ -22,6 +22,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -264,6 +265,104 @@ func (r *Remote) scanHostKeys(ctx context.Context, d Dial, network confine.Net) 
 		return HostKeys{}, &Error{Kind: ErrUnreachable, Msg: d.Host + " (port " + port + ") presented no ssh host key: check the host's name and port, or try again later."}
 	}
 	return hk, nil
+}
+
+// The algorithms of a host's key, by what they rest on.
+var (
+	rsaAlgs   = []string{"rsa-sha2-512", "rsa-sha2-256"}
+	curveAlgs = []string{"ecdsa-sha2-nistp521", "ecdsa-sha2-nistp384", "ssh-ed25519", "ecdsa-sha2-nistp256"}
+)
+
+// hostKeyOrder is the HostKeyAlgorithms of a run that trusts knownHosts: the
+// ones this server's ssh asks for by itself, in xbind's order. It is asked
+// for its own list (ssh -G) at each run, since it refuses to start with a
+// name it doesn't know ("Bad key types"): one older than 10.6 doesn't know
+// the post-quantum type, one older than 8.1 not even "^". "" leaves the run
+// ssh's own order: when ssh doesn't say, and for a host known by one type of
+// key, which ssh asks for first by itself.
+func (r *Remote) hostKeyOrder(ctx context.Context, knownHosts []byte) string {
+	if known := HostKeysOf(knownHosts); !slices.ContainsFunc(known, func(k HostKey) bool { return k.Type != known[0].Type }) {
+		return ""
+	}
+	dir, out, _, err := r.step(ctx, confine.NetNone, nil, false, sshStepTimeout, func(string) []string {
+		return []string{"ssh", "-F", "/dev/null", "-G", "--", "host"}
+	})
+	if err != nil {
+		return ""
+	}
+	_ = os.RemoveAll(dir)
+	for _, line := range strings.Split(string(out), "\n") {
+		if own, ok := strings.CutPrefix(line, "hostkeyalgorithms "); ok {
+			return orderHostKeys(strings.TrimSpace(own), knownHosts)
+		}
+	}
+	return ""
+}
+
+// orderHostKeys puts own, ssh's list, in xbind's order: first the types
+// knownHosts has a key of, post-quantum before RSA before the elliptic
+// curves, the small ones last (the US statement of 2026-12-30 names Ed25519
+// and P-256), then every other one where it was. So a host that has none of
+// the keys known any more is refused for its host key, with that sentence,
+// not for having no key to offer. An RSA key of less than 2048 bits, which
+// old servers still have beside a newer Ed25519 one, is weaker than any
+// curve and comes after them, as RSA with SHA-1 does, which only an old ssh
+// takes. "" for a list that is none.
+//
+// This is which key is asked for first, no more: a host that says it has
+// Ed25519 alone is taken by that key, if it is the one known, and so is
+// somebody who has broken it. Only not asking for it would refuse them.
+func orderHostKeys(own string, knownHosts []byte) string {
+	algs := strings.Split(own, ",")
+	for _, a := range algs {
+		if a == "" || strings.Trim(a, "abcdefghijklmnopqrstuvwxyz0123456789@.-") != "" {
+			return "" // (the list goes into a shell's command)
+		}
+	}
+	known := map[string]bool{}
+	want := []string{pqAlg}
+	for _, line := range strings.Split(string(knownHosts), "\n") {
+		if f := strings.Fields(line); len(f) == 3 {
+			known[f[1]] = true
+			if blob, err := base64.StdEncoding.DecodeString(f[2]); err == nil && f[1] == "ssh-rsa" && rsaBits(blob) >= 2048 {
+				want = append(want, rsaAlgs...)
+			}
+		}
+	}
+	want = slices.Concat(want, curveAlgs, rsaAlgs, []string{"ssh-rsa"})
+	var out []string
+	add := func(a string) {
+		if slices.Contains(algs, a) && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	for _, a := range want {
+		typ := a
+		if slices.Contains(rsaAlgs, a) {
+			typ = "ssh-rsa" // (a key's type; those are its signatures)
+		}
+		if known[typ] {
+			add(a)
+		}
+	}
+	for _, a := range algs {
+		add(a)
+	}
+	return strings.Join(out, ",")
+}
+
+// rsaBits is the size of an ssh-rsa key: its blob is three strings, the
+// type, e and n (RFC 4253, 6.6). 0 for one that isn't.
+func rsaBits(blob []byte) int {
+	var field []byte
+	for range 3 {
+		if len(blob) < 4 || uint64(binary.BigEndian.Uint32(blob)) > uint64(len(blob)-4) {
+			return 0
+		}
+		end := 4 + int(binary.BigEndian.Uint32(blob))
+		field, blob = blob[4:end], blob[end:]
+	}
+	return new(big.Int).SetBytes(field).BitLen()
 }
 
 // parseKeyscan reads ssh-keyscan's lines for name: "<name> <type> <base64>",

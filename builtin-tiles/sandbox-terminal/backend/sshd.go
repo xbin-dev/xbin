@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
@@ -28,25 +29,65 @@ import (
 )
 
 const (
-	hostKeySecret      = "ssh-host-key" // the vault key of the host key (an OpenSSH PEM)
-	maxPreauth         = 32             // handshakes in flight at once (sshd's MaxStartups)
+	hostKeySecret      = "ssh-host-key"                 // the vault key of the Ed25519 host key (an OpenSSH PEM)
+	hostKeyPQSecret    = "ssh-host-key-mldsa44-ed25519" // and of the post-quantum one
+	maxPreauth         = 32                             // handshakes in flight at once (sshd's MaxStartups)
 	maxSessionsPerConn = 10
 	maxBuckets         = 4096 // the failed-login limiter's (source, name) buckets
 )
 
-// --- the host key ----------------------------------------------------------------
+// keyExchanges is what a connection's secret is agreed with: X25519 joined to
+// ML-KEM-768, which OpenSSH asks for first since 10.0 and has since 9.9. The
+// rest is for clients without it. It is the library's own list but for its
+// last, a group hashed with SHA-1: whoever knows an Ed25519 host key, the only
+// one the tile used to have, has a better one, too.
+var keyExchanges = []string{
+	ssh.KeyExchangeMLKEM768X25519,
+	ssh.KeyExchangeECDHP384, ssh.KeyExchangeECDHP521,
+	ssh.KeyExchangeCurve25519, ssh.KeyExchangeECDHP256,
+	ssh.KeyExchangeDH14SHA256,
+}
 
-// loadHostKey reads the tile's host key from its vault, making one (ed25519)
+// --- the host keys ---------------------------------------------------------------
+
+// loadHostKeys reads the tile's host keys: the Ed25519 one, by which every
+// client that has been here knows it and which therefore stays, and after it
+// the post-quantum one. A client asks for the type it knows this host by, or
+// prefers, so the second is nothing to those that don't. Where the second
+// can't be had the tile goes on with the first, as before.
+func (t *Tile) loadHostKeys() ([]ssh.Signer, error) {
+	ed, err := t.loadHostKey(hostKeySecret, func() (crypto.PrivateKey, error) {
+		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		return priv, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	keys := []ssh.Signer{ed}
+	if postQuantum {
+		pq, err := t.loadHostKey(hostKeyPQSecret, func() (crypto.PrivateKey, error) {
+			return ssh.GenerateCompositeKey(ssh.KeyAlgoMLDSA44Ed25519)
+		})
+		if err != nil {
+			log.Printf("ssh: going on without the post-quantum host key: %v", err)
+		} else {
+			keys = append(keys, pq)
+		}
+	}
+	return keys, nil
+}
+
+// loadHostKey reads the host key named secret from the vault, making one
 // the first time. Only a vault that says the key is missing makes a new
 // one: an error of any other kind is returned, never papered over with a
 // fresh key (every client would then see a changed host).
-func (t *Tile) loadHostKey() (ssh.Signer, error) {
-	pemText, err := t.secret(hostKeySecret)
+func (t *Tile) loadHostKey(secret string, generate func() (crypto.PrivateKey, error)) (ssh.Signer, error) {
+	pemText, err := t.secret(secret)
 	if err != nil && !secretMissing(err) {
 		return nil, err
 	}
 	if strings.TrimSpace(pemText) == "" {
-		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		priv, err := generate()
 		if err != nil {
 			return nil, err
 		}
@@ -54,12 +95,12 @@ func (t *Tile) loadHostKey() (ssh.Signer, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := t.setSecret(hostKeySecret, string(pem.EncodeToMemory(block))); err != nil {
+		if err := t.setSecret(secret, string(pem.EncodeToMemory(block))); err != nil {
 			return nil, fmt.Errorf("storing the new host key: %w", err)
 		}
 		// read back what the vault holds: two instances starting at once
 		// agree on whichever write landed last
-		if pemText, err = t.secret(hostKeySecret); err != nil {
+		if pemText, err = t.secret(secret); err != nil {
 			return nil, err
 		}
 	}
@@ -233,8 +274,9 @@ func (p *pending) inFlight() int {
 
 // --- the server ------------------------------------------------------------------
 
-func (t *Tile) sshConfig(signer ssh.Signer) *ssh.ServerConfig {
+func (t *Tile) sshConfig(hostKeys []ssh.Signer) *ssh.ServerConfig {
 	cfg := &ssh.ServerConfig{
+		Config:        ssh.Config{KeyExchanges: keyExchanges},
 		MaxAuthTries:  6,
 		ServerVersion: "SSH-2.0-xbin-sandbox-terminal",
 		PublicKeyCallback: func(c ssh.ConnMetadata, pk ssh.PublicKey) (*ssh.Permissions, error) {
@@ -257,18 +299,20 @@ func (t *Tile) sshConfig(signer ssh.Signer) *ssh.ServerConfig {
 			return &ssh.Permissions{Extensions: ext}, nil
 		},
 	}
-	cfg.AddHostKey(signer)
+	for _, k := range hostKeys {
+		cfg.AddHostKey(k)
+	}
 	return cfg
 }
 
-// startSSH loads the host key (retrying while the vault doesn't answer) and
+// startSSH loads the host keys (retrying while the vault doesn't answer) and
 // serves SSH on addr until the process ends.
 func (t *Tile) startSSH(addr string) {
-	var signer ssh.Signer
+	var hostKeys []ssh.Signer
 	for wait := time.Second; ; wait = min(2*wait, time.Minute) {
-		s, err := t.loadHostKey()
+		ks, err := t.loadHostKeys()
 		if err == nil {
-			signer = s
+			hostKeys = ks
 			break
 		}
 		t.setSSHState(false, "the host key: "+err.Error())
@@ -276,8 +320,10 @@ func (t *Tile) startSSH(addr string) {
 		time.Sleep(wait)
 	}
 	ln := t.listen(addr)
-	log.Printf("ssh: serving %s (host key %s)", ln.Addr(), ssh.FingerprintSHA256(signer.PublicKey()))
-	_ = t.serveSSH(ln, signer)
+	for _, k := range hostKeys {
+		log.Printf("ssh: serving %s with the host key %s %s", ln.Addr(), k.PublicKey().Type(), ssh.FingerprintSHA256(k.PublicKey()))
+	}
+	_ = t.serveSSH(ln, hostKeys)
 }
 
 // listen binds addr, retrying until it can: after a restart (a rebinding
@@ -302,11 +348,11 @@ func (t *Tile) setSSHState(listening bool, errMsg string) {
 	t.mu.Unlock()
 }
 
-// serveSSH accepts SSH connections on ln with host key signer.
-func (t *Tile) serveSSH(ln net.Listener, signer ssh.Signer) error {
-	cfg := t.sshConfig(signer)
+// serveSSH accepts SSH connections on ln with the host keys (loadHostKeys').
+func (t *Tile) serveSSH(ln net.Listener, hostKeys []ssh.Signer) error {
+	cfg := t.sshConfig(hostKeys)
 	t.mu.Lock()
-	t.signer = signer
+	t.hostKeys = hostKeys
 	t.mu.Unlock()
 	t.setSSHState(true, "")
 	defer t.setSSHState(false, "")
@@ -320,7 +366,7 @@ func (t *Tile) serveSSH(ln net.Listener, signer ssh.Signer) error {
 			continue
 		}
 		t.preauth.admit(nc) // over the cap: a random older handshake is dropped
-		go t.handleConn(nc, cfg)
+		go t.handleConn(nc, cfg, hostKeys)
 	}
 }
 
@@ -338,7 +384,7 @@ type liveConn struct {
 	sess    map[*session]struct{}
 }
 
-func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig) {
+func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig, hostKeys []ssh.Signer) {
 	defer nc.Close()
 	_ = nc.SetDeadline(time.Now().Add(t.loginGrace))
 	sc, chans, reqs, err := ssh.NewServerConn(nc, cfg)
@@ -363,8 +409,9 @@ func (t *Tile) handleConn(nc net.Conn, cfg *ssh.ServerConfig) {
 		go t.touchKey(lc.key)
 		go keepalive(sc)
 		go t.watchAccess(ctx, lc)
+		tellHostKeys(sc, hostKeys)
 	}
-	go ssh.DiscardRequests(reqs) // global requests (tcpip-forward, …) are refused
+	go serveRequests(sc, reqs, hostKeys)
 	var wg sync.WaitGroup
 	for nch := range chans {
 		if nch.ChannelType() != "session" {

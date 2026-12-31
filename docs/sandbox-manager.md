@@ -888,6 +888,12 @@ the cause is gone:
 | `usage` (optional) | the provider's metrics API, or leave it out |
 | partitions, people | the manager's own table |
 
+An ssh key that your manager makes for its instances: a post-quantum one,
+`ssh-mldsa44-ed25519`, where the instances have OpenSSH 10.6 or later (in Go:
+`golang.org/x/crypto` v0.60.0, built with Go 1.27), else RSA of 3072 bits. Not
+Ed25519 or P-256, which the US government asks to replace (its statement of
+2026-12-30).
+
 **Check it against the contract.** The conformance suite is a Go package,
 `github.com/xbin-dev/xbin/sdk/sandboxcontract` (the standard library and
 `sdk/ws`). Serve your manager's handler in a test — or aim at one running —
