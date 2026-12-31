@@ -183,6 +183,39 @@ func TestAnActGetsInBetweenWrites(t *testing.T) {
 	writers.Wait()
 }
 
+// Nothing new of a person's is let in from her reset's first wait on: a page that
+// asks for one picture after the other would be there again each time it looks.
+func TestAPersonsResetLetsNobodyNewIn(t *testing.T) {
+	quickActs(t)
+	f := newPartBk(t)
+	b := f.b
+	f.write(map[string]string{"apps/pk/scope.json": `{"resources":{"docs":{"type":"kv"},"board":{"type":"kv","shared":true},"beat":{"type":"cron"},"feed":{"type":"bus"},"files":{"type":"filesystem"}}}`})
+	f.rescan()
+	fakeVolumes(t, b, b.barrier.DeriveKey)
+	f.fill()
+	key, err := b.resKeysIn(resTarget{Scope: pbTile, Name: "files"}, util.MainDeployment, f.pkeyOf("alice"))
+	must(t, err)
+	download := has(t, b, aDownload, key, pbTile, "filesystem")
+	id := nsID{scope: pbTile, dep: util.MainDeployment, pkey: f.pkeyOf("alice")}
+	cut := make(chan bool)
+	defer b.cuttable(id, aDownload, func(string) { close(cut) })() // (it is told once, however long it takes)
+	go func() {
+		<-cut // the reset has waited for it as long as it does, and waits on until it is gone
+		for _, want := range []string{"reader", "writer"} {
+			w := httptest.NewRecorder()
+			if _, ok := b.nsEnterID(w, id, want); ok || w.Code != http.StatusServiceUnavailable {
+				t.Errorf("a new %s while her reset waits: %v, %d %s", want, ok, w.Code, w.Body)
+			}
+		}
+		time.Sleep(1200 * time.Millisecond) // (longer than the act waits between two looks)
+		download.Release()
+	}()
+	w := call(t, b.apiPartitionReset, personP(t, f.partWS, "alice"), "POST", "/partitions/reset", `{"tile":"apps/pk","partition":"user:alice","confirm":"apps/pk user:alice"}`, nil)
+	if w.Code != http.StatusOK || f.get(partInst(pbTile, "alice"), "k") != "" {
+		t.Errorf("the reset: %d %s, her value %q", w.Code, w.Body, f.get(partInst(pbTile, "alice"), "k"))
+	}
+}
+
 // An act that is refused all the same, because somebody else doesn't end either,
 // cuts nobody off: the download beside him goes on.
 func TestARefusedActCutsNobodyOff(t *testing.T) {

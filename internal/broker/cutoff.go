@@ -55,7 +55,8 @@ type nsUse struct {
 }
 
 // cuttable notes that who is at work on id's data until done. cut makes him let
-// go of it: it returns at once, and isn't called any more once done was.
+// go of it: it returns at once (the table is locked meanwhile), and isn't called
+// any more once done was.
 func (b *Broker) cuttable(id nsID, who string, cut func(act string)) (done func()) {
 	t, u := b.nsTab(), &nsUse{who, cut}
 	t.mu.Lock()
@@ -80,9 +81,10 @@ func (b *Broker) cutOff(act string, at func(id nsID, who string) bool) {
 	defer t.mu.Unlock()
 	for id, uses := range t.uses {
 		for u := range uses {
-			if at(id, u.who) {
+			if u.cut != nil && at(id, u.who) {
 				slog.Warn("cut off, because it kept an act from the data", "who", u.who, "act", act, "scope", id.scope, "deployment", id.dep, "partition", id.pkey)
 				u.cut(act)
+				u.cut = nil // once is enough: an act asks again as long as it waits
 			}
 		}
 	}
