@@ -331,11 +331,19 @@ func (r *Runner) deployIdle(c *registry.Component, s *state, p *deployPlan, comm
 }
 
 // deploySwap is a deploy's generation transition (§8.1 steps 1–6).
-func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, commit func() error, rep *deployReport, changed bool) error {
+func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, commit func() error, rep *deployReport, changed bool) (err error) {
 	tile, dep := c.Path, p.dep
 	s.mu.Lock()
+	asked := s.dirty
 	s.dirty = false // what a Changed asked for until now, this generation gets
 	s.mu.Unlock()
+	defer func() {
+		if err != nil && asked { // there is none: the next one does (a grant that was revoked meanwhile, say)
+			s.mu.Lock()
+			s.dirty = true
+			s.mu.Unlock()
+		}
+	}()
 	c = r.asSaved(c) // together.go: its xbin.json, too, however long the turn took
 	if p.loud() {
 		r.emit(tile, dep, "build-start", "")

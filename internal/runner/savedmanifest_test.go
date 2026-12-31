@@ -89,6 +89,43 @@ func TestARestartTakesTheManifestAsSaved(t *testing.T) {
 	}
 }
 
+// A grant changes hands as a deploy begins, and the deploy fails: what serves on is
+// from before the grant, so it is started again. The deploy had taken the mark for
+// itself, and nobody did: a tile kept what had just been revoked.
+func TestAGrantOutlivesADeployThatFails(t *testing.T) {
+	for _, step := range []string{"build", "health"} {
+		g := newDeployRig(t, registry.Manifest{Runtime: "go"})
+		g.ensure()
+		if err := g.pause("c1"); err != nil {
+			t.Fatal(err)
+		}
+		g.settle()
+		s := g.r.state("apps/x")
+		if err := takeTurn(t.Context(), s); err != nil { // somebody builds
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- g.deployPinned("c2") }()
+		waitFor(t, "the deploy to wait for its turn", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.tog.turns == 1 })
+		s.mu.Lock()
+		g.r.markLocked(s) // the grant, whose own rebuild comes after the deploy
+		s.mu.Unlock()
+		g.f.failNext(step, "apps/x", "main", 1)
+		releaseTurn(s)
+		if err := <-done; err == nil {
+			t.Fatal("the deploy went through")
+		}
+		if got := g.served(); got != "healthy g2 c1" {
+			t.Errorf("%s: %s serves on", step, got)
+		}
+		g.ensure() // the grant's rebuild
+		g.settle()
+		if got := g.served(); !strings.HasSuffix(got, " c1") || strings.HasPrefix(got, "healthy g2 ") {
+			t.Errorf("%s: then %s serves, which hasn't heard of the grant", step, got)
+		}
+	}
+}
+
 // The save took the tile's backend away. That is no backend that doesn't build,
 // and nobody is told of one.
 func TestABackendTakenAwayWhileItIsBuilt(t *testing.T) {
