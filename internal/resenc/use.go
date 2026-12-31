@@ -391,8 +391,9 @@ func (m *Manager) mount(h *Held, v Volume) error {
 	m.out(func() {
 		m.step("use: before the mount")
 		w := View{ScopeKey: vol.scopeKey, Name: vol.name, Cipher: vol.cipher, Dir: vol.dir, Password: pw, SingleTenant: v.SingleTenant, ReadOnly: v.readOnly}
-		if server, err = m.kernel.Mount(w); errors.Is(mountLimitErr(err), ErrMountLimit) && len(m.closeWhere(roomAtLimit, nil)) > 0 {
-			server, err = m.kernel.Mount(w)
+		if server, err = m.kernel.Mount(w); errors.Is(mountLimitErr(err), ErrMountLimit) {
+			m.closeWhere(roomAtLimit, nil)
+			server, err = m.kernel.Mount(w) // (also if it closed none: who mounts beside may have)
 		}
 		m.step("use: mounted, nobody told")
 	})

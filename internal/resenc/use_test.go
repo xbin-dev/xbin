@@ -526,6 +526,36 @@ func TestRoomAtTheLimit(t *testing.T) {
 	}
 }
 
+// Two meet the limit at once, and the first one closes all that nobody has: the
+// second one finds none to close, and takes the room that the first one left.
+func TestRoomThatSomebodyElseMade(t *testing.T) {
+	r := newRig(t)
+	const limit = 2
+	quiet := []resenc.Volume{{Label: "q", ScopeKey: "apps~x", Name: "q1"}, {Label: "q", ScopeKey: "apps~x", Name: "q2"}}
+	for _, v := range quiet {
+		r.use(v, "apps/x").Release()
+	}
+	first := func() *resenc.Held { return nil }
+	r.k.Fail = func(v resenc.View) error {
+		if len(r.k.MountedUnder(r.MountDir("apps~x", ""))) < limit {
+			return nil
+		}
+		if v.Name == "files" { // it is refused now, and before it can do anything about it the other one has made room
+			once := first
+			first = func() *resenc.Held { return nil }
+			if h := once(); h != nil {
+				t.Cleanup(h.Release)
+			}
+		}
+		return errors.New("fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf")
+	}
+	first = func() *resenc.Held { return r.use(db, "apps/x") }
+	r.use(files, "apps/x").Release()
+	if n := r.Count(); n != limit {
+		t.Errorf("%d mounted, want the two that were asked for", n)
+	}
+}
+
 // The views are counted as they are made and end, without a look at the
 // system: how many are mounted now.
 func TestMountsCounted(t *testing.T) {
