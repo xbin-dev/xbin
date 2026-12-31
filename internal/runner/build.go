@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -230,6 +230,8 @@ func (r *Runner) buildConfined(c *registry.Component, entry, out string) error {
 // Which caches it uses, and where it sees them: gocaches.go. A work-tree build
 // that nothing has changed for since the last one doesn't run: uptodate.go.
 func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) error {
+	r.builds.under.RLock()
+	defer r.builds.under.RUnlock()
 	began := time.Now() // before anything of the tile is read
 	if g.gocache == "" {
 		g.gocache, g.modcache = goCaches(r.Root, c.Path)
@@ -239,7 +241,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			g.work = &w
 		}
 	}
-	placed, anew := true, false // anew: with nothing in a cache of its own yet
+	placed, anew := true, false // anew: next to nothing is in its cache yet
 	if confine.Isolated() {     // without a sandbox nothing can be shown at another path
 		id, err := goID()
 		if err != nil {
@@ -252,7 +254,7 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 			}
 		}
 		g.caches.constant = g.place.At != ""
-		anew = !placed && g.caches.constant
+		anew = g.caches.constant && !g.place.Full
 	}
 	work := filepath.Join(filepath.Dir(g.gocache), "work") // beside the build's caches
 	if g.work != nil {
@@ -279,7 +281,9 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 		_, needs = g.work.Reads()
 	}
 	if anew {
-		r.awaitShared(needs)
+		if err := r.awaitShared(needs); err != nil {
+			return err
+		}
 	}
 	g.caches = r.sharedFor(g.place, needs)
 	defer r.askShared(needs) // for the builds after this one, which has what is there now
@@ -298,11 +302,21 @@ func (r *Runner) runGoBuild(c *registry.Component, entry string, g goBuild) erro
 	}
 	release := buildTurn(c) // a non-primary deployment's build waits its turn
 	defer release()
-	defer buildRoom(anew && (g.caches.library == "" || len(needs) > 0 && !g.caches.sources))() // heavy: what no cache has yet
+	leave, err := buildRoom(r.builds.ctx().Done(), anew && (g.caches.library == "" || len(needs) > 0 && !g.caches.sources)) // heavy: what no cache has yet
+	if err != nil {
+		return err
+	}
+	defer leave()
 	for {
 		out, err := r.goBuildOnce(c, entry, g, began)
 		switch {
+		case err == errStopping:
+			return err
 		case err == nil:
+			if anew {
+				g.place.Full = true
+				_ = g.place.write(g.gocache) // (without it the next one only looks again for what it could share)
+			}
 			return nil
 		case !r.withLess(c, &g, out):
 			return r.orAsItWas(c, entry, g, err)
@@ -339,8 +353,12 @@ func (r *Runner) goBuildOnce(c *registry.Component, entry string, g goBuild, beg
 			}
 		}()
 	}
-	res, err := confine.Run(context.Background(), run)
+	stopping := r.builds.ctx()
+	res, err := confine.Run(stopping, run)
 	if err != nil {
+		if stopping.Err() != nil {
+			return "", errStopping
+		}
 		if _, ok := confine.ExitCode(err); ok || strings.Contains(err.Error(), "timed out") {
 			// (all that go build says is on its stderr)
 			out = strings.TrimSpace(string(res.Stderr[:min(len(res.Stderr), buildOutputMax)]) + "\n" + timeoutNote(err))
@@ -553,26 +571,40 @@ func roomFor(cpus int, mem int64) (all, heavy int) {
 	return max(2, min(2*cpus, int((mem+1<<28)>>29))), max(1, min(cpus/2, int((mem+1<<28)/(3<<29))))
 }
 
-// buildRoom waits until there is room for a build, and returns its release. A
-// heavy one takes the room of three. (There is always enough of it for as many
-// as have a heavy turn, so none waits for another's.)
-func buildRoom(heavy bool) (release func()) {
-	turns, n := buildTurns(), 1
+// roomTime is how long a build has its room at most. One that takes longer most
+// likely waits for a download, which needs no memory: no tile's build is to
+// hold up all others' for that. (A variable for the tests.)
+var roomTime = 3 * time.Minute
+
+// buildRoom waits until there is room for a build, and returns its release, or
+// errStopping once stopping is closed. A heavy one takes the room of three.
+// (There is always enough of it for as many as have a heavy turn, so none waits
+// for another's.)
+func buildRoom(stopping <-chan struct{}, heavy bool) (release func(), err error) {
+	turns := buildTurns()
+	want := []chan struct{}{turns.all}
 	if heavy {
-		turns.heavy <- struct{}{}
-		n = min(3, cap(turns.all))
+		want = append([]chan struct{}{turns.heavy}, slices.Repeat(want, min(3, cap(turns.all)))...)
 	}
-	for range n {
-		turns.all <- struct{}{}
-	}
-	return func() {
-		for range n {
-			<-turns.all
+	has := 0
+	give := sync.OnceFunc(func() {
+		for _, turn := range want[:has] {
+			<-turn
 		}
-		if heavy {
-			<-turns.heavy
+	})
+	for _, turn := range want {
+		select {
+		case turn <- struct{}{}:
+			has++
+		case <-stopping:
+		}
+		if closed(stopping) {
+			give()
+			return nil, errStopping
 		}
 	}
+	late := time.AfterFunc(roomTime, give)
+	return func() { late.Stop(); give() }, nil
 }
 
 // realDir reports whether p is a directory, not a symlink to one.

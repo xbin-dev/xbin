@@ -859,13 +859,13 @@ xbind's log says for each build what had changed (`go build … changed=…`), a
 for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
 build.
 
-**Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). Go's
-library, and SQLite's packages in the version [resources.md](/docs/resources.md)
-names, are compiled once for the server:
+**Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). What
+programs use of Go's library, and SQLite's packages in the version
+[resources.md](/docs/resources.md) names, are compiled once for the server:
 
 | in `.xbin/cache/go-shared/` | | size |
 |---|---|---|
-| `library-<go>/` | a build cache with all of Go's library | 170 MB |
+| `library-<go>/` | a build cache with the parts of Go's library that `libraryParts` names, and all that they need. What is for work on Go code itself, for tests and for measuring isn't in it: a tile that uses some of that compiles it for itself | 115 MB |
 | `sqlite-<version>/` | one version of SQLite: the `go.mod` and `go.sum` it is made from, whose hash is its name, and its sources (`mod/`, a module cache) | 290 MB |
 | `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
 
@@ -874,27 +874,34 @@ names, are compiled once for the server:
   and either at once for a build that waits for it (below). `<go>` stands for the
   Go that builds, by its programs' paths, sizes and times (`goID`): after an
   update of the host's Go the next build has the new one's made, without a
-  network, and what the old one compiled is removed. Each part is a confined run that is given nothing of
-  the workspace, behind everything else (nice 19, first to go when memory runs
-  out, in a cgroup leaf of the least weight where cgroups are delegated).
+  network, and what the old one compiled is removed. Each part is a confined run
+  that is given nothing of the workspace. In the background it goes behind
+  everything else (nice 19, first to go when memory runs out, in a cgroup leaf of
+  the least weight where cgroups are delegated).
   SQLite's sources come from the host's module cache, or from the operator's
   `GOPROXY` (Go's own where none is set) where they aren't in it. Compiling the
-  library takes 33 s of processor time on a fast machine and SQLite 15 s, and the
+  library takes 22 s of processor time on a fast machine and SQLite 15 s, and the
   largest compiler holds 600 MB of memory; with less than that free (1 GB for
   SQLite), or less than 3 GB on the drive, it waits. A part that can't be made,
   for instance without a network for SQLite's sources, is tried again after ten
   minutes, then ever more rarely. Builds go on without it meanwhile.
 - **A build that begins with an empty cache waits for them** (`awaitShared`): a new
-  tile's, and after an update of Go every tile's. The first of them has made what
-  it lacks, with all processors and whatever memory is free, and the others wait
-  for that, five minutes at most. Without it each tile compiles Go's library for
+  tile's, and after an update of Go every tile's, until one of the tile's builds
+  has gone well (`full` in `modules.json`). The first of them has made what it
+  lacks, with all processors and whatever memory is free, and the others wait for
+  that, five minutes at most. Without it each tile compiles Go's library for
   itself. A server with four processors and 4 GB ended 14 compilers for want of
   memory at such a start with 25 tiles, and half of the tiles stayed down; one
   with two and 2 GB answered for none of them in 25 minutes. A part that couldn't
   be made isn't waited for in the next ten minutes.
 - **As many builds run at once as the memory holds** (`buildRoom`): one for each
   512 MB and two for each processor at most; one that has modules to compile that
-  no cache has takes the room of three.
+  no cache has takes the room of three. A build that takes longer than three
+  minutes gives its room back: it most likely waits for a download.
+- **Builds end with xbind** (`StopBuilds`), those that wait and those that run,
+  and it waits for their processes to be gone. One that is left in the unit's
+  cgroup makes systemd's next start of xbind fail, and the one after that comes
+  15 s later.
 - **For Go 1.26 and later, without settings of the operator's** (`goSettings`):
   otherwise each tile compiles for itself, as before.
 - **Used through `bx __go-cache`**, which the go command runs in place of its
@@ -2835,7 +2842,9 @@ go.dev has a newer one than the pins. The change, in this order:
    helper set has another key then: publish it); the version in
    `docs/elements.md`. `make pins-offline` names what was forgotten. CI takes
    go.mod's. The `go` lines of the sdk, the examples, the builtin tiles and the
-   templates stay: they are a promise ([compat.md](/docs/compat.md)).
+   templates stay: they are a promise ([compat.md](/docs/compat.md)). Where a
+   package of the library is gone, `libraryParts` (`sharedcache.go`) can't name it
+   any more: `TestLibraryParts` says so.
 3. **`make fmt`**, and what `make vet` finds. Run `hack/dev-setup.sh` again on each
    machine: its `.dev.mk` may name the gofmt of the version before.
 4. **Check**: `make check`, `make tile-check`, the same on the oldest Go that the
@@ -2845,9 +2854,11 @@ go.dev has a newer one than the pins. The change, in this order:
    anew: a virtual server with two processors and 2 GB, with 20 small tiles and 5
    with SQLite that the release before has built, upgraded with the new bundle, and
    all tiles asked at once when xbind is back. Each must answer, and the kernel
-   must have ended nothing (`dmesg`). On 2026-12-31, beside a busy host: the last
-   one answered after 146 s (after 13 with the Go unchanged), and after 73 s with
-   four processors and 4 GB; with five versions of SQLite after 257 and 144 s.
+   must have ended nothing (`dmesg`). On 2026-12-31, on a busy host: the last one
+   answered after 109 s (24 with the Go unchanged), and after 69 s (14) with four
+   processors and 4 GB; with five versions of SQLite after 165 and 128 s. Then
+   restart xbind while the tiles are being built: it must be back in seconds, and
+   go on where it was.
 6. **Changelog**, and a migration note when a setting is gone or a module that
    people use doesn't build.
 

@@ -322,7 +322,7 @@ func TestSQLiteIsMadeWhenATileNamesIt(t *testing.T) {
 
 	// a tile that begins with an empty cache has it made before its own build
 	r.StartSharedGo(time.Hour)
-	defer r.StopSharedGo()
+	defer r.StopBuilds()
 	tried, r.builds.shared.failed = nil, nil
 	_, _ = r.build(r.tile(t, "now"))
 	if !slices.Equal(tried, []string{sqliteName()}) {
@@ -347,7 +347,7 @@ func TestTheLibraryIsMadeForAnotherGo(t *testing.T) {
 		t.Fatalf("the library of this Go is there: %v, %d parts tried", err, len(tried))
 	}
 	r.StartSharedGo(0)
-	defer r.StopSharedGo()
+	defer r.StopBuilds()
 	touch(t, filepath.Join(root, "bin", "go"))
 	r.askShared(nil)
 	select {

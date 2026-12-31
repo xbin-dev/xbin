@@ -1906,7 +1906,7 @@ without it nothing changed.
   place, with nothing of the shared ones. What it has isn't compiled again. That
   holds for as long as the host's Go stays the same one; for another its cache
   is of no use, as ever, and it is built as a new tile is.
-- **On disk.** New under `.xbin/cache/`: `go-shared/`, once for the server (170 MB,
+- **On disk.** New under `.xbin/cache/`: `go-shared/`, once for the server (115 MB,
   and 350 more once a tile uses SQLite in the version of
   [resources.md](/docs/resources.md)), and in a tile's `tile/<key>/` the files
   `built.json` and `modules.json`. Nothing that was there changed its place or

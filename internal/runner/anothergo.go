@@ -12,7 +12,6 @@ package runner
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,7 +37,7 @@ func (r *Runner) anotherGo(tile string) (was, now string, ok bool) {
 		return "", "", false
 	}
 	bin := filepath.Join(r.Root, ".xbin", "build", util.CompKey(tile), "bin")
-	res, err := confine.Run(context.Background(), confine.Cmd{
+	res, err := confine.Run(r.builds.ctx(), confine.Cmd{
 		Argv: []string{tc.gobin, "version", bin}, Env: goEnv(tc), MaxOutput: 4 << 10, Truncate: true,
 		Binds: []sandbox.Bind{confine.RO(tc.goroot), confine.RO(filepath.Dir(bin))}, // bind-ok: the host's Go toolchain, and a tile's build directory under .xbin/build, made by xbind
 	})
@@ -114,7 +113,7 @@ func (r *Runner) olderThanProgram(c *registry.Component, entry string, g goBuild
 	}
 	cmd.Argv = []string{cmd.Argv[0], "list", "-e", "-buildvcs=false", "-deps", "-json=" + readsFields, entry}
 	cmd.MaxOutput, cmd.Truncate = lastBuildMax, false
-	res, err := confine.Run(context.Background(), cmd)
+	res, err := confine.Run(r.builds.ctx(), cmd)
 	if err != nil {
 		return false
 	}

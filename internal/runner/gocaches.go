@@ -21,6 +21,8 @@ package runner
 // another Go than now (modulesPlace, anothergo.go).
 
 import (
+	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,6 +32,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
@@ -48,9 +51,14 @@ const (
 
 // goBuilds is what the runner keeps of Go builds.
 type goBuilds struct {
-	shared shared      // sharedcache.go: the server's caches
-	onto   buildsUnder // uptodate.go: the builds under way, by their output
+	shared shared       // sharedcache.go: the server's caches
+	onto   buildsUnder  // uptodate.go: the builds under way, by their output
+	under  sync.RWMutex // each has it while it runs, and StopBuilds alone, to wait for them
 }
+
+// ctx ends as xbind stops, and the builds with it. (It doesn't where isolation
+// is off.)
+func (b *goBuilds) ctx() context.Context { return cmp.Or(b.shared.ctx, context.Background()) }
 
 // cacheUse is how a build uses the caches. The zero value: the tile's own
 // alone, each at its own path.
@@ -119,6 +127,9 @@ type modulesPlace struct {
 	// Own: the shared modules were tried and weren't all that the build
 	// needs: it has its own module cache from then on.
 	Own bool `json:"own,omitempty"`
+	// Full: a build went well since. Until one has, the next finds next to
+	// nothing in the cache, however often one began.
+	Full bool `json:"full,omitempty"`
 }
 
 // placeOf is where a build with the caches at gocache sees its modules, by the

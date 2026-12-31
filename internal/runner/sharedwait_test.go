@@ -3,6 +3,7 @@ package runner
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -34,7 +35,7 @@ func afterAnUpdate(t *testing.T, filled func(name string) error) *Runner {
 		return nil
 	}
 	r.StartSharedGo(time.Hour)
-	t.Cleanup(r.StopSharedGo)
+	t.Cleanup(r.StopBuilds)
 	return r
 }
 
@@ -72,8 +73,7 @@ func TestBuildsWaitForTheSharedCaches(t *testing.T) {
 			w.Add(1)
 		}
 		go func() {
-			r.awaitShared(needs)
-			if r.lacks(needs) {
+			if err := r.awaitShared(needs); err != nil || r.lacks(needs) {
 				t.Errorf("a build that needs %d modules goes on without what it lacks", len(needs))
 			}
 			for _, w := range done {
@@ -101,7 +101,7 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	var all sync.WaitGroup
 	for range 8 {
 		all.Add(1)
-		go func() { defer all.Done(); r.awaitShared(nil) }()
+		go func() { defer all.Done(); _ = r.awaitShared(nil) }()
 	}
 	all.Wait()
 	if n := tries.Load(); n != 1 {
@@ -113,7 +113,7 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	sharedWait = time.Millisecond
 	tries.Store(0)
 	r.builds.shared.making.Lock() // (another is at it, and takes its time)
-	r.awaitShared(nil)
+	_ = r.awaitShared(nil)
 	r.builds.shared.making.Unlock()
 
 	sharedWait = time.Hour
@@ -122,9 +122,124 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	if !r.lacks(nil) {
 		t.Fatal("the premise: there is no library")
 	}
-	r.awaitShared(nil)
+	_ = r.awaitShared(nil)
 	if tries.Load() != 0 {
 		t.Error("it was tried again")
+	}
+}
+
+// Once xbind stops no build goes on, whatever it waits for, and none begins. Who
+// stops them waits until those that run are gone, as what makes a shared cache
+// is.
+func TestNoBuildOutlivesXbind(t *testing.T) {
+	was, long := buildTurns, stopWait
+	defer func() { buildTurns, stopWait = was, long }()
+	turns := struct{ all, heavy chan struct{} }{make(chan struct{}, 2), make(chan struct{}, 1)}
+	buildTurns = func() struct{ all, heavy chan struct{} } { return turns }
+	stopWait = time.Hour
+	began := make(chan struct{})
+	r := afterAnUpdate(t, func(string) error { close(began); return errors.New("cut off") })
+	stopping := r.builds.ctx()
+	r.builds.shared.fill = func(name, _ string) error { close(began); <-stopping.Done(); return stopping.Err() }
+
+	tiles := tilesThatRequire(t, map[string]string{"x": ""})
+	const each = 8
+	ends := make(chan error, 3*each)
+	for range each {
+		go func() { ends <- r.awaitShared(nil) }() // one makes the library, the others wait for it
+	}
+	<-began
+	for i := range each {
+		go func() {
+			_, err := buildRoom(stopping.Done(), i%2 == 0) // the maker has all the room there is
+			ends <- err
+		}()
+	}
+	r.builds.under.RLock() // one that is under way
+	stopped := make(chan struct{})
+	go func() { r.StopBuilds(); close(stopped) }()
+	for late := time.Now().Add(time.Minute); r.builds.under.TryRLock(); time.Sleep(time.Millisecond) {
+		r.builds.under.RUnlock() // (it can be had by another until StopBuilds waits for it)
+		if time.Now().After(late) {
+			t.Fatal("nothing waits for the build that is under way")
+		}
+	}
+	select {
+	case <-stopped:
+		t.Error("xbind has stopped, and a build is still under way")
+	default:
+	}
+	r.builds.under.RUnlock()
+	<-stopped
+	for range 2 * each {
+		if err := <-ends; !errors.Is(err, errStopping) {
+			t.Errorf("a build that waited goes on: %v", err)
+		}
+	}
+	if len(turns.all)+len(turns.heavy) != 0 {
+		t.Error("builds that are gone still have their room")
+	}
+
+	r.Reg = tiles.Reg
+	if err := r.runGoBuild(tiles.tile(t, "x"), "./backend", goBuild{}); !errors.Is(err, errStopping) {
+		t.Errorf("a build begins: %v", err)
+	}
+}
+
+// A build that was cut off leaves the tile's cache next to empty: the one after
+// it waits for what is shared as the first one did. Once one went well there is
+// all in it that the tile needs.
+func TestABuildThatWasCutOffBeginsAnew(t *testing.T) {
+	plainGo(t)
+	r := tilesThatRequire(t, map[string]string{"x": ""})
+	r.SetSharedGo(SharedGo{Bx: "/i/bx"})
+	tried := 0
+	r.builds.shared.fill = func(string, string) error { tried++; return errors.New("not here") }
+	r.StartSharedGo(time.Hour)
+	defer r.StopBuilds()
+	gocache, mod := goCaches(r.Root, "apps/x")
+	putIn(t, mod, "../mod", "") // no build gets as far as its sandbox: here is none
+	putIn(t, gocache, "README", "")
+	id, err := goID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []struct {
+		place modulesPlace
+		waits int
+	}{
+		{modulesPlace{Go: "another", At: modulesPath, Full: true}, 1},
+		{modulesPlace{Go: id, At: modulesPath}, 1},
+		{modulesPlace{Go: id, At: modulesPath, Full: true}, 0},
+		{modulesPlace{Go: id}, 0}, // an xbind before had filled it
+	} {
+		if err := c.place.write(gocache); err != nil {
+			t.Fatal(err)
+		}
+		tried, r.builds.shared.failed = 0, nil
+		if _, err := r.build(r.tile(t, "x")); err == nil || tried != c.waits {
+			t.Errorf("%d: %v; the library was made %d times before the build, want %d", i, err, tried, c.waits)
+		}
+	}
+}
+
+// The names of what is compiled for all are packages of this Go.
+func TestLibraryParts(t *testing.T) {
+	tc, err := hostToolchain()
+	if err != nil {
+		t.Skip("no go command:", err)
+	}
+	cmd := exec.Command(tc.gobin, append([]string{"list", "-deps"}, libraryParts...)...)
+	cmd.Env, cmd.Dir = append(os.Environ(), "GOWORK=off", "GOFLAGS="), t.TempDir()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	has := strings.Fields(string(out))
+	for _, p := range []string{"net/http", "encoding/json", "crypto/tls", "html/template", "database/sql", "os/exec", "log/slog", "image/png", "regexp"} {
+		if !slices.Contains(has, p) {
+			t.Errorf("%s isn't among them", p)
+		}
 	}
 }
 
@@ -149,38 +264,67 @@ func TestABuildAsksForRoom(t *testing.T) {
 }
 
 // Builds take turns by the machine's memory, and heavy ones the room of three.
+// As many heavy ones as there can be fit in at once, and none waits for one that
+// holds its room for too long.
 func TestBuildRoom(t *testing.T) {
-	was := buildTurns
-	defer func() { buildTurns = was }()
-	for _, c := range []struct{ all, heavy int }{{2, 1}, {4, 1}, {8, 2}} {
+	was, long := buildTurns, roomTime
+	defer func() { buildTurns, roomTime = was, long }()
+	for _, c := range []struct{ all, heavy int }{{2, 1}, {4, 1}, {8, 2}, {32, 8}} {
 		turns := struct{ all, heavy chan struct{} }{make(chan struct{}, c.all), make(chan struct{}, c.heavy)}
 		buildTurns = func() struct{ all, heavy chan struct{} } { return turns }
-		var mu sync.Mutex
-		var now, most int
-		var all sync.WaitGroup
-		for i := range 60 {
-			heavy, room := i%3 == 0, 1
-			if heavy {
-				room = min(3, c.all)
+		roomTime = time.Hour
+		room := func(heavy bool) func() {
+			done, err := buildRoom(nil, heavy)
+			if err != nil {
+				t.Error(err)
 			}
+			return done
+		}
+		take := func(n int, heavy bool, want int) {
+			t.Helper()
+			var done []func()
+			for range n {
+				done = append(done, room(heavy))
+			}
+			if len(turns.all) != want {
+				t.Errorf("room for %d: %d builds took %d", c.all, n, len(turns.all))
+			}
+			for _, f := range done {
+				f()
+			}
+			if len(turns.all)+len(turns.heavy) != 0 {
+				t.Errorf("room for %d: %d are left at the end", c.all, len(turns.all))
+			}
+		}
+		take(c.all, false, c.all)
+		take(c.heavy, true, c.heavy*min(3, c.all))
+
+		var all sync.WaitGroup // a mixed crowd gets through
+		for i := range 60 {
 			all.Add(1)
-			go func() {
-				defer all.Done()
-				done := buildRoom(heavy)
-				mu.Lock()
-				now += room
-				most = max(most, now)
-				mu.Unlock()
-				time.Sleep(time.Millisecond) // (long enough for others to come, were they let in)
-				mu.Lock()
-				now -= room
-				mu.Unlock()
-				done()
-			}()
+			go func() { defer all.Done(); room(i%3 == 0)() }()
 		}
 		all.Wait()
-		if most > c.all || len(turns.all)+len(turns.heavy) != 0 {
-			t.Errorf("room for %d: %d was taken at once, and %d left at the end", c.all, most, len(turns.all))
+
+		roomTime = time.Millisecond
+		all.Go(func() {
+			var late []func()
+			for i := range 2 * c.all { // more than fit, and none ends
+				late = append(late, room(i%3 == 0))
+			}
+			for _, f := range late {
+				f()
+			}
+		})
+		through := make(chan struct{})
+		go func() { all.Wait(); close(through) }()
+		select {
+		case <-through:
+		case <-time.After(time.Minute):
+			t.Fatalf("room for %d: builds that take long keep it from all others", c.all)
+		}
+		if len(turns.all)+len(turns.heavy) != 0 {
+			t.Errorf("room for %d: %d are left after builds that took long", c.all, len(turns.all))
 		}
 	}
 	for _, c := range []struct {

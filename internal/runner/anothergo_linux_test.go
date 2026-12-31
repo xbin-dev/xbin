@@ -72,8 +72,8 @@ func TestAnotherGoMadeAnOldTilesCache(t *testing.T) {
 		}
 		mustRun(t, bin, "old")
 		gocache, _ := goCaches(s.root, name)
-		if p, known := placeOf(gocache, s.id()); !known || p.At != at {
-			t.Errorf("%s: its modules are at %q (%v), want %q", name, p.At, known, at)
+		if p, known := placeOf(gocache, s.id()); !known || p.At != at || p.Full != (at != "") {
+			t.Errorf("%s: what is written down of its caches: %+v (%v), want its modules at %q", name, p, known, at)
 		}
 		if u := s.uses(name); (u.library != "") != (at != "") {
 			t.Errorf("%s: it uses %+v of what is shared", name, u)
