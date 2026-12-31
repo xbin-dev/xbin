@@ -56,7 +56,7 @@ packages:
     # Exact, as SwiftTerm: its binary target (IrohLib.xcframework.zip, about
     # 40 MB, checksum-pinned by its Package.swift) is reviewed per bump — the
     # Swift API, `nm -u` for PrivacyInfo.xcprivacy, the app's size (D204).
-    exactVersion: 1.2.0
+    exactVersion: 2.0.0
 targets:
   Xbin:
     type: application

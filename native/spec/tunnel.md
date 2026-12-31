@@ -68,6 +68,9 @@ code is rendered at error correction level M, at least 288 px wide.
     dials; it is never dialed.
   - It dials the ticket's address and refuses the connection unless
     `remoteId` equals the ticket's EndpointId.
+  - **Key exchange (TLS 1.3):** X25519MLKEM768 (RFC 10024) is offered first,
+    and X25519 beside it for an xbind from before. IrohLib 2.0.0 is the first
+    that offers it; the app names it (`keyExchange: .preferPostQuantum`).
   - A new endpoint is made each time the app becomes active (iroh #4289),
     and none is kept in the background.
   - Before it uses a new connection, the app probes it (D211): a
@@ -78,6 +81,9 @@ code is rendered at error correction level M, at least 288 px wide.
 - **Server endpoint:**
   - preset N0 when the relay is n0's; otherwise Minimal with the custom relay
     and its token.
+  - **Key exchange (TLS 1.3):** X25519MLKEM768 whenever the device offers it,
+    else X25519: apps with IrohLib 1.x stay connected. The sidecar tells xbind
+    which one a connection has (`keyExchange`, in `GET /app-tunnel`'s `conns`).
   - It accepts `tunnel/1` only from EndpointIds on xbind's allowlist (paired
     devices), and `pair/1` only while a pairing is open; anything else is
     closed with error code 403 right after the handshake. It also lists its
@@ -92,6 +98,12 @@ code is rendered at error correction level M, at least 288 px wide.
   Noise handshake (§4).
 
 ## 4. The xbin layer: Noise
+
+This layer runs on §3's streams and nowhere else: xbind takes them only from
+the sidecar's inherited socket, and the app opens them only on an iroh
+connection. That is what lets it keep X25519 alone: iroh's layer around it has
+the post-quantum key exchange. Anything that would carry it without iroh has to
+give it one first.
 
 - **Patterns:** `Noise_IKpsk2_25519_ChaChaPoly_SHA256` on `pair/1`, and
   `Noise_IK_25519_ChaChaPoly_SHA256` on `tunnel/1` (Noise revision 34). The
