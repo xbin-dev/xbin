@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/test/portlease"
+	"github.com/xbin-dev/xbin/test/volproc"
 )
 
 // Options tune a daemon. The zero value is an isolated, --no-auth, --dev
@@ -665,6 +666,9 @@ func (d *Daemon) cleanup(t testing.TB) {
 			t.Logf("xbindtest: deleting the tile sandboxes: %v", err)
 		}
 		d.Stop(t)
+	}
+	if line := volproc.Uncounted(d.LogPath()); line != "" {
+		t.Errorf("xbindtest: a volume went from under somebody: %s", line)
 	}
 	if t.Failed() {
 		t.Logf("xbindtest: xbind's log (%s), its tail:\n%s", d.LogPath(), d.LogTail(80))
