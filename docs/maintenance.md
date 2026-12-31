@@ -487,15 +487,15 @@ the undo log has to know about its real end it keeps in memory.
 `TestJournal…` in `internal/resenc` show the kernel's part with a real mount:
 a write that is held up in the middle of its bytes while somebody asks for the
 length, and what every way to look at such a file says (`stat`, a second
-handle, `mmap`, `SEEK_END`, a copy by the kernel, another mount). They need
+handle, `mmap`, `SEEK_END`, a copy by the kernel, the next mount). They need
 FUSE and `XBIN_GOCRYPTFS`, and skip without. After a change to what a patch
 does to an open file, also run SQLite itself for some minutes with rollbacks
 and commits under `PERSIST` and under an exclusive lock, pages of 4,096 and
 65,536 bytes, with one connection and with a new one for each transaction,
 beside programs that `stat` the journal without a pause and one that opens,
 reads and closes it without a pause. It takes both kinds at once: the second
-fault above lost five of six such databases within four minutes, and none
-with only one kind of them.
+fault above lost five of the six databases with `PERSIST` and one connection
+within four minutes, and none with only one kind of them.
 
 ### The gocryptfs build is pinned, and a release fails without its pins
 
