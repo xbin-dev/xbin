@@ -781,9 +781,11 @@ func (r *Runner) takenBuild(c *registry.Component, s *state, epoch int, up <-cha
 // of xbin.json that came meanwhile would be built without it, and nothing would
 // build it again. (The registry has a save before the runner hears of it, and
 // this is asked after the build was taken: a later one marks the state anew.)
+// Where that save took the tile's backend away there is nothing to build, and
+// no failure to tell of: it is built as it was asked for.
 func (r *Runner) asSaved(c *registry.Component) *registry.Component {
 	if r.Reg != nil {
-		if now, ok := r.Reg.Component(c.Path); ok {
+		if now, ok := r.Reg.Component(c.Path); ok && now.HasBackend() {
 			return now
 		}
 	}

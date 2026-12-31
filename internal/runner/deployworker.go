@@ -340,6 +340,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	s.mu.Lock()
 	s.dirty = false // what a Changed asked for until now, this generation gets
 	s.mu.Unlock()
+	c = r.asSaved(c) // together.go: its xbin.json, too, however long the turn took
 	if p.loud() {
 		r.emit(tile, dep, "build-start", "")
 	}
