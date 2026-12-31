@@ -2497,8 +2497,8 @@ Lifecycle facts that matter when writing backends:
   for the one before. Such a tile goes on with the program it has, and its
   log says so and why. Once its code changes, the build fails with the
   compiler's words, and a line that says which Go the last build was made
-  with; a newer version of the module that they name is the usual remedy
-  (`go get <module>@latest`). A server that is short of memory lets a tile
+  with; a newer version of the module that they name, written into `go.mod`,
+  is the usual remedy. A server that is short of memory lets a tile
   whose modules would have to be compiled go on in the same way, until a start
   finds enough. What each Go changed:
   [changes/2026-12-31-go-1-27.md](/docs/changes/2026-12-31-go-1-27.md).

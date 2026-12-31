@@ -62,7 +62,8 @@ Few tiles or visitors will see a difference:
 **Going back.** An older xbin runs the updated tile as it is. To have the old Traefik again, run
 `git checkout -- .` in the tile's terminal, as long as the update isn't committed there (it takes
 back all that isn't, your own changes as well). It takes the certificates back as they are. The
-update isn't listed any more then, and `bx builtin update traefik` installs it again.
+update isn't listed any more then. `bx builtin update traefik` installs it again, and overwrites
+changes of your own.
 
 ## Why
 

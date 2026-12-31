@@ -50,8 +50,9 @@ versions restore this one's.
 
 1. If a tile is offloaded, look at its versions before you enable it (`bx
    backups <tile>`). If there are newer ones than the day it was offloaded, the
-   one of that day is the tile: enable it, and then restore that one (`bx
-   restore <tile> --version <v>`).
+   tile is the last one before their size drops, as the later ones hold what was
+   left of it: enable it, and then restore that one (`bx restore <tile>
+   --version <v>`).
 2. Back every other tile up once with this version (`bx backup <tile>`, or let
    the schedule run), and keep the versions you have until then.
 3. Look at the admin console's alerts after the first scheduled run. For "can't
@@ -59,9 +60,12 @@ versions restore this one's.
    nobody uses, take it out of the tile's `scope.json`: what the tile doesn't
    declare isn't backed up, and its volume stays where it is.
 4. For a file that can't be read, take it from a backup that has it (`bx restore
-   <tile> --file data/sqlite/db/db.sqlite --version <v>`) and put it in the
-   damaged one's place. Retention keeps the newest backup that has everything
-   until the next one has it too.
+   <tile> --file <path in the archive> --version <v>`) and put it in the damaged
+   one's place. **A SQLite database can be two files**: with a write-ahead log its
+   latest rows, or all of them, are in `data/sqlite/db/db.sqlite-wal` and not in
+   `db.sqlite`. Stop the tile, take both from the same version, and remove the
+   `-wal` and `-shm` that are there before you put them in place. Retention keeps the newest backup that has everything until
+   the next one has it too.
 5. To know whether an older version has a file, ask for it in the same way.
 
 ## Why

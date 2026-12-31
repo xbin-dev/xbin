@@ -29,12 +29,19 @@ change.
 
 ## How to migrate
 
-Most workspaces need nothing. If you know that a tile takes more, raise its
-limit before the upgrade: under *Limits* in the tile's settings (or `bx
-limits`), or for every tile with `XBIN_LIMIT_MEM=4G` in the workspace's. Otherwise the tile is stopped when it
-reaches its limit and starts again with its next request; its log says
-`OOM-killed at memory.max`, and an alert asks the people who approve to raise
-it.
+Most workspaces need nothing. If you know that a tile takes more:
+
+- **before the upgrade**, put `XBIN_LIMIT_MEM=4G` into xbind's environment
+  (`/etc/xbin/xbin.env` as the installer sets it up). It is the limit of every
+  tile. One tile's alone can't be raised yet: where there are no limits, `bx
+  limits` and the tile's settings refuse it.
+- **after the upgrade**, raise that tile's own: under *Limits* in its settings,
+  or with `bx limits set <tile> memory 4G`. Then the line in xbind's environment
+  can go.
+
+Otherwise the tile is stopped when it reaches its limit and starts again with
+its next request; its log says `OOM-killed at memory.max`, and an alert asks the
+people who approve to raise it.
 
 ## Why
 

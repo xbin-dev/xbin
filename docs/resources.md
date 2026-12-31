@@ -533,8 +533,9 @@ Same rw-directory mechanism, but `XBIN_RES_DB` is the `.sqlite` **file** path â€
 just open it. Use WAL if multiple same-scope components share it. Prefer
 `filesystem` when you need a general directory rather than a single db.
 
-In Go use **`modernc.org/sqlite` v1.60.1** (`go get modernc.org/sqlite@v1.60.1`),
-which needs no CGO. After the first tile that uses that version xbind compiles
+In Go use **`modernc.org/sqlite` v1.60.1** (`go mod edit
+-require=modernc.org/sqlite@v1.60.1`, or the line by hand in `go.mod`), which
+needs no CGO. After the first tile that uses that version xbind compiles
 it once for the whole server and keeps its sources: every new tile with it then
 builds as fast as one without a database. The first one, and a tile with any
 other version, has it downloaded and compiled for itself, some 20 s of processor
