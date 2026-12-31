@@ -85,6 +85,8 @@ func (b *Broker) volumeEvent(e resenc.Event) {
 		}
 	case "unprotected":
 		msg = "its databases have no undo log now (a full disk, or the volume's folder is locked by another?): a power cut may damage one that is being written"
+	case "full":
+		msg = "the disk is full: what was there where a write stopped half way is kept in memory until there is some room; make room before xbind is stopped"
 	default: // of a later gocryptfs
 		msg = "its gocryptfs says: " + printable(e.Kind)
 	}

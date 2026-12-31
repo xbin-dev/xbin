@@ -75,8 +75,8 @@ func TestUnreadableFileAlert(t *testing.T) {
 		{"apps~gone", lost("her diary.txt"), "A file of apps~gone can't be read (resource db)." + whole, "", "", []string{"of=apps~gone file=db"}},
 		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x/"}, {Kind: "mended", Path: "x/"}, {Kind: "turned", Path: "y"}, {Kind: "turned"}}, "", "", "",
 			[]string{"SQLite puts it right", "is whole again", "is whole again", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
-		{"apps~calendar", []resenc.Event{{Kind: "cut", Path: "x-wal", Block: 5}, {Kind: "left", Path: "x-wal"}, {Kind: "left"}, {Kind: "unprotected"}, {Kind: "unprotected", Path: "x-wal"}}, "", "", "",
-			[]string{"file=db/x-wal block=5", "the database may refuse to open", "until the volume is mounted again", "file=db block=0", "no undo log"}},
+		{"apps~calendar", []resenc.Event{{Kind: "cut", Path: "x-wal", Block: 5}, {Kind: "left", Path: "x-wal"}, {Kind: "left"}, {Kind: "unprotected"}, {Kind: "unprotected", Path: "x-wal"}, {Kind: "full", Path: "notes", Block: 7}}, "", "", "",
+			[]string{"file=db/x-wal block=5", "the database may refuse to open", "until the volume is mounted again", "file=db block=0", "no undo log", `before xbind is stopped" of=apps/calendar file=db/notes block=7`}},
 		{partition("main"), []resenc.Event{{Kind: "cut", Path: "her diary.db-wal"}}, "", "", "", []string{"what was synced is there"}},
 	} {
 		b := testBroker(t)
