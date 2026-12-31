@@ -111,6 +111,9 @@ type DeploymentHooks struct {
 	// lifecycle and the encryption hold of the namespaces dep reaches (08-data
 	// §3.6). nil: ShouldRun, per tile (the primary's hold).
 	ShouldRunDeployment func(tile, dep string) bool
+	// HoldReasonDeployment is HoldReason of a deployment that isn't the
+	// primary: why ShouldRunDeployment refuses it.
+	HoldReasonDeployment func(tile, dep string) string
 }
 
 // primary names tile's primary deployment.

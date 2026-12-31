@@ -221,7 +221,7 @@ func (r *Runner) runnableOther(c *registry.Component, dep string) (*state, error
 		return nil, fmt.Errorf("%s: deployment %s runs only in a sandbox (--isolate), and this xbind runs backends without one", c.Path, dep)
 	}
 	if !r.shouldRun(c.Path, dep) {
-		return nil, fmt.Errorf("component %s is not enabled", c.Path)
+		return nil, r.notRunning(c.Path, dep)
 	}
 	return r.stateOf(c.Path, dep), nil
 }

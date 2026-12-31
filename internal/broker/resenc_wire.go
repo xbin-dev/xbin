@@ -141,8 +141,11 @@ func (b *Broker) EncryptionHoldReason(comp string) string {
 // resolves in the namespace dep reaches (its own scope's in dep's, any other in
 // the scope primary's), against that namespace's declared set (D127n).
 func (b *Broker) DeploymentEncryptionHold(tile, dep string) bool {
-	return b.holdReasonIn(tile, dep, "") != ""
+	return b.DeploymentHoldReason(tile, dep) != ""
 }
+
+// DeploymentHoldReason is why it may not, for whoever asked it for something.
+func (b *Broker) DeploymentHoldReason(tile, dep string) string { return b.holdReasonIn(tile, dep, "") }
 
 // holdReasonIn is EncryptionHoldReason for deployment dep, and for user
 // partition pkey of it ("" is the deployment's own): its own scope's resources
@@ -177,8 +180,8 @@ func (b *Broker) dataHeld(c *registry.Component, dep, pkey string) bool {
 // mount: who starts finds that out (HoldVolumes).
 func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string) string {
 	dep = cmp.Or(dep, util.MainDeployment)
-	if b.dataHeld(c, dep, pkey) {
-		return "is held: " + errDataHeld.Error()
+	if b.dataHeld(c, dep, pkey) { // the act, and what to do when it had failed
+		return "is held: " + cmp.Or(b.nsStartBlockedID(partNS(c.Scope, dep, pkey)), b.nsStartBlocked(c.Scope, dep), errDataHeld).Error()
 	}
 	down := b.volumesDown()
 	sealedVault := b.barrier != nil && b.barrier.Initialized() && b.barrier.Sealed()

@@ -435,7 +435,7 @@ func TestPartitionEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reason := b.PartitionEncryptionHoldReason("apps/docs", "", "user:alice"); !strings.Contains(reason, "data operation") {
+	if reason := b.PartitionEncryptionHoldReason("apps/docs", "", "user:alice"); reason != "is held: main's data is being restored" {
 		t.Errorf("alice's partition during a restore of the shared data: %q", reason)
 	}
 	release()
@@ -446,7 +446,7 @@ func TestPartitionEnv(t *testing.T) {
 	if reason := b.PartitionEncryptionHoldReason("apps/docs", "", "user:alice"); reason != "" {
 		t.Errorf("alice's partition held by carol's reset: %q", reason)
 	}
-	if reason := b.PartitionEncryptionHoldReason("apps/docs", "", "user:carol"); !strings.Contains(reason, "data operation") {
+	if reason := b.PartitionEncryptionHoldReason("apps/docs", "", "user:carol"); reason != "is held: main's data is being reset" {
 		t.Errorf("carol's partition during its reset: %q", reason)
 	}
 	release()

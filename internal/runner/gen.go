@@ -6,6 +6,7 @@ package runner
 // just its socket.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"sync"
@@ -59,16 +60,15 @@ func (r *Runner) runnablePrimary(c *registry.Component, dep string) (*state, err
 	return r.stateOf(c.Path, dep), nil
 }
 
-// notRunning is why shouldRun refuses deployment dep of tile: HoldReason's
-// words, which are the primary's.
+// notRunning is why shouldRun refuses deployment dep of tile.
 func (r *Runner) notRunning(tile, dep string) error {
-	why := "is not enabled"
-	if r.HoldReason != nil && dep == r.primary(tile) {
-		if w := r.HoldReason(tile); w != "" {
-			why = w
-		}
+	why := ""
+	if dep != r.primary(tile) && r.HoldReasonDeployment != nil {
+		why = r.HoldReasonDeployment(tile, dep)
+	} else if dep == r.primary(tile) && r.HoldReason != nil {
+		why = r.HoldReason(tile)
 	}
-	return fmt.Errorf("component %s %s", tile, why)
+	return fmt.Errorf("component %s %s", tile, cmp.Or(why, "is not enabled"))
 }
 
 // Gen is one backend generation a request is sent to: its socket, and

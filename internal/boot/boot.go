@@ -809,6 +809,15 @@ func (st *State) stepProxy() error {
 		return reg.LifecycleState(tile) == registry.StateEnabled && st.sealedAdmit(tile) == "" && !brk.DeploymentEncryptionHold(tile, dep) &&
 			(dep != st.Deployments.Primary(tile) || brk.PartitionHoldReason(tile) == "")
 	}
+	run.HoldReasonDeployment = func(tile, dep string) string {
+		if s := reg.LifecycleState(tile); s != registry.StateEnabled {
+			return "is " + s
+		}
+		if why := st.sealedAdmit(tile); why != "" {
+			return why
+		}
+		return brk.DeploymentHoldReason(tile, dep)
+	}
 	brk.SetPartitionStop(func(tile string) { run.StopDeployment(tile, st.Deployments.Primary(tile)) })
 	st.wirePartitionRunner()  // people's partitions: caps and mode transitions (partitionrunner.go)
 	st.wirePartitionTerm(brk) // people's terminals and agent sessions (partitionterm.go)
