@@ -103,9 +103,10 @@ export class BxAdminBackup extends WithRouter(LitElement) {
       // a partitioned tile: each person's partition gets an archive of its own (docs/partitions.md §Backups);
       // said after the versions' load, whose own error can't cover it
       const p = r?.partitions;
-      const lacks = [...(p?.failed || []).map((f) => `a person's partition wasn't archived — ${f}`), p?.skipped,
-        r?.unreadable?.length && `backed up without what can't be read: ${r.unreadable.join('; ')}`].filter(Boolean);
-      if (lacks.length) this._fail(`${comp}: ${lacks.join('; ')}`);
+      const people = [...(p?.failed || []).map((f) => `a person's partition wasn't archived — ${f}`), p?.skipped].filter(Boolean);
+      const lacks = [people.length && `${comp}: ${people.join('; ')}`,
+        r?.unreadable?.length && `backed up without what can't be read: ${r.unreadable.join('; ')}`].filter(Boolean); // (each says whose it is)
+      if (lacks.length) this._fail(lacks.join('. '));
       else if (p?.archived) this._emit('bx-admin-notice', `${comp} backed up, with ${p.archived} ${p.archived === 1 ? "person's partition" : "people's partitions"} in archives of their own`);
     } catch (e) { this._fail(e); }
     finally { this._busy = null; }
