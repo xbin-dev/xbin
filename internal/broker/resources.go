@@ -418,12 +418,10 @@ func (b *Broker) blobVolume(w http.ResponseWriter, r *http.Request, ra reach, k 
 	if !b.encryptionReady() {
 		return no("", nil)
 	}
-	switch made, err := b.resenc.Made(k.DirKey, k.Name); {
-	case err != nil:
-		return no("whether a blob volume was ever made can't be said", err)
-	case !made && r.Method != http.MethodPut:
+	made, unsure := b.resenc.Made(k.DirKey, k.Name)
+	if unsure == nil && !made && r.Method != http.MethodPut {
 		return "", func() {}, true
-	}
+	} // (unsure: the mount will say what is wrong with it, in the log and to the admins)
 	who := "a download"
 	if r.Method == http.MethodPut {
 		who = "an upload"
@@ -438,6 +436,9 @@ func (b *Broker) blobVolume(w http.ResponseWriter, r *http.Request, ra reach, k 
 		return no("", nil) // (a mount that failed is in the log)
 	}
 	switch typ := b.volumeType(k); {
+	case unsure != nil: // it is mounted, and its files can't be read any more
+		h.Release()
+		return no("a blob volume can't be read", unsure)
 	case backendBound(typ):
 		h.Release()
 		server.WriteError(w, http.StatusConflict, blobKindWords(typ, ra.rt), "/docs/resources.md")

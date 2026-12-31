@@ -1073,7 +1073,8 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    with tile where it is one volume; of a
                                    person's partition whose and the
                                    resource. No dismiss: it goes once a
-                                   mount works, or with the volume.
+                                   mount works, with the volume, or once its
+                                   tile doesn't declare the resource any more.
                                    Kind partial-data (warn, to the same): an act
                                    on main's data of tile didn't come to its end
                                    (it failed, or xbind was stopped in it), so
