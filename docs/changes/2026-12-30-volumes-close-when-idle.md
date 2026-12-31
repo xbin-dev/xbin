@@ -26,11 +26,8 @@ whose every mount takes longer, that is an hour.
 - Granting or revoking `cap:containers`, or an org's policy that takes it away,
   stops every backend of the tile's scope that has files and starts it again
   with them mounted anew, and stops the tile sandboxes that mount them. A
-  running backend went on before, and lost what it wrote for some seconds.
-- A tile without a `scope.json` of its own that uses a workspace-level
-  filesystem or sqlite resource: its `main` gets that folder only while it is
-  the primary, as every other deployment. That was documented so, and `main`
-  had it all the same.
+  running backend went on before, and lost what it wrote: for some seconds the
+  tile that got the grant, until its next start another tile of the scope.
 
 Nothing on disk is different. The release before this one finds everything as
 it left it, and mounts all volumes again as it starts.

@@ -1922,6 +1922,31 @@ without it nothing changed.
   other downloaded module has no copies of them. Neither another Go on the host
   nor an xbind that names another version of SQLite takes them away from it.
 
+## Encrypted volumes that are mounted while they are used (2026-12-30)
+
+A tile's files, databases and blobs were mounted from the vault's unseal until it
+was sealed. A volume is mounted by its first use now and goes a few minutes after
+its last ([resources.md](/docs/resources.md#encryption-at-rest),
+[changes/2026-12-30-volumes-close-when-idle.md](/docs/changes/2026-12-30-volumes-close-when-idle.md)).
+
+- **What an upgrade does to an existing workspace:** nothing to its volumes. In a
+  workspace from before v0.3.86 the unseal writes down in `data/resource-types/`
+  what each of them is, a backend's or the blob API's; their first mount did.
+- **Going back:** an older xbind mounts every volume of `main` at its unseal, as it
+  always did, and finds them as it left them.
+- **Tiles, pages, `bx` and the app** find the same files at the same paths and get
+  the same answers. The first request to a tile that stood still takes a little
+  longer.
+- **A tile whose blob volume can't be mounted** runs; it was held for it. The calls
+  for those blobs answer `503`, as they did.
+- **A blob volume of `main` that nothing was ever written to** answers as it did: an
+  empty list, and `404` for a name in it. The list of a tile's resources shows 0
+  bytes for a resource that was never used; it was some hundred.
+- **A script on the server** that reads `.xbin/resenc/` finds nothing there most of
+  the time. What is under `.xbin/` was never promised (below), but it worked for as
+  long as the vault was open, so there is a way back: `XBIN_VOLUME_IDLE=off` keeps
+  every volume that was used once mounted until the vault is sealed.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of
