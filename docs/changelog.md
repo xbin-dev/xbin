@@ -100,6 +100,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `bx partition limits`, `bx doctor` and the admin console's Partitions view say it in these terms
   (`bx builtin update` for the console).
 
+**Post-quantum cryptography**
+
+- **SSH into sandboxes takes post-quantum keys** (`sandbox-terminal` v22; `API.md` in the tile, SSH). The US government
+  asked on 2026-12-30 to replace Ed25519 and P-256. With OpenSSH 10.6 or later make a key with
+  `ssh-keygen -t mldsa44-ed25519`, with an older one `ssh-keygen -t rsa -b 3072`, and add it on the tile's page, which has
+  both commands. Every key that is registered goes on. The tile also has a second host key of the new type. The one it had
+  stays, so no ssh warns; OpenSSH 10.6 learns the second when you log in. As long as the first is there, somebody who has
+  broken it can pose as the tile: `API.md` has the line for `~/.ssh/config` that asks for the new one alone. What a
+  connection carries was agreed on with X25519 and ML-KEM-768 before, for clients that know it (OpenSSH 9.9, PuTTY 0.83); a
+  key exchange hashed with SHA-1 isn't offered any more. Update the tile to get it (`bx builtin updates`). It needs Go 1.27
+  on the server, which xbin's own is; with an older Go in `/usr/local/go` the tile runs as before and refuses such keys,
+  saying why.
+
+- **Private repositories over ssh: a host's small elliptic-curve keys are asked for last**
+  ([imported-tiles.md](imported-tiles.md), Private repositories, Host keys). A sign-in that uses an ssh key asks a host for
+  the best key it knows of it: post-quantum, then RSA of 2048 bits or more, then the elliptic curves. ssh itself prefers
+  Ed25519. It is an order and refuses nothing, and nobody has to do anything: a host known by its Ed25519 key alone goes on
+  with that one, and so does one that has changed its RSA key since and kept the Ed25519 one. xbind's log then names the
+  sign-in, and `bx import hostkey <id>` shows both sets to compare.
+
 **Files and databases**
 
 - **A power cut costs a SQLite database less** ([resources.md](/docs/resources.md) §Encryption at rest). A volume is

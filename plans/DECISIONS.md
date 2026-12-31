@@ -2988,3 +2988,27 @@ here: cut from the old end, never reword.
     would only blur this test.
   - **The judge's second start comes later**. After a first cut half of the sessions that go on from it are ten minutes later, as a server needs some time until it has its power back and is up, the others at once, as after a kill. A time that a program gives to a file is recorded and is in the journal like all that is done to files.
     Before that no program that goes by the times of files could be seen to fail there. Its two known wrong cures are tried without an undo log, which would put everything right before they get to do their harm. And it finishes a volume that was left half made as xbind does: no key is removed.
+- **D463 SSH: post-quantum keys and host keys beside the old ones, and nobody is refused (2026-12-31).** The US statement of 2026-12-30 names Ed25519 and P-256. The `sandbox-terminal` tile
+  (v22) takes `ssh-mldsa44-ed25519`, OpenSSH 10.6's type, and recommends it, RSA 3072 for an older ssh; it has a second host key of that type; a git host's own key is asked for
+  post-quantum first, then RSA, the small curves last. When the old ways end is the owner's to say.
+  - *Only the type OpenSSH has.* x/crypto also knows plain `ssh-mldsa-44/65/87`, another draft that no ssh of people's has.
+  - *x/crypto v0.60.0*, which xbind has already. It asks for go 1.26.0, as v0.57.0 did, so the tile's go line stays. The type is in it only when Go is 1.27 or later; built with 1.26 the tile
+    runs without it, and says so to whoever pastes such a key. Against: raising the go line to 1.27, which every terminal and every server with a Go of its own would feel for one tile.
+  - *The Ed25519 host key stays.* A client asks for the type it knows a host by. Tried with OpenSSH 7.9 to 10.0, PuTTY 0.73 to 0.83 and Dropbear against v21 and v22: the same logins, nothing said.
+    Where the second key can't be had (an older Go, a vault that fails) the tile serves with the first, for a login matters more.
+  - *A client that came by the Ed25519 host key is told both* (`hostkeys-00@openssh.com`, draft-ietf-sshm-hostkey-update, as sshd does). Without that nobody would ever know the second, and the first could never go.
+    Only OpenSSH is told: sshd keeps the message from Tera Term up to TTSSH 2.72, which can't take it; PuTTY and Dropbear ignored it. One that came by the second is *not* told: OpenSSH would add the Ed25519
+    key and ask for that from then on, its own order (10.6 has the new type last). Who wants the post-quantum one checked today writes `HostKeyAlgorithms ssh-mldsa44-ed25519` for the host into `~/.ssh/config`; the docs
+    have it. Against: telling people to take the host out of `known_hosts` and put the new line in, which does the same by hand.
+  - *The key exchanges*: the library's own list without the group hashed with SHA-1. Every client that knows an Ed25519 host key, the only one the tile had, has a better one.
+  - *A git host is asked for its best key first, and that refuses nobody.* Post-quantum, then RSA of 2048 bits or more, the small curves last. Somebody who has broken the Ed25519 key can still say that the host has no
+    other, so this alone protects against nothing yet; it is the order for the day the small curves are refused. `HostKeyAlgorithms` alone would have broken hosts. ssh stops looking at known_hosts once it is set, so
+    only types the sign-in has a key of come first, all others after them; a host known by one type is left to ssh. And no ssh starts with a name it doesn't know, whether plain, after `+` or after `^` (tried: 7.9, 8.0,
+    8.2, 8.9, 9.2, 9.6, 10.0); `^` itself is unknown before 8.1. So the names are what this server's own ssh prints (`ssh -G`), asked for at each run: 33 ms in the sandbox. Against: keeping the answer (an ssh that is
+    replaced by an older one would fail every fetch until xbind starts again).
+  - *A host that has changed the key asked for first and kept another* (github did, its RSA key, in March 2023) goes on: the refused run is run once more in ssh's own order, and the log names the sign-in. Against:
+    stopping its imports, as the first version did. They went on before, and stopping keeps nobody out who could not also leave the better key unmentioned.
+  - *Runs with the account's own `~/.ssh`* stay as the admin set them up.
+  - *The list of registered keys ends at 900 KB.* It is one kv value of at most 1 MiB, and `PUT /kv` cuts off what is longer without a word; a post-quantum key takes 2 KB of it.
+  - *What refusing would take*, for the day the owner names: keys of people, a warning at the login first (`GET /keys?all=1` and "Everyone's keys" say who has which; security keys, `sk-…`, have no post-quantum type to go to); the Ed25519
+    host key, an RSA one beside it for clients older than 10.6, and a year of logins in which clients learn; X25519 and P-256 alone in the key exchange, one line and nobody lost (every client tried goes to P-384); a git host's small curves, where a better key is known: `HostKeyAlgorithms` with that type alone and no second run, two lines. Hosts that then stop: those that gave up or changed their better key, until somebody trusts the new ones (one command); for sign-ins that know nothing better, a list first.
