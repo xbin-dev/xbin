@@ -85,7 +85,8 @@ func slowBuffer(t *testing.T, size int) ([]byte, *slowFile) {
 // it is begun anew. If it were shorter then, the kernel, which isn't told,
 // would learn the new length from that look, and make zeros of what lies behind
 // it in its own memory, also of what the write has put there and gocryptfs
-// hasn't got yet. So the journal stays as long as it was.
+// hasn't got yet. So the journal stays as long as it was, up to the end of its
+// last block of 4,096 bytes.
 func TestJournalUsedAgainWhileOthersLook(t *testing.T) { journalUsedAgain(t, false) }
 
 // The same, and the journal is closed and opened again in between, as when one
@@ -161,8 +162,8 @@ func journalUsedAgain(t *testing.T, again bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 516+page+4 { // as long as it was after its first use
-		t.Fatalf("the journal has %d bytes, not %d", len(got), 516+page+4)
+	if len(got) != endOfBlock(516+page+4) { // as long as it was after its first use
+		t.Fatalf("the journal has %d bytes, not %d", len(got), endOfBlock(516+page+4))
 	}
 	if n := bytes.Count(got[516:516+page], []byte("p")); n != page {
 		first := 516 + bytes.IndexFunc(got[516:], func(r rune) bool { return r != 'p' })
@@ -170,12 +171,16 @@ func journalUsedAgain(t *testing.T, again bool) {
 	}
 }
 
+// endOfBlock is where the block ends that the last of size bytes is in.
+func endOfBlock(size int) int { return (size + 4095) / 4096 * 4096 }
+
 // What others have of a journal that gocryptfs has emptied by itself, through
-// the kernel: for all of them it is as long as it was, with zeros where its
-// bytes were, until a program gives it another length. So the kernel, which
-// keeps the length and the pages of a file in its own memory, never hears of a
-// length that no program made. And it is so on the disk: nothing changes when
-// the last one closes the file, or with the next mount.
+// the kernel: for all of them it is as long as it was, up to the end of its last
+// block, with zeros where its bytes were, until a program gives it another
+// length. So the kernel, which keeps the length and the pages of a file in its
+// own memory, never hears of one that is shorter than a program made it. And it
+// is so on the disk: nothing changes when the last one closes the file, or with
+// the next mount.
 func TestJournalThatWasEmptiedIsAsLongForAll(t *testing.T) {
 	v := newKillable(t)
 	mnt, _ := v.mount()
@@ -203,7 +208,7 @@ func TestJournalThatWasEmptiedIsAsLongForAll(t *testing.T) {
 	write(bytes.Repeat([]byte("o"), page), 516)
 	write([]byte("sum."), 516+page)
 	write([]byte{0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7, 0, 0, 0, 1}, 0)
-	const was = 516 + page + 4
+	was := endOfBlock(516 + page + 4)
 	write(head, 0) // the second use: gocryptfs empties it here
 	want := append(bytes.Clone(head), make([]byte, was-len(head))...)
 
@@ -236,7 +241,7 @@ func TestJournalThatWasEmptiedIsAsLongForAll(t *testing.T) {
 	}
 	defer g.Close()
 	n, err = size(g.Stat())
-	if long("opened later", n, err); n != was {
+	if long("opened later", n, err); n != int64(was) {
 		return // (a file that is shorter can't be mapped as far)
 	}
 	n, err = g.Seek(0, io.SeekEnd)
@@ -257,9 +262,9 @@ func TestJournalThatWasEmptiedIsAsLongForAll(t *testing.T) {
 		t.Error(err)
 	} else {
 		var from, done int64
-		for err == nil && done < was {
+		for err == nil && done < int64(was) {
 			var k int
-			if k, err = unix.CopyFileRange(int(g.Fd()), &from, int(c.Fd()), nil, int(was-done), 0); k == 0 {
+			if k, err = unix.CopyFileRange(int(g.Fd()), &from, int(c.Fd()), nil, was-int(done), 0); k == 0 {
 				break
 			}
 			done += int64(k)
@@ -312,7 +317,7 @@ func TestJournalThatWasEmptiedIsAsLongForAll(t *testing.T) {
 	write(head, 0)
 	write([]byte{0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7, 0, 0, 0, 1}, 0)
 	write(make([]byte, 28), 0)
-	want = make([]byte, 5000)
+	want = make([]byte, endOfBlock(5000))
 	f.Close()
 	g.Close()
 	a.Close()
