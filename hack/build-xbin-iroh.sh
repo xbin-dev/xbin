@@ -8,6 +8,9 @@
 # Rust under qemu emulation would take hours.
 #
 #   hack/build-xbin-iroh.sh [dest-dir]   # default ./bin → <dest>/xbin-iroh
+#   hack/build-xbin-iroh.sh --at <rev> <dest-dir>   # the crate as it was at a tag or
+#                                        # commit: an app of that time for the tunnel's
+#                                        # tests (XBIN_IROH_PHONE_TEST)
 #   hack/build-xbin-iroh.sh --test       # cargo fmt --check, clippy, test (make sidecar-check)
 #   hack/build-xbin-iroh.sh --deny       # cargo deny: advisories + licences (make release)
 #
@@ -24,10 +27,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CRATE="$ROOT/sidecar/xbin-iroh"
 
 MODE=build
+AT=""
 case "${1:-}" in
+  --at) AT="${2:?--at needs a tag or commit}"; shift 2; : "${1:?--at needs a directory of its own}" ;;
   --test) MODE="test"; shift ;;
   --deny) MODE="deny"; shift ;;
-  -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
 esac
 DEST="${1:-./bin}"
 
@@ -52,8 +57,13 @@ esac
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
 mkdir -p "$ctx/src"
-# the crate, minus a local target/
-tar -C "$CRATE" --exclude=./target -cf - . | tar -C "$ctx/src" -xf -
+if [ -n "$AT" ]; then
+  git -C "$ROOT" archive "$AT:sidecar/xbin-iroh" > "$ctx/src.tar"
+  tar -C "$ctx/src" -xf "$ctx/src.tar"
+else
+  # the crate, minus a local target/
+  tar -C "$CRATE" --exclude=./target -cf - . | tar -C "$ctx/src" -xf -
+fi
 
 cat > "$ctx/Dockerfile" <<EOF
 FROM ${BUILDER} AS base

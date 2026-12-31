@@ -26,12 +26,19 @@
 //     release is (-tags xbin_iroh): it runs from a sealed memfd, confined,
 //     and a phone pairs and signs in through it.
 //
+// Every test also reads which key exchange the phone's connections have:
+// the post-quantum one, X25519MLKEM768.
+//
 // Needs unprivileged user namespaces and the rootfs (xbindtest.Require),
 // and bin/xbin-iroh (hack/build-xbin-iroh.sh bin, or make helpers
 // HELPERS=iroh; XBIN_IROH_TEST names another): every test skips saying
-// so without it. TestTunnelCustomRelay also needs iroh-relay 1.4.x
+// so without it. TestTunnelCustomRelay also needs iroh-relay
 // (XBIN_IROH_RELAY_TEST, else bin/iroh-relay, else PATH: iroh's GitHub
-// releases, iroh-relay-v1.4.1-x86_64-unknown-linux-musl).
+// releases, iroh-relay-v1.7.0-x86_64-unknown-linux-musl).
+//
+// The phones run the same binary, or XBIN_IROH_PHONE_TEST: one built from an
+// earlier release (hack/build-xbin-iroh.sh --at v0.3.111 <dir>) makes every
+// test's phone an app of that time, whose connections have X25519 alone.
 //
 //	go test -tags=integration -count=1 ./test/apptunnel/
 //
@@ -99,6 +106,45 @@ func irohBin(t *testing.T) string {
 	return p
 }
 
+// phoneBin is what the phones run: XBIN_IROH_PHONE_TEST, else the sidecar's.
+func phoneBin(t *testing.T, sidecar string) string {
+	t.Helper()
+	p := os.Getenv("XBIN_IROH_PHONE_TEST")
+	if p == "" {
+		return sidecar
+	}
+	if !executable(p) {
+		t.Fatalf("XBIN_IROH_PHONE_TEST: no executable at %s", p)
+	}
+	return p
+}
+
+// postQuantum reports an xbin-iroh whose iroh has the post-quantum key
+// exchange: 1.7 is the first (its version reads "0.1.0+iroh1.7.0").
+func postQuantum(t *testing.T, bin string) bool {
+	t.Helper()
+	out, err := exec.Command(bin, "version").Output()
+	_, v, ok := strings.Cut(string(out), "+iroh")
+	var major, minor int
+	if _, serr := fmt.Sscanf(v, "%d.%d", &major, &minor); err != nil || !ok || serr != nil {
+		t.Fatalf("%s version: %q %v %v", bin, out, err, serr)
+	}
+	return major > 1 || minor >= 7
+}
+
+// keyExchange is what the connections of a phone running phone have with a
+// sidecar: empty when the sidecar is one from before, which doesn't say.
+func keyExchange(t *testing.T, sidecar, phone string) string {
+	t.Helper()
+	switch {
+	case !postQuantum(t, sidecar):
+		return ""
+	case !postQuantum(t, phone):
+		return "X25519"
+	}
+	return wire.PostQuantum
+}
+
 // relayBin is iroh-relay: XBIN_IROH_RELAY_TEST, else bin/iroh-relay, else
 // PATH's.
 func relayBin(t *testing.T) string {
@@ -110,7 +156,7 @@ func relayBin(t *testing.T) string {
 		}
 	}
 	if p == "" || !executable(p) {
-		t.Skip("no iroh-relay (XBIN_IROH_RELAY_TEST, bin/iroh-relay or PATH): iroh's GitHub releases, iroh-relay-v1.4.1-x86_64-unknown-linux-musl")
+		t.Skip("no iroh-relay (XBIN_IROH_RELAY_TEST, bin/iroh-relay or PATH): iroh's GitHub releases, iroh-relay-v1.7.0-x86_64-unknown-linux-musl")
 	}
 	return p
 }
@@ -141,15 +187,17 @@ type rig struct {
 	t    *testing.T
 	d    *xbindtest.Daemon
 	iroh string // the client binary phones run
+	kx   string // the key exchange their connections must have
 	log  *logs
 }
 
-// start boots an xbind (owner auth on) running the sidecar env names, with
-// bob and carol.
+// start boots an xbind (owner auth on) running the sidecar env names (iroh),
+// with bob and carol.
 func start(t *testing.T, a *xbindtest.Assets, iroh string, env ...string) *rig {
 	t.Helper()
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Env: env})
-	r := &rig{t: t, d: d, iroh: iroh, log: newLogs(t, "the phones' iroh clients")}
+	phone := phoneBin(t, iroh)
+	r := &rig{t: t, d: d, iroh: phone, kx: keyExchange(t, iroh, phone), log: newLogs(t, "the phones' iroh clients")}
 	d.AddUser(t, "bob", pwBob, "user", nil)
 	d.AddUser(t, "carol", pwCarol, "user", nil)
 	return r
@@ -164,9 +212,9 @@ type view struct {
 	Relay                                         struct{ Mode, URL, TokenHint string }
 	Devices                                       struct{ Total, TunnelPaired, Classic, Connected, Synced int }
 	Conns                                         []struct {
-		Endpoint, Path string
-		Conn           uint64
-		RttMs          int
+		Endpoint, Path, KeyExchange string
+		Conn                        uint64
+		RttMs                       int
 	}
 	LockedOut *int
 }
@@ -416,6 +464,26 @@ func (ph *phone) current() string {
 	return ""
 }
 
+// checkKeyExchange fails unless the phone's connections (its tunnel's, and
+// its pairing's until that idles out) have the key exchange both ends know.
+func (ph *phone) checkKeyExchange() {
+	t := ph.r.t
+	t.Helper()
+	xbindtest.Eventually(t, wait, "the phone's connection listed", func() (bool, string) {
+		n, v := 0, ph.r.view()
+		for _, c := range v.Conns {
+			if c.Endpoint != ph.dev.EndpointHex() {
+				continue
+			}
+			if n++; c.KeyExchange != ph.r.kx {
+				t.Fatalf("the phone's connection has the key exchange %q, not %q: %+v", c.KeyExchange, ph.r.kx, c)
+			}
+		}
+		return n > 0, fmt.Sprintf("%+v", v.Conns)
+	})
+	t.Logf("key exchange of the phone's connections: %q", ph.r.kx)
+}
+
 // closes reports a connection closed by the far side within the wait (not
 // a timeout).
 func closes(c net.Conn) error {
@@ -546,6 +614,7 @@ func TestTunnel(t *testing.T) {
 		}
 		return ok, fmt.Sprintf("%+v", v)
 	})
+	ph1.checkKeyExchange()
 
 	// a WebSocket through the tunnel: /ws/events hears an event a direct
 	// request caused
@@ -768,6 +837,7 @@ func TestTunnelCustomRelay(t *testing.T) {
 	if id := ph.current(); id != e.DeviceID {
 		t.Fatalf("over the relay, the current device is %q", id)
 	}
+	ph.checkKeyExchange()
 	var cc devclient.ClientConfig
 	if err := ph.do("GET", "/api/xbin/app-tunnel/client", nil, &cc); err != nil || strings.TrimSuffix(cc.Relay.URL, "/") != url || cc.Relay.Token != token {
 		t.Fatalf("GET /app-tunnel/client through the relay: %+v %v", cc, err)
@@ -820,9 +890,11 @@ func TestTunnelEmbedded(t *testing.T) {
 	}
 	bob := r.d.Login(t, "bob", pwBob)
 	p, e := r.enroll(bob, "Bob's iPhone")
-	if id := r.connect(p, e, nil).current(); id != e.DeviceID {
+	ph := r.connect(p, e, nil)
+	if id := ph.current(); id != e.DeviceID {
 		t.Fatalf("through the embedded sidecar, the current device is %q", id)
 	}
+	ph.checkKeyExchange()
 }
 
 // buildEmbedded is a's binaries with xbind rebuilt as `make build` builds
