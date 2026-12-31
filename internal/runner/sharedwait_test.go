@@ -125,6 +125,26 @@ func TestNobodyWaitsInVain(t *testing.T) {
 	}
 }
 
+// Every build that runs asks for room.
+func TestABuildAsksForRoom(t *testing.T) {
+	plainGo(t)
+	was := buildTurns
+	defer func() { buildTurns = was }()
+	turns, asked := struct{ all, heavy chan struct{} }{make(chan struct{}, 4), make(chan struct{}, 1)}, 0
+	buildTurns = func() struct{ all, heavy chan struct{} } { asked++; return turns }
+	r := tilesThatRequire(t, map[string]string{"x": "", "y": "\nrequire example.com/y v1.0.0\n"})
+	for i, name := range []string{"x", "y"} {
+		_, mod := goCaches(r.Root, "apps/"+name)
+		putIn(t, mod, "../mod", "") // where its modules belong: no build gets as far as its sandbox, here is none
+		if _, err := r.build(r.tile(t, name)); err == nil || asked != i+1 {
+			t.Errorf("apps/%s: %v, room was asked for %d times", name, err, asked-i)
+		}
+	}
+	if len(turns.all)+len(turns.heavy) != 0 {
+		t.Error("a build that is over still has its room")
+	}
+}
+
 // Builds take turns by the machine's memory, and heavy ones the room of three.
 func TestBuildRoom(t *testing.T) {
 	was := buildTurns
