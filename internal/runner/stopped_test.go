@@ -217,3 +217,24 @@ func TestStoppedDuringARestart(t *testing.T) {
 		g.down("disabled")
 	}
 }
+
+// A newer version didn't start, and the one before it served on until its tile
+// was stopped: for a reset, a seal, a disable. That it didn't start then is no
+// answer for good: the next request starts it again, as after an idle stop.
+func TestAStopEndsAnOldFailure(t *testing.T) {
+	c := &registry.Component{Path: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
+	r, f, _ := newSeamRunner(t, c)
+	if got := answer(r.Ensure(t.Context(), c)); got != "g1" {
+		t.Fatal(got)
+	}
+	f.failNext("health", "apps/x", "main", 1)
+	r.Changed(c)
+	settle(t, r, f)
+	if got := statusOf(r, "apps/x"); !strings.HasPrefix(got, "healthy g2 · ") {
+		t.Fatalf("the status: %s", got)
+	}
+	r.Stop("apps/x")
+	if got := answer(r.Ensure(t.Context(), c)); got != "g3" {
+		t.Errorf("the next request is answered %s", got)
+	}
+}

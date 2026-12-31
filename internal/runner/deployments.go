@@ -526,6 +526,9 @@ func (r *Runner) takeDown(s *state) (insts []*instance) {
 	resetRetryLocked(s)                // retry.go: a stopped backend isn't started by a timer
 	s.notHad = nil                     // …nor does it wait for its volumes
 	cur := s.setCurLocked(nil)
+	if cur != nil && !s.building {
+		s.dirty = true // its next request starts it, whatever became of a version since (a build under way says so itself)
+	}
 	s.wakeLocked()
 	s.mu.Unlock()
 	r.tog.leave(s)
