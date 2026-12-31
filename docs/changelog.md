@@ -145,6 +145,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   as ever ([auth.md](auth.md#device-login-the-native-app), [protocol/devices.md](protocol/devices.md),
   [compat.md](compat.md)).
 
+- **The app tunnel's encryption is post-quantum** ([app-tunnel.md](app-tunnel.md) → What protects
+  the traffic). The keys of a connection between the xbin app and xbind are made with X25519 and
+  ML-KEM-768 together now (`X25519MLKEM768`, RFC 10024): somebody who records the traffic today,
+  the relay's operator included, can't read it with a quantum computer one day. It needs both
+  ends: this xbind and an app built after it (iroh 1.7.0 in `xbin-iroh`, IrohLib 2.0.0 in the
+  app). Until a phone has that app it goes on as before, with X25519. **Nobody pairs again**, and
+  no setting changes. `bx app tunnel` counts the open connections with it and without, `GET
+  /app-tunnel` has `keyExchange` at each of its `conns`, and xbind's log names the endpoint of
+  a device without it, once a day.
+  **If you run a relay of your own**, update `iroh-relay` to 1.7.0 or later when it suits you: the
+  same configuration file works, and an older one keeps working. The content is as safe with an
+  old one; its access token and who talks to whom are what the new one protects better. Only
+  behind a proxy that ends TLS and speaks TLS to the relay again may the new one need a line
+  more, `relay_urls` ([app-tunnel.md](app-tunnel.md) → Running your own relay).
+
 **Files and databases**
 
 - **A power cut costs a SQLite database less** ([resources.md](/docs/resources.md) §Encryption at rest). A volume is
