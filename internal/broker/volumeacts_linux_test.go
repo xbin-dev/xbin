@@ -62,7 +62,8 @@ func blocks(n int) []byte {
 
 // damage makes block of the file of n blocks in cipher, a volume's ciphertext,
 // one that doesn't decrypt, and the folder that holds the file of m blocks one
-// that can't be listed.
+// that can't be listed: a folder of an older release's, whose key is nowhere
+// else (hack/gocryptfs-patches/0005 keeps it a second time).
 func damage(t *testing.T, cipher string, n, block, m int) {
 	t.Helper()
 	const head, sealed = 18, backup.BlockSize + 32
@@ -86,7 +87,9 @@ func damage(t *testing.T, cipher string, n, block, m int) {
 			return errors.Join(err, f.Close())
 		case int64(head + m*sealed):
 			done++
-			iv := filepath.Join(filepath.Dir(p), "gocryptfs.diriv") // (read-only)
+			dir := filepath.Dir(p)
+			_ = unix.Removexattr(dir, "user.xbin.diriv")
+			iv := filepath.Join(dir, "gocryptfs.diriv") // (read-only)
 			return errors.Join(os.Remove(iv), os.WriteFile(iv, nil, 0o400))
 		}
 		return nil
