@@ -101,12 +101,12 @@ func (b *Broker) volumeOwnerOf(dirKey string) volumeOwner {
 	return volumeOwner{words: dirKey}
 }
 
-// file is what may be said of the file at path.
+// file is what may be said of the file at path ("": it is about them all).
 func (v *volumeTrouble) file(path string) string {
-	if !v.named {
+	if !v.named || path == "" {
 		return v.res
 	}
-	return v.res + "/" + strings.TrimPrefix(path, "/") // (the volume itself is "/")
+	return v.res + "/" + strings.TrimPrefix(path, "/") // (its top folder is "/")
 }
 
 // printable is a name for a line of text: any program may have made it.

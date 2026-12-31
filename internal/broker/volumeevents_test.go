@@ -73,8 +73,8 @@ func TestUnreadableFileAlert(t *testing.T) {
 		{partition("main"), []resenc.Event{{Kind: "empty", Path: "her diary.db"}}, "", "", "", []string{"SQLite puts it right"}},
 		// whose it is can't be said: it could be a person's
 		{"apps~gone", lost("her diary.txt"), "A file of apps~gone can't be read (resource db)." + whole, "", "", []string{"of=apps~gone file=db"}},
-		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x-journal"}, {Kind: "left", Path: "y"}}, "", "", "",
-			[]string{"SQLite puts it right", "are back", "its gocryptfs says: left"}},
+		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x-journal"}, {Kind: "turned", Path: "y"}, {Kind: "turned"}}, "", "", "",
+			[]string{"SQLite puts it right", "are back", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
 	} {
 		b := testBroker(t)
 		if err := b.notePartitionNS(nsID{scope: "apps/calendar", dep: "main", pkey: ada}, nsPartition{User: "ada", UID: strings.TrimPrefix(ada, "u-")}); err != nil {
