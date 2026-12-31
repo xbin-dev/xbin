@@ -119,7 +119,7 @@ const (
 // lasts, its other tiles with it.
 func (r *Runner) forWantOfMemory(c *registry.Component, short error) {
 	slog.Warn("go build: too little memory to build a tile with this Go; it goes on with the program that it has, and is built at a start that finds enough", "component", c.Path, "why", short)
-	r.sayAsItWas(c, "this tile goes on with the program that an older Go made, until a start finds the memory to build it", short.Error())
+	r.sayAsItWas(c, "this tile goes on with the program that another Go made, until a start finds the memory to build it", short.Error())
 }
 
 // spares reports, for forWantOfMemory, whether the last build of c's work tree
