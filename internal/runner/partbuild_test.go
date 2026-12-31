@@ -93,7 +93,18 @@ func TestPartitionBuildOnce(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	time.Sleep(20 * time.Millisecond) // the others reach the shared build meanwhile
+	waitFor(t, "all of them to be building", func() bool {
+		building := 0
+		for _, s := range append(w.r.partStates("apps/x"), w.r.state("apps/x")) {
+			s.mu.Lock()
+			if s.building && s.phase == "compile" {
+				building++
+			}
+			s.mu.Unlock()
+		}
+		return building == n+1
+	})
+	time.Sleep(20 * time.Millisecond) // the last steps to the shared build
 	w.f.releaseBuild()
 	wg.Wait()
 	for i, g := range got {
@@ -133,6 +144,12 @@ func TestPartitionBuildOnce(t *testing.T) {
 		t.Errorf("a request after the restarts built again: %q", log)
 	}
 	moved("a restart", func() error { return w.r.Restart(ctx, w.c, util.MainDeployment, nil) }, 3)
+	waitFor(t, "the last of its restarts to be counted out", func() bool { // (a moment after its version serves)
+		builds := &w.r.parts.builds
+		builds.mu.Lock()
+		defer builds.mu.Unlock()
+		return builds.waves["apps/x"] == 0
+	})
 
 	w.r.StopPartition("apps/x", "main", "user:p0")
 	w.f.takeLog()

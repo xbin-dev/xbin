@@ -8,12 +8,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -54,9 +54,9 @@ func starting(t *testing.T, b *Broker, tile, dep, root string) (*registry.Compon
 }
 
 // covers D440 D127n — a pinned main starts a version that declares more: it is
-// started with those resources, made and mounted first, and its own calls
-// reach them, while the version that runs, everybody else and the registry
-// see what they saw.
+// started with those resources, its volumes made and mounted before that, and
+// its own calls reach them, while the version that runs, everybody else and the
+// registry see what they saw.
 func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 	b, f := newNSBroker(t)
 	log := nsFakeVolumes(t, b)
@@ -74,10 +74,15 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareStart: %v", err)
 	}
+	if log() != "" {
+		t.Errorf("preparing the start mounted:\n%s", log())
+	}
+	hold := startOf(t, b, fxCalendar, v, "", "")
+	defer hold.Release()
 	mount := func(name string) string {
 		return filepath.Join(b.Reg.Root, ".xbin", "resenc", "apps~calendar", name)
 	}
-	env, remap := b.DeploymentEnv(v, util.MainDeployment)
+	env := b.DeploymentEnv(v, util.MainDeployment)
 	got := nsEnv(env)
 	for k, want := range map[string]string{
 		"XBIN_RES_DB": filepath.Join(mount("db"), "db.sqlite"), "XBIN_RES_EVENTS": "res:apps/calendar/events",
@@ -88,12 +93,9 @@ func TestStartingVersionHasWhatItDeclares(t *testing.T) {
 			t.Errorf("the starting version's %s = %q, want %q", k, got[k], want)
 		}
 	}
-	if remap != nil {
-		t.Errorf("main's remap %v, want none: every path at itself", remap)
-	}
-	for _, name := range []string{"extra", "dir", "shots"} {
-		if !strings.Contains(log(), " "+mount(name)+"\n") {
-			t.Errorf("%s wasn't mounted before the start:\n%s", name, log())
+	for _, name := range []string{"db", "extra", "dir"} { // (shots is a blob: mounted at its first write)
+		if _, bound := hold.Binds[mount(name)]; !bound || !strings.Contains(log(), "mount "+filepath.Join(b.Reg.Root, "data", "resources-enc", "apps~calendar", name)+"\n") {
+			t.Errorf("the start doesn't have %s, mounted: %v\n%s", name, hold.Binds, log())
 		}
 	}
 
@@ -261,11 +263,13 @@ func TestStartingVersionBesideThePrimary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, remap := b.DeploymentEnv(v, "dev")
+	hold := startOf(t, b, fxCalendar, v, "dev", "")
+	defer hold.Release()
+	env := b.DeploymentEnv(v, "dev")
 	canon := filepath.Join(b.Reg.Root, ".xbin", "resenc", "apps~calendar", "extra")
 	own := filepath.Join(b.Reg.Root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs", "extra")
-	if nsEnv(env)["XBIN_RES_EXTRA"] != filepath.Join(canon, "extra.sqlite") || remap[canon].Src != own {
-		t.Errorf("dev's extra: env %v, remap %v; want the same path, bound from dev's own volume", env, remap)
+	if nsEnv(env)["XBIN_RES_EXTRA"] != filepath.Join(canon, "extra.sqlite") || hold.Binds[canon].Src != own {
+		t.Errorf("dev's extra: env %v, has %v; want the same path, bound from dev's own volume", env, hold.Binds)
 	}
 	if c, body := nsKV(t, b, "PUT", p, "res:apps/calendar/notes/k", "v"); c != 200 {
 		t.Errorf("dev's new kv: %d %s", c, body)
@@ -464,9 +468,13 @@ func TestStartTakesNoVolumeFromTheRunningVersion(t *testing.T) {
 				runs := version(t, fxCalendar, declares(-1), names)
 				f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: runs, dep: runs})
 				b.Provision()
-				if why := b.deploymentHoldReason(fxCalendar, dep); why != "" { // dev's volumes mount at their first use
-					t.Fatal(why)
-				}
+				running, _ := starting(t, b, fxCalendar, map[bool]string{true: "", false: dep}[dep == util.MainDeployment], runs)
+				startOf(t, b, fxCalendar, running, dep, "").Release() // it ran: its volumes were made, and recorded as its
+				b.eachMainVolume(func(scope, typ string, k resKeys) {
+					if kk, err := b.resKeys(resTarget{Scope: scope, Name: k.Name}, dep); err == nil && typ == "blob" && scope == fxCalendar {
+						usedAs(t, b, kk, scope, typ) // …and its blobs were written
+					}
+				})
 				for i, c := range changes {
 					what := c.was + " to " + c.now
 					k, err := b.resKeys(resTarget{Scope: fxCalendar, Name: names[i]}, dep)
@@ -474,7 +482,7 @@ func TestStartTakesNoVolumeFromTheRunningVersion(t *testing.T) {
 						t.Fatal(err)
 					}
 					if c.had {
-						if err := b.noteVolumeType(k, fxCalendar, "sqlite"); err != nil {
+						if err := b.noteVolumeType(k, fxCalendar, "sqlite", false); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -511,7 +519,7 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 		util.MainDeployment: version(t, fxShop, "", nil), "dev": version(t, fxShop, `"extra":{"type":"sqlite"}`, []string{"extra"})})
 	b.Provision()
 	for _, at := range [][2]string{{fxCalendar, util.MainDeployment}, {fxShop, util.MainDeployment}, {fxShop, "dev"}} {
-		if why := b.deploymentHoldReason(at[0], at[1]); why != "" {
+		if why := b.holdReasonIn(at[0], at[1], ""); why != "" {
 			t.Errorf("%s+%s, unsealed: %s", at[0], at[1], why)
 		}
 	}
@@ -519,8 +527,9 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 		t.Errorf("a sandbox of the pinned main: %v", err)
 	}
 
+	var mu sync.Mutex // (all at once)
 	var stopped []string
-	b.StopBackend = func(tile string) { stopped = append(stopped, tile) }
+	b.StopBackend = func(tile string) { mu.Lock(); defer mu.Unlock(); stopped = append(stopped, tile) }
 	b.barrier.Seal()
 	if err := b.SealResources(); err != nil {
 		t.Fatal(err)
@@ -529,14 +538,14 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 		t.Errorf("the seal stopped %v, want the pinned main and the tile whose dev has a database among them", stopped)
 	}
 	for at, res := range map[[2]string]string{{fxCalendar, util.MainDeployment}: "res:apps/calendar/db", {fxShop, "dev"}: "res:apps/shop/extra", {fxShop, util.MainDeployment}: ""} {
-		if why := b.deploymentHoldReason(at[0], at[1]); (why == "") != (res == "") || !strings.Contains(why, res) || res != "" && !strings.Contains(why, "the vault is sealed") {
+		if why := b.holdReasonIn(at[0], at[1], ""); (why == "") != (res == "") || !strings.Contains(why, res) || res != "" && !strings.Contains(why, "the vault is sealed") {
 			t.Errorf("%s+%s, sealed: %q, want it held for %q", at[0], at[1], why, res)
 		}
 	}
 
 	// main isn't the primary: by its own code, not the primary's
 	f.set(t, b, fxCalendar, "dev", map[string]string{util.MainDeployment: none, "dev": uses})
-	if why := b.deploymentHoldReason(fxCalendar, util.MainDeployment); why != "" {
+	if why := b.holdReasonIn(fxCalendar, util.MainDeployment, ""); why != "" {
 		t.Errorf("main, whose code uses none, beside a primary that does: %q", why)
 	}
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: ""})
@@ -545,8 +554,8 @@ func TestHoldFollowsTheCodeThatRuns(t *testing.T) {
 	}
 }
 
-// covers D440 PD-48 — a person's volume that only the pinned code uses is
-// mounted for a start, and let go when the start is turned away.
+// covers D440 PD-48 — a person's volume that only the pinned code uses is hers
+// when she starts, and goes with her instance when xbind puts that out.
 func TestPinnedCodesPersonVolumes(t *testing.T) {
 	w := partFx(t)
 	b := w.b
@@ -571,22 +580,19 @@ func TestPinnedCodesPersonVolumes(t *testing.T) {
 	if why := b.PartitionEncryptionHoldReason("apps/docs", util.MainDeployment, "user:alice"); why != "" {
 		t.Fatalf("alice may not start: %q", why)
 	}
+	v, _ := starting(t, b, "apps/docs", "", root)
+	h := startOf(t, b, "apps/docs", v, util.MainDeployment, "user:alice")
 	k, err := b.resKeysIn(resTarget{Scope: "apps/docs", Name: "notes"}, util.MainDeployment, util.PartitionKey("alice", "uid-alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mounted := func() bool {
-		return slices.ContainsFunc(b.resenc.Mounts(), func(m resenc.Mount) bool { return m.ScopeKey == k.DirKey && m.Name == k.Name })
+	if h.Binds[b.fsResPath("apps/docs", "notes", false)].Src != b.resMount(k, false) || !b.resenc.Mounted(k.DirKey, k.Name) {
+		t.Fatalf("alice's notes, which the pinned code uses, aren't hers: %v", h.Binds)
 	}
-	if !mounted() {
-		t.Fatalf("alice's notes, which the pinned code uses, aren't mounted: %v", b.resenc.Mounts())
-	}
-	prev := partitionRunningSeam
-	t.Cleanup(func() { partitionRunningSeam = prev })
-	partitionRunningSeam = func(*Broker, string, string, string) bool { return false }
+	h.Release()
 	b.IdlePartitionVolumes("apps/docs", "", "user:alice")
-	b.reapIdlePartitions(time.Now())
-	if mounted() {
-		t.Error("alice's notes stay mounted after her start was turned away")
+	b.resenc.CloseIdle(time.Now())
+	if b.resenc.Mounted(k.DirKey, k.Name) {
+		t.Error("alice's notes stay mounted after her instance was put out")
 	}
 }

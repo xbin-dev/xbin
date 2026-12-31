@@ -1,9 +1,7 @@
 package broker
 
 import (
-	"crypto/sha256"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -218,57 +216,20 @@ func TestPartitionLeftovers(t *testing.T) {
 
 // covers PD-48 T18 C7 — the runner's binds of a person's partition through
 // the real hooks, in the runner's order (plans/partitions/03 §B.4): the
-// identity plane's PartitionIdent, the data plane's encryption hold (which
-// mounts), its PartitionEnv, then the runner's dataBinds
+// identity plane's PartitionIdent, the data plane's encryption hold, its
+// HoldVolumes (which mounts), its PartitionEnv, then the runner's dataBinds
 // (partitionBindsFor, sharedResources): the partitioned filesystem and
 // sqlite bind from the person's own volumes at the canonical paths, the
 // shared sqlite from today's volume at its own path read-write, the "read"
 // filesystem read-only. Real gocryptfs mounts: skipped without FUSE.
 func TestPartitionBindsThroughHooks(t *testing.T) {
-	bin, err := filepath.Abs(filepath.Join("..", "..", "bin", "gocryptfs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v := os.Getenv("XBIN_GOCRYPTFS"); v != "" {
-		bin = v
-	}
-	if _, err := os.Stat(bin); err != nil {
-		t.Skip("no gocryptfs (make build, or XBIN_GOCRYPTFS): skipping the FUSE test")
-	}
-	if _, err := os.Stat("/dev/fuse"); err != nil {
-		t.Skip("/dev/fuse absent: skipping the FUSE test")
-	}
-	if _, err := exec.LookPath("fusermount3"); err != nil {
-		if _, err := exec.LookPath("fusermount"); err != nil {
-			t.Skip("fusermount(3) absent: skipping the FUSE test")
-		}
-	}
-	// and FUSE mounts are allowed here: one volume of a throwaway
-	// manager's, as internal/resenc's own tests probe (a sandbox can have
-	// /dev/fuse and fusermount3 and still be refused the mount — no
-	// privilege for the setuid helper, an AppArmor profile)
-	probe := resenc.New(t.TempDir(), bin, func(label string) ([]byte, error) {
-		k := sha256.Sum256([]byte("probe/" + label))
-		return k[:], nil
-	})
-	if _, err := probe.Ensure("res:probe/x", "probe", "x", false); err != nil {
-		t.Skipf("gocryptfs can't mount a volume here: %v", err)
-	}
-	probe.UnmountAll()
 	w := partFx(t)
 	b := w.b
 	realPartitionIdentity()
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	if err := b.UnsealOrInit("binds-pass"); err != nil {
-		t.Fatal(err)
-	}
-	if !b.resenc.Available() {
-		t.Skip("gocryptfs isn't usable here")
-	}
+	realGocryptfs(t, b)
 	c, _ := b.Reg.Component("apps/docs")
 	run := &runner.Runner{Root: w.root, Reg: b.Reg}
-	run.PartitionEnv = b.PartitionEnv
+	run.PartitionEnv, run.HoldVolumes = b.PartitionEnv, b.HoldVolumes
 
 	pkey, uid, err := b.PartitionIdent("apps/docs", "user:alice")
 	if err != nil {
@@ -277,6 +238,7 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 	if why := b.PartitionEncryptionHoldReason("apps/docs", util.MainDeployment, "user:alice"); why != "" || !b.ShouldRunPartition("apps/docs", util.MainDeployment, "user:alice", uid) {
 		t.Fatalf("alice's partition may not start: %q", why)
 	}
+	defer startOf(t, b, "apps/docs", c, util.MainDeployment, "user:alice").Release()
 	binds, err := run.PartitionDataBinds(c, "user:alice", pkey)
 	if err != nil {
 		t.Fatalf("alice's binds: %v", err)

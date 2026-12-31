@@ -35,6 +35,18 @@ func TestPartitionRunnerWired(t *testing.T) {
 	if _, ok := reflect.TypeOf(&runner.Runner{}).MethodByName("EnsurePartition"); ok && partitionRunnerOf == nil {
 		t.Error("runner.Runner has EnsurePartition but partitionRunnerOf is nil: set it (internal/boot/partitionroute.go's doc, plans/partitions/records/F2.md)")
 	}
+	// What keeps a person's instance from starting now is a 503 in the runner's
+	// own words, whichever it is: a volume of theirs that can't be mounted, too.
+	a := partitionRunnerOf(&runner.Runner{}).(partitionStarts[runner.StartClass, runner.Gen])
+	for _, why := range []error{runner.ErrPartitionBusy, runner.ErrPartitionDeferred, runner.ErrPartitionRefused, runner.ErrHeld, runner.ErrNoPartition} {
+		a.ensure = func(context.Context, *registry.Component, string, string, runner.StartClass) (runner.Gen, error) {
+			return runner.Gen{}, fmt.Errorf("component apps/t is held: %w", why)
+		}
+		_, err := a.EnsurePartition(t.Context(), &registry.Component{Path: "apps/t"}, "main", "user:alice", proxy.StartInteractive)
+		if !errors.Is(err, sbx.ErrRefused) || !strings.HasPrefix(err.Error(), "component apps/t is held: ") {
+			t.Errorf("%v: %v", why, err)
+		}
+	}
 }
 
 // covers PD-18 S13 — partitionStarts, the adapter: the proxy's start

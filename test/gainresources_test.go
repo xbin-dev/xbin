@@ -549,8 +549,8 @@ func TestPinnedTileHeldByWhatItsCodeUses(t *testing.T) {
 	refs := map[string]string{renamed: "m1", beside + "+dev": "m2"}
 	held := func(when string) {
 		t.Helper()
-		for ref, why := range map[string]string{renamed: "and the vault is sealed", beside + "+dev": "is not enabled"} {
-			if code, b := a.api("GET", ref, "/v", ""); code != 502 || !strings.Contains(b, why) {
+		for ref := range refs {
+			if code, b := a.api("GET", ref, "/v", ""); code != 502 || !strings.Contains(b, "and the vault is sealed") {
 				t.Errorf("%s, %s answers %d %s, want it held", when, ref, code, b)
 			}
 		}

@@ -139,14 +139,14 @@ func TestPinnedBackendSeesCheckpoint(t *testing.T) {
 		}
 	}
 	t.Run("namespaces", func(t *testing.T) {
-		cmd, h, err := r.sandboxCmd(pinned, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, h, err := r.sandboxCmd(pinned, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		out, code := ckRun(t, cmd, h)
 		check(t, out, code, "checkpoint")
 
-		cmd, h, err = r.sandboxCmd(workTree, probe, dir, filepath.Join(dir, "g2.sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, h, err = r.sandboxCmd(workTree, probe, dir, filepath.Join(dir, "g2.sock"), env, sandbox.EgressPolicy{}, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +260,7 @@ func TestNestedComponentBoundAfterCheckpoint(t *testing.T) {
 		}
 		c := &registry.Component{Path: tile, Dir: filepath.Join(ws, tile), CodeRoot: mat(tile, pins[tile]), Manifest: registry.Manifest{Runtime: "go"}}
 		env := []string{"PROBE_READ=marker,b/marker"}
-		cmd, hd, err := r.sandboxCmd(c, probe, dir, filepath.Join(dir, gen+".sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, hd, err := r.sandboxCmd(c, probe, dir, filepath.Join(dir, gen+".sock"), env, sandbox.EgressPolicy{}, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -24,7 +24,6 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -234,119 +233,35 @@ func writeNamespaceRefusal(w http.ResponseWriter, err error) {
 
 // PartitionEnv is the runner's env hook for an instance of partition part
 // ("user:<id>" or "global"; "" is today's) of deployment dep of c
-// (03 §B.4). The global instance's is DeploymentEnv's exactly: it keeps
-// today's keys (PD-04). A user partition's env is EnvFor's, the same
-// canonical paths and ids in every partition (so its code is identical),
-// plus its personal binds (partitionIfaceEnvSeam); its remap binds each
-// file resource of its own scope at the canonical path from its own volume,
-// mounted now on first use — a shared one from today's volume, marked
-// Shared (the runner re-derives that from the registry, and binds a "read"
-// one read-only), and a workspace-level one not at all (an edge absent in
-// a partition). A volume that can't mount, or a person whose partition key
-// can't be told, has no entry: the start fails closed.
-func (b *Broker) PartitionEnv(c *registry.Component, dep, part string) ([]string, map[string]runner.ResBind) {
-	user, isUser := strings.CutPrefix(part, "user:")
+// (03 §B.4). The global instance's is DeploymentEnv's exactly. A user
+// partition's is EnvFor's, the same canonical paths and ids in every
+// partition (so its code is identical), plus its personal binds
+// (partitionIfaceEnvSeam). What is behind the paths is HoldVolumes' to say.
+func (b *Broker) PartitionEnv(c *registry.Component, dep, part string) []string {
 	if part == "" || part == partGlobalKey {
 		return b.DeploymentEnv(c, dep)
 	}
 	dep = cmp.Or(dep, util.MainDeployment)
-	if b.viewDeployment(c) != dep {
-		v := *c
-		v.Deployment = dep
-		c = &v
-	}
-	env := partitionIfaceEnvSeam(b, c, dep, part, b.EnvFor(c))
-	remap := map[string]runner.ResBind{}
-	if !isUser || user == "" {
-		return env, remap
-	}
-	pkey, uid, err := b.partitionKeyOf(user)
-	if err != nil {
-		slog.Warn("partitions: no data namespace for the partition", "tile", c.Path, "partition", part, "err", err)
-		return env, remap
-	}
-	b.notePartitionStart(c.Path, dep, part, pkey, uid) // the partition's record (partitionrecords.go)
-	handed := map[string]bool{}
-	for _, e := range env {
-		if k, v, ok := strings.Cut(e, "="); ok && strings.HasPrefix(k, "XBIN_RES_") {
-			handed[v] = true
+	if user, ok := strings.CutPrefix(part, "user:"); ok && user != "" {
+		if pkey, uid, err := b.partitionKeyOf(user); err != nil {
+			slog.Warn("partitions: no data namespace for the partition", "tile", c.Path, "partition", part, "err", err)
+		} else {
+			b.notePartitionStart(c.Path, dep, part, pkey, uid) // the partition's record (partitionrecords.go)
 		}
 	}
-	noted := false
-	for _, u := range c.Manifest.Uses {
-		rt, res, ok := b.envTarget(c, dep, u.Target)
-		if !ok || rt.Scope != c.Scope || res.Type != "filesystem" && res.Type != "sqlite" {
-			continue
-		}
-		canon := b.fsResPath(rt.Scope, rt.Name, false)
-		if _, done := remap[canon]; done || canon == "" || !handed[b.fsResPath(rt.Scope, rt.Name, res.Type == "sqlite")] {
-			continue
-		}
-		switch {
-		case rt.Scope == "":
-			remap[canon] = runner.ResBind{Src: canon, Omit: true}
-			continue
-		case (res.Shared == registry.SharedAll || res.Shared == registry.SharedRead) && dep == util.MainDeployment:
-			k, err := b.resKeys(rt, util.MainDeployment)
-			if err != nil {
-				continue
-			}
-			if b.sealedPeopleOnly(rt.Scope) { // its volume mounts at the first use (inertSealedScope): never bind it unmounted
-				if !b.ensureVolume(k, rt.Scope, res.Type) {
-					continue
-				}
-			} else if !b.recordHanded(k, rt.Scope, res.Type) { // today's volume, bound: recorded first (volumetype.go)
-				continue
-			}
-			remap[canon] = runner.ResBind{Src: canon, Shared: true, RO: res.Shared == registry.SharedRead}
-			continue
-		}
-		shared := res.Shared == registry.SharedAll || res.Shared == registry.SharedRead
-		pk := pkey
-		if shared {
-			pk = "" // today's keys of a primary beyond main: its deployment's volume
-		}
-		k, err := b.resKeysIn(rt, dep, pk)
-		if err != nil {
-			continue
-		}
-		if shared {
-			if b.ensureVolume(k, rt.Scope, res.Type) {
-				remap[canon] = runner.ResBind{Src: b.resMount(k, false), RO: res.Shared == registry.SharedRead}
-			}
-			continue
-		}
-		if !noted {
-			if err := b.notePartitionNS(partNS(rt.Scope, dep, pkey), nsPartition{User: user, UID: uid}); err != nil {
-				slog.Warn("partitions: the namespace's record", "tile", c.Path, "partition", part, "err", err)
-				continue
-			}
-			noted = true
-		}
-		if !b.ensureVolume(k, rt.Scope, res.Type) {
-			continue
-		}
-		remap[canon] = runner.ResBind{Src: b.resMount(k, false)}
-	}
-	return env, remap
+	c = b.viewIn(c, dep)
+	return partitionIfaceEnvSeam(b, c, dep, part, b.EnvFor(c))
 }
 
-// PartitionEncryptionHoldReason is DeploymentEncryptionHold's reason for
+// PartitionEncryptionHoldReason is DeploymentHoldReason for
 // user partition part of deployment dep of tile (03 §B.6): its own
-// namespace held or left partial, or a resource it reaches — its own
-// volumes, today's for a shared one — that can't be served. "" when it may
-// start. For "" and "global" it is the deployment's.
+// namespace held or left partial, or a resource it reaches that can't be
+// served while the vault is as it is. "" when it may start. For "" and
+// "global" it is the deployment's.
 func (b *Broker) PartitionEncryptionHoldReason(tile, dep, part string) string {
-	user, isUser := strings.CutPrefix(part, "user:")
-	if part == "" || part == partGlobalKey {
-		return b.deploymentHoldReason(tile, dep)
-	}
-	if !isUser || user == "" {
-		return "is held: " + part + " is no partition this xbind knows"
-	}
-	pkey, uid, err := b.partitionKeyOf(user)
+	pkey, _, err := b.startPartition(part)
 	if err != nil {
 		return "is held: " + err.Error()
 	}
-	return b.holdReasonIn(tile, cmp.Or(dep, util.MainDeployment), pkey, &nsPartition{User: user, UID: uid})
+	return b.holdReasonIn(tile, cmp.Or(dep, util.MainDeployment), pkey)
 }

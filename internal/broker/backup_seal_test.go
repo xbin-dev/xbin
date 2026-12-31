@@ -117,14 +117,14 @@ func TestSealedBackupRoundTrip(t *testing.T) {
 	}
 
 	// single files: the source from the main archive, the data from the data archive
-	if data, code, err := b.extractMember(bkTile, v, "source/index.html"); err != nil || code != 200 || !strings.Contains(string(data), sealMarker) {
+	if data, _, code, err := b.extractMember(bkTile, v, "source/index.html"); err != nil || code != 200 || !strings.Contains(string(data), sealMarker) {
 		t.Errorf("a source file: %q %d %v", data, code, err)
 	}
-	if data, code, err := b.extractMember(bkTile, "latest", backup.KVName); err != nil || code != 200 ||
+	if data, _, code, err := b.extractMember(bkTile, "latest", backup.KVName); err != nil || code != 200 ||
 		!strings.Contains(string(data), base64.StdEncoding.EncodeToString([]byte(sealMarker+"-main"))) {
 		t.Errorf("a data file: %q %d %v", data, code, err)
 	}
-	if _, code, err := b.extractMember(bkTile, v, "source/nope"); code != http.StatusNotFound || err == nil {
+	if _, _, code, err := b.extractMember(bkTile, v, "source/nope"); code != http.StatusNotFound || err == nil {
 		t.Errorf("a missing file: %d %v", code, err)
 	}
 
@@ -219,7 +219,7 @@ func TestBackupErase(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "this backup's data was erased") {
 		t.Errorf("a data restore of erased data: %v", err)
 	}
-	if _, code, err := b.extractMember(bkTile, v1, backup.KVName); code != http.StatusConflict || err == nil || !strings.Contains(err.Error(), "erased") {
+	if _, _, code, err := b.extractMember(bkTile, v1, backup.KVName); code != http.StatusConflict || err == nil || !strings.Contains(err.Error(), "erased") {
 		t.Errorf("a data file of erased data: %d %v", code, err)
 	}
 
@@ -287,7 +287,7 @@ func TestPlaintextArchiveRestoresSealed(t *testing.T) {
 	if f.source() != "<html>old</html>" || f.kv(util.MainDeployment, "m") != "m=old" {
 		t.Errorf("restored: %q %s", f.source(), f.kv(util.MainDeployment, "m"))
 	}
-	if data, code, err := b.extractMember(bkTile, v, backup.KVName); err != nil || code != 200 || !bytes.Equal(data, kv) {
+	if data, _, code, err := b.extractMember(bkTile, v, backup.KVName); err != nil || code != 200 || !bytes.Equal(data, kv) {
 		t.Errorf("a plaintext archive's file: %q %d %v", data, code, err)
 	}
 }

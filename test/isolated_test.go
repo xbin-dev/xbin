@@ -21,6 +21,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/test/portlease"
 	"github.com/xbin-dev/xbin/test/prebuilt"
+	"github.com/xbin-dev/xbin/test/volproc"
 )
 
 // The isolated daemon (15-test-plan §5.1). Pinned and non-primary backends
@@ -87,6 +88,9 @@ func startIsolatedDaemon(t *testing.T, opts isoOpts) *isoDaemon {
 			t.Errorf("stopping the isolated xbind: %v", err)
 		}
 		releaseFuseMounts(t, d.WS)
+		if line := volproc.Uncounted(d.logPath); line != "" {
+			t.Errorf("a volume went from under somebody: %s", line)
+		}
 		if t.Failed() {
 			t.Logf("isolated xbind (%s):\n%s", d.WS, d.logTails())
 		}
@@ -239,9 +243,8 @@ func (d *isoDaemon) restart(t *testing.T) {
 // halt sends SIGTERM (xbind stops its backends on the way out), waits for
 // its exit (bounded by daemonGuard), then kills the process group: xbind
 // if it is still there, and every straggler (a build, a sandbox) either
-// way. xbind leaves its encrypted resources' gocryptfs mounts up on exit
-// (the next start's RecoverStale clears them), so the cleanup releases them
-// after the kill (releaseFuseMounts).
+// way. One that had to be killed leaves its volumes mounted (the next start
+// clears them), so the cleanup releases them after it (releaseFuseMounts).
 func (d *isoDaemon) halt() error {
 	if d.cmd == nil {
 		return nil

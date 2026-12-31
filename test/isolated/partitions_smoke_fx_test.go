@@ -7,6 +7,7 @@ package isolated
 // manifest, the people and the helpers the cases share.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -245,10 +246,11 @@ type psWho struct {
 		From, Role, User, UserLevel, ViewedBy, Deployment, Partition, PartitionID string
 		Owner                                                                     bool
 	} `json:"caller"`
-	Boot  string `json:"boot"`
-	Token string `json:"token"`
-	Files string `json:"files"`
-	Query string `json:"query"`
+	Boot  string    `json:"boot"`
+	Token string    `json:"token"`
+	Files string    `json:"files"`
+	Query string    `json:"query"`
+	At    time.Time `json:"at"` // of a cron job's tick only
 }
 
 // psEnv is the smoke's daemon and its people. A person reaches a tile's API
@@ -276,7 +278,8 @@ func psSetup(t *testing.T) *psEnv {
 	ing := freeLoopback(t)
 	d := xbindtest.Start(t, a, xbindtest.Options{
 		Auth: true,
-		Env:  []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault"},
+		// (volumes close soon after their last user: the caps case waits for it)
+		Env:  []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_VOLUME_IDLE=" + cmp.Or(os.Getenv("XBIN_VOLUME_IDLE"), "15s")},
 		Args: []string{"--ingress-listen", ing},
 	})
 	e := &psEnv{d: d, sess: map[string]string{}, frames: map[string]xbindtest.Header{}, ingress: ing}

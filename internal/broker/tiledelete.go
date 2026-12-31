@@ -79,11 +79,6 @@ type tileDeleteWiring struct {
 	// takes its record away and reads it again itself
 	moving map[string]int
 	open   map[string]func() // record id → its scope's hold, from the broker's making to the boot's settling
-	// mountMu: every mount of a volume holds it shared while it checks the
-	// holds and mounts; a hold is set under it exclusively, so a mount
-	// begun before the hold has finished when the hold is set, and none
-	// begins after (mountVolume, holdScopeForDelete)
-	mountMu sync.RWMutex
 	// notice: how a deleted tile's notices leave (D352, tiledelete_notice.go)
 	notice *tileNoticeWiring
 	// archives: the downloads of records' archives under way (D352,
@@ -136,18 +131,24 @@ func (b *Broker) tileMoving(tile string) bool {
 
 // holdScopeForDelete holds scope's data ("": the tile roots no scope, so
 // none) and tile's records for one act that moves them: no volume of the
-// scope mounts or is recorded, and the tile's partition mode isn't
-// decided, until release.
+// scope is mounted for anybody new or recorded, and the tile's partition mode
+// isn't decided, until release. Who has a volume by now, the act waits for
+// (excludeVolumes).
 func (b *Broker) holdScopeForDelete(scope, tile string) (release func()) {
 	w := b.tdel()
-	w.mountMu.Lock() // waits for a mount under way: none begins after
+	b.volTypeMu.Lock() // waits for a record that is being written: none is after
 	w.mu.Lock()
 	if scope != "" {
 		w.deleting[scope] = tile
 	}
 	w.moving[tile]++
 	w.mu.Unlock()
-	w.mountMu.Unlock()
+	b.volTypeMu.Unlock()
+	if t := b.nsTab(); scope != "" { // main's data has no other flag here; the others' have (holdNS)
+		t.mu.Lock()
+		t.begun[nsOf(scope, util.MainDeployment)]++
+		t.mu.Unlock()
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -172,36 +173,24 @@ var errScopeHeldForDelete = errors.New("its tile is being deleted or restored: i
 // would make a volume, or its record, at the deleted tile's place.
 var errScopeGone = errors.New("its tile was deleted (or no longer declares its scope): nothing of it is mounted or recorded")
 
-// volumeGate holds a volume's mount or record, for a caller acting on a
-// view of the registry (a provisioning pass, a start, a hand-out, a
-// request): refused while a delete's or a restore's hold of scope is on (a
-// mount begun before it finishes first: holdScopeForDelete waits for it),
-// and once the scope is gone — the act's own rescan unregistered it before
-// letting go, so a caller whose view predates the act learns it here.
-// release ends it.
-func (b *Broker) volumeGate(scope string) (release func(), err error) {
-	return b.volumeGateFor(scope, false)
-}
-
-// actVolumeGate is volumeGate for an act for scope itself that may come
-// before any scan has seen the scope — a backup's restore into a fresh
-// workspace or a path whose tile went long ago, which takes the scope's
-// names first (restoreClaim) and writes the source before the data: only
-// a delete's or a restore's hold refuses it.
-func (b *Broker) actVolumeGate(scope string) (release func(), err error) {
-	return b.volumeGateFor(scope, true)
-}
-
-func (b *Broker) volumeGateFor(scope string, act bool) (release func(), err error) {
-	w := b.tdel()
-	w.mountMu.RLock()
+// scopeRefuses is why no volume of scope is mounted or recorded now: a delete
+// or a restore moves its data, or no tile declares it any more. The act's own
+// rescan took it out of the registry before the act let go, so whoever goes by
+// a view of the registry from before (a start, a request, a provisioning pass)
+// learns it here.
+//
+// fresh is for an act for scope itself that may come before any scan has seen
+// it: a backup's restore into a new workspace, or to a path whose tile went
+// long ago. It takes the scope's names first (restoreClaim) and writes the
+// source before the data.
+func (b *Broker) scopeRefuses(scope string, fresh bool) error {
 	switch {
 	case b.scopeHeldForDelete(scope):
-		err = errScopeHeldForDelete
-	case !act && !b.Reg.HasScope(scope):
-		err = errScopeGone
+		return errScopeHeldForDelete
+	case !fresh && !b.Reg.HasScope(scope):
+		return errScopeGone
 	}
-	return w.mountMu.RUnlock, err
+	return nil
 }
 
 func (b *Broker) registerTileDelete(srv *server.Server) {
@@ -400,9 +389,9 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool, plan *t
 		return nil, refuse(http.StatusConflict, "%s: a partition mode switch runs on it — delete it when that is done", tile)
 	}
 	defer endHold()
-	releaseBackups, ok := b.tryHoldBackups(tile)
-	if !ok {
-		return nil, refuse(http.StatusConflict, "%s: a backup, restore or key erase of it runs — delete it when that is done", tile)
+	releaseBackups, err := b.takeBackups("its tile's deletion", tile)
+	if err != nil {
+		return nil, refuse(http.StatusConflict, "%s", err)
 	}
 	defer releaseBackups()
 	t, err := b.deleteTarget(tile)
@@ -567,17 +556,6 @@ func (b *Broker) archiverOf(tile string) string {
 		}
 	}
 	return ""
-}
-
-// tryHoldBackups is holdBackups that doesn't wait: false when a backup,
-// prune or erase of tile runs.
-func (b *Broker) tryHoldBackups(tile string) (release func(), ok bool) {
-	v, _ := backupLocks.LoadOrStore(backupLockKey{b, tile}, &sync.Mutex{})
-	mu := v.(*sync.Mutex)
-	if !mu.TryLock() {
-		return nil, false
-	}
-	return mu.Unlock, true
 }
 
 // isReservedTile: the workspace chrome and the essential tiles, which are

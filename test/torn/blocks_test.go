@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,22 +104,29 @@ func TestTwins(t *testing.T) {
 }
 
 // TestHalfMade: which ciphertext folders are those of a volume whose making was
-// cut short, and may be cleared. Anything else in there, and nothing is touched.
+// cut short, and what becomes of them. Anything else in there, and nothing is
+// touched; a key never is.
 func TestHalfMade(t *testing.T) {
-	whole := map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": "0123456789abcdef"}
+	const conf, names, temp = "gocryptfs.conf", "gocryptfs.diriv", "gocryptfs.conf.tmp"
+	const key = "0123456789abcdef"
 	for _, c := range []struct {
 		name  string
 		files map[string]string
-		want  []string
+		want  rest
 	}{
-		{"nothing", map[string]string{}, nil},
-		{"whole", whole, nil},
-		{"whole, and a file", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": "0123456789abcdef", "x": ""}, nil},
-		{"no key file", map[string]string{"gocryptfs.conf": "{}"}, []string{"gocryptfs.conf"}},
-		{"an empty key file", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": ""}, []string{"gocryptfs.conf", "gocryptfs.diriv"}},
-		{"a key file of zeros", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": strings.Repeat("\x00", 16)}, []string{"gocryptfs.conf", "gocryptfs.diriv"}},
-		{"half a conf", map[string]string{"gocryptfs.conf.tmp": "{", "gocryptfs.diriv": "0123456789abcdef"}, []string{"gocryptfs.conf.tmp", "gocryptfs.diriv"}},
-		{"an empty key file, and a file", map[string]string{"gocryptfs.conf": "{}", "gocryptfs.diriv": "", "x": ""}, nil},
+		{"nothing", nil, noRest},
+		{"half a conf", map[string]string{temp: "{"}, halfConf},
+		{"no key file", map[string]string{conf: "{}"}, noNames},
+		{"an empty key file", map[string]string{conf: "{}", names: ""}, noNames},
+		{"half a key file", map[string]string{conf: "{}", names: "01234567"}, noNames},
+		{"a key file of zeros", map[string]string{conf: "{}", names: strings.Repeat("\x00", 16)}, noNames},
+		{"whole", map[string]string{conf: "{}", names: key}, noRest},
+		{"whole, and a file", map[string]string{conf: "{}", names: key, "x": ""}, noRest},
+		{"an empty key file, and a file", map[string]string{conf: "{}", names: "", "x": ""}, noRest},
+		{"an empty key file, and an undo log", map[string]string{conf: "{}", names: "", "gocryptfs.xbin-undo": ""}, noRest},
+		// no cut leaves these: somebody is bringing the volume back
+		{"a key file only", map[string]string{names: key}, noRest},
+		{"half a conf and a key file", map[string]string{temp: "{", names: key}, noRest},
 	} {
 		dir := t.TempDir()
 		for n, b := range c.files {
@@ -126,8 +134,37 @@ func TestHalfMade(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if got := halfMade(dir); !slices.Equal(got, c.want) {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		got := halfMade(dir)
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if err := finish(dir, got); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if left := halfMade(dir); left != noRest {
+			t.Errorf("%s: it was finished and is %v", c.name, left)
+		}
+		now := map[string]string{}
+		es, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range es {
+			b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			now[e.Name()] = string(b)
+		}
+		want := maps.Clone(c.files)
+		switch c.want {
+		case halfConf:
+			delete(want, temp)
+		case noNames:
+			want[names] = now[names] // (halfMade says that it is whole)
+		}
+		if !maps.Equal(now, want) {
+			t.Errorf("%s: the folder has %q, want %q", c.name, now, want)
 		}
 	}
 }

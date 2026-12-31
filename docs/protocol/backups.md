@@ -86,9 +86,60 @@ POST   /backup                     admin. body {component} — build a self-
                                    partitions: {archived, failed?:
                                    ["user:<id> (<partition id>): <why>"],
                                    skipped?: "<why none>"}; a tile without
-                                   people's partitions answers as before
+                                   people's partitions answers as before.
+                                   Every volume (filesystem, sqlite, blob)
+                                   an archive takes in is mounted before
+                                   its first byte is sent. One that can't
+                                   be, or of which it can't be told whether
+                                   it was ever made, fails the backup and
+                                   nothing is stored: "<tile>'s <resource>
+                                   can't be mounted to be archived: …" (for
+                                   a person's partition: in failed). One
+                                   that was never written is left out, and
+                                   so is a volume whose resource the tile
+                                   doesn't declare any more. An
+                                   archive that is cut short is an error
+                                   too, whatever the archiver answered, and
+                                   its version is deleted there; one that
+                                   takes nothing for an hour is given up.
+                                   409 while the data is being reset,
+                                   restored or seeded, and when such an act,
+                                   or the tile's deletion, cut the backup off
+                                   ("it was cut off, because a reset was
+                                   waiting for it"). 409 for an offloaded
+                                   tile: its archives are the tile.
+                                   What can't be read (a block of 4,096
+                                   bytes of a file that doesn't decrypt, as
+                                   a power failure leaves it; a folder that
+                                   can't be listed; a kv value that doesn't
+                                   decrypt) doesn't fail the backup: the
+                                   block is zeros in its file, the rest is
+                                   left out, and the answer gains
+                                   unreadable: ["<tile>: <resource>/<file>,
+                                   block <n>", "<tile>: <resource>/<key>",
+                                   …], one for each archive it is about, of
+                                   a person's partition the resource alone.
+                                   The archive says it in its last member,
+                                   data/unreadable.json {unreadable:
+                                   [{name, block, blocks?}], more?} (name:
+                                   the member; one that ends with / is a
+                                   folder whose content is missing;
+                                   data/kv/<resource>/<key> a kv value).
+                                   Data that a seed, a reset or a restore
+                                   left partial (it failed, or xbind was
+                                   stopped in it) is backed up as it is, and
+                                   so noted: "<tile>: part of the data, which
+                                   was left partial" (name: data/).
+                                   A damaged file is an alert of its volume
+                                   (unreadable-file), whoever tried to read
+                                   it; a kv value is one of the backup
+                                   (backup-incomplete), until an archive of
+                                   the same data is whole
 GET    /backups?component=…         admin. the archiver's version list passed
-                                   through: {versions:[{version,time,size}]}
+                                   through: {versions:[{version,time,size,
+                                   incomplete?}]}. incomplete: true on one
+                                   that lacks something (unreadable in the
+                                   answer of POST /backup)
 POST   /restore                    admin. body {component, version?, file?,
                                    confirm?}. An archive made before the
                                    tile's last partition mode switch that
@@ -121,7 +172,10 @@ POST   /restore                    admin. body {component, version?, file?,
                                    extracts it itself (data/… of a split
                                    archive from its data archive); 404 for
                                    a member it doesn't hold, 409 when a key
-                                   is erased or unknown. Restore is fully archive-driven — no
+                                   is erased or unknown. The header
+                                   X-XBin-Unreadable: block 4; blocks 7 to 9
+                                   says which blocks of the file are zeros
+                                   because they couldn't be read. Restore is fully archive-driven — no
                                    local metadata needed (docs/overview/14-lifecycle.md).
                                    A sealed archive is authenticated whole
                                    before anything stops or is written
@@ -166,11 +220,25 @@ POST   /restore                    admin. body {component, version?, file?,
                                    is restored by replace into the tile's
                                    deployment of its name, and the answer
                                    gains deployments: {restored: [names],
-                                   skipped: ["<name>: <why>"]}
+                                   skipped: ["<name>: <why>"]}, and
+                                   unreadable: "<what>" when the backup, or
+                                   one of those deployments' archives, lacks
+                                   something that couldn't be read as it was
+                                   made (POST /backup)
 GET    /backup-schedule            admin. {schedules:[{component,schedule,retention}]}
 POST   /backup-schedule            admin. body {component, schedule, retention} —
                                    owner-scheduled backup on the cron engine;
                                    retention prunes to N newest versions per run.
+                                   While all of those lack something
+                                   (incomplete), the newest version that
+                                   has everything stays beyond N. A run that
+                                   fails is an alert (backup-failed) until
+                                   one works or the schedule goes. One that
+                                   comes during a reset, a restore or a seed
+                                   of the data, or is cut off by one, begins
+                                   again a minute later, and is such an
+                                   alert from the tenth time on. An
+                                   offloaded tile is passed over.
                                    A sealed workspace's data archives go with
                                    the main archives that name them: each run
                                    deletes the data versions no kept main
@@ -326,12 +394,16 @@ POST   /partitions/restore         the person (their own partition) or an
                                    {ok, tile, partition, partitionId, from,
                                    version, resources, earlierHolder, data,
                                    vault, registrations:[files], skipped?,
-                                   vaultSkipped?} — skipped: archived
-                                   resources the tile no longer keeps per
-                                   person; vaultSkipped: a vault another
-                                   vault sealed (another workspace's
-                                   archive), left out. dryRun checks it all
-                                   and writes nothing (no confirm). The
+                                   vaultSkipped?, unreadable?} — skipped:
+                                   archived resources the tile no longer
+                                   keeps per person; vaultSkipped: a vault
+                                   another vault sealed (another
+                                   workspace's archive), left out;
+                                   unreadable: what the archive lacks (POST
+                                   /backup), its files named to the person
+                                   alone. dryRun checks it all, says
+                                   unreadable too, and writes nothing (no
+                                   confirm). The
                                    tile's history gains {op:
                                    "partition-restore", by, at, reason,
                                    partition}. Audited.

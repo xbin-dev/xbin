@@ -339,9 +339,10 @@ type VaultCopyAnswer struct {
 // BackupAnswer is POST /deployments/backup's answer: today's /backup shape
 // plus the echo.
 type BackupAnswer struct {
-	OK         string `json:"ok"`
-	Deployment string `json:"deployment"`
-	Version    string `json:"version"`
+	OK         string   `json:"ok"`
+	Deployment string   `json:"deployment"`
+	Version    string   `json:"version"`
+	Unreadable []string `json:"unreadable,omitempty"` // what couldn't be read and isn't in the archive
 }
 
 // RestoreAnswer is POST /deployments/restore's answer.
@@ -351,6 +352,7 @@ type RestoreAnswer struct {
 	Into       string   `json:"into"`
 	Restored   string   `json:"restored"`
 	Skipped    []string `json:"skipped"`
+	Unreadable string   `json:"unreadable,omitempty"` // what couldn't be read when the archive was made, and is lost in what was restored
 }
 
 // RunNowAnswer is run-now's answer: what the handler answered.

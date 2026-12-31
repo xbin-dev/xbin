@@ -3,6 +3,9 @@ package fsutil
 import (
 	"errors"
 	"io/fs"
+	"os"
+	"runtime"
+	"strconv"
 	"syscall"
 )
 
@@ -58,3 +61,14 @@ func Gone(err error) bool { return err != nil && Classify(err) == NothingThere }
 
 // Denied reports whether err says xbind may not: Classify's MayNot.
 func Denied(err error) bool { return err != nil && Classify(err) == MayNot }
+
+// PathOf is a path to d, a directory that is open, until it is closed: it
+// leads to that very directory, whatever has been mounted, renamed or linked
+// at its name since. It is for what takes the folder it works in by its path
+// (OpenNoSymlinks, MkdirAllIn, OpenRootIn). Off Linux it is the name.
+func PathOf(d *os.File) string {
+	if runtime.GOOS != "linux" {
+		return d.Name()
+	}
+	return "/proc/self/fd/" + strconv.Itoa(int(d.Fd()))
+}

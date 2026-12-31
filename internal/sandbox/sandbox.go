@@ -247,6 +247,12 @@ type NetLink struct {
 // always (with Sub: never a link), and the source is still opened once and
 // mounted from what was opened. Never for an entry a sandbox could have
 // made: that is the link the rest of this is about.
+//
+// Dev, when set, is the device the source is on (stat's st_dev). It is for the
+// decrypted view of an encrypted volume (resenc.Held.Device), which can go after
+// xbind mounted it and before the init is here: its gocryptfs dies, or the vault
+// is sealed. The path then leads to the bare folder on the disk, and what the
+// sandbox writes would lie there in plain, so the start fails.
 type Bind struct {
 	Src    string `json:"src"`              // host path (as seen before pivot_root), every component xbind's or the host's own; unused when Mask
 	Sub    string `json:"sub,omitempty"`    // relative path beneath Src, resolved without symlinks: all a sandbox may have touched
@@ -257,6 +263,8 @@ type Bind struct {
 
 	Optional bool `json:"optional,omitempty"` // read-only with a Sub: left out, with a line on stderr, when its source can't be opened (see above)
 	Follow   bool `json:"follow,omitempty"`   // the source's last component may be a link xbind or the operator made: followed (see above)
+
+	Dev uint64 `json:"dev,omitempty"` // the device the source must be on (see above)
 
 	Mount   *os.File `json:"-"`                 // a detached mount to attach at Dst (see above)
 	MountFD int      `json:"mountFd,omitempty"` // Mount's number in the init (Launch fills it)
@@ -742,12 +750,18 @@ type HoldSpec struct {
 // Init makes this hold no hold at all but the one run that CREATES the
 // volume: `gocryptfs -init` on Cipher — which must be an empty directory —
 // in the hold's namespaces, and nothing is mounted (sandbox.InitVolume).
+//
+// Finishes: this gocryptfs keeps an undo log for SQLite's files
+// (hack/gocryptfs-patches/0010), and on SIGUSR2 takes it away and ends
+// (Hold.End). NoUndo: it is to keep none.
 type HoldVolume struct {
-	Cipher string   `json:"cipher"`
-	Bin    string   `json:"bin"`
-	Init   bool     `json:"init,omitempty"`
-	Key    *os.File `json:"-"`
-	KeyFD  int      `json:"keyFd,omitempty"` // Key's number in the init (Launch fills it)
+	Cipher   string   `json:"cipher"`
+	Bin      string   `json:"bin"`
+	Init     bool     `json:"init,omitempty"`
+	NoUndo   bool     `json:"noUndo,omitempty"`
+	Finishes bool     `json:"-"`
+	Key      *os.File `json:"-"`
+	KeyFD    int      `json:"keyFd,omitempty"` // Key's number in the init (Launch fills it)
 }
 
 // HoldOverlay is one named overlay of a stack. Upper and Work are

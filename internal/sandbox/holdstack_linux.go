@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,10 @@ const (
 // reason).
 const volumeScryptN = "10"
 
+// volumeProcs is how many processors gocryptfs runs on at most (resenc's
+// volumeProcs, which says why).
+const volumeProcs = 16
+
 // holdStack builds a stack's world, pivots into it and brings the stack up:
 // gocryptfs on the volume, then the spec's overlays. For the run that
 // creates a volume (HoldVolume.Init) it runs `gocryptfs -init` instead and
@@ -56,6 +61,7 @@ func holdStack(s *Spec) (*holdState, error) {
 	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
 		return nil, must(err, "switch core dumps off")
 	}
+	noHugePages(s.Debug) // for gocryptfs, which has it from here (hugepages_linux.go)
 	// Detach mount propagation so nothing we do leaks to the host.
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
 		return nil, must(err, "make-rprivate /")
@@ -125,7 +131,8 @@ func holdStack(s *Spec) (*holdState, error) {
 			return nil, must(err, "open /dev/fuse")
 		}
 		defer dev.Close() // gocryptfs holds its own: its death then aborts the connection
-		data := fmt.Sprintf("fd=%d,rootmode=40000,user_id=0,group_id=0,default_permissions", dev.Fd())
+		// (max_read: what gocryptfs has buffers for; it says the same of writes)
+		data := fmt.Sprintf("fd=%d,rootmode=40000,user_id=0,group_id=0,default_permissions,max_read=131072", dev.Fd())
 		if err := unix.Mount("gocryptfs", in(holdVolumeDir), "fuse.gocryptfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOATIME, data); err != nil {
 			return nil, must(err, "mount fuse")
 		}
@@ -231,12 +238,16 @@ func confineHelpers() error {
 // confineHelpers): the binary is an open file (the host's tree is gone),
 // run through /proc/self/fd; files become fds 3, 4, … in it. Its
 // environment is empty — xbind's own may hold the vault's passphrase
-// (auto-unseal).
+// (auto-unseal) — but for the number of processors, on a server with more
+// than every volume's gets (internal/resenc, volumeProcs).
 func gocryptfsCmd(bin *os.File, files []*os.File, args ...string) *exec.Cmd {
 	gc := exec.Command("/proc/self/fd/3", args...)
 	gc.Args[0] = "gocryptfs"
 	gc.ExtraFiles = append([]*os.File{bin}, files...)
 	gc.Env = []string{"PATH=/"}
+	if runtime.GOMAXPROCS(0) > volumeProcs {
+		gc.Env = append(gc.Env, "GOMAXPROCS="+strconv.Itoa(volumeProcs))
+	}
 	gc.Dir = "/"
 	gc.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return gc
@@ -306,6 +317,9 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	if holdManyUIDs() {
 		args = append(args, "-allow_other")
 	}
+	if s.Hold.Volume.NoUndo {
+		args = append(args, "-xbin-no-undo")
+	}
 	args = append(args, "-passfile", "/proc/self/fd/5", holdCipherDir, "/dev/fd/4")
 	files := []*os.File{dev, key}
 	if lock := holdLockFile(s); lock != nil {
@@ -345,12 +359,14 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	}
 	_ = gc.Process.Kill()
 	_ = gc.Wait()
+	// it names the files of the volume as they are in here; people look for them on the host
+	said := strings.ReplaceAll(out.String(), holdCipherDir+"/", s.Hold.Volume.Cipher+"/")
 	select {
 	case <-late:
-		return nil, fmt.Errorf("gocryptfs: no answer after %s: %s", fuseMountWait, out)
+		return nil, fmt.Errorf("gocryptfs: no answer after %s: %s", fuseMountWait, said)
 	default:
 	}
-	return nil, fmt.Errorf("gocryptfs: it exited before serving the volume: %s", out)
+	return nil, fmt.Errorf("gocryptfs: it exited before serving the volume: %s", said)
 }
 
 // holdLock is the volume's lock as this init was given it (Spec.LockFD),

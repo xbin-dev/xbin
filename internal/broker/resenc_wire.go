@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -20,7 +19,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/jsonc"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
-	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vault"
 )
@@ -31,13 +29,19 @@ import (
 // kv values are ALWAYS envelope-encrypted per bucket. When encryption can't run
 // (no gocryptfs binary, or the vault is sealed/absent) the resource is
 // unavailable — the component that uses it is held — never silently plaintext.
+//
+// A volume is mounted by whoever uses it, for as long as he does and a while
+// after (volumes.go, internal/resenc). Neither a boot, an unseal nor a save
+// mounts one.
 
 // initResEnc builds the resource-encryption manager and clears any stale mounts
 // left by a previous xbind. Called from New (after the barrier is opened).
 func (b *Broker) initResEnc() {
 	bin := resenc.Resolve()
 	b.resenc = resenc.New(b.Reg.Root, bin, b.barrier.DeriveKey)
+	b.resenc.OnEvent = b.volumeEvent // volumeevents.go
 	b.resenc.RecoverStale()
+	b.resenc.WatchIdle() // until Close: who has a volume says so (volumes.go)
 	if bin == "" {
 		slog.Warn("resource encryption: gocryptfs not found — a component that uses a filesystem/sqlite/blob resource will be HELD until it's available (build it via `make build`, or set XBIN_GOCRYPTFS)")
 	}
@@ -71,8 +75,11 @@ func (b *Broker) resSingleTenant(scope, rtype string) bool {
 	if rtype != "filesystem" || scope == "" {
 		return false
 	}
-	for _, c := range b.Reg.Components() {
-		if c.Scope == scope && b.ContainersFor(c) {
+	for _, g := range b.Reg.Workspace().Grants { // the grant is never implied: who has it has a row
+		if g.Target != ContainersCap {
+			continue
+		}
+		if c, ok := b.Reg.Component(g.From); ok && c.Scope == scope && b.ContainersFor(c) {
 			return true
 		}
 	}
@@ -95,45 +102,9 @@ func (b *Broker) resType(scope, name string) string {
 	return ""
 }
 
-// fsReady reports whether a file-backed resource can be served right now:
-// gocryptfs present, a vault configured + unsealed, and its mount up.
-func (b *Broker) fsReady(k resKeys) bool {
-	return b.encryptionReady() && volumeMounted(b.resenc, k)
-}
-
-// volumeMounted reports whether k's decrypted view is mounted: resenc's
-// mountinfo check. The unit tests, which have no FUSE, stand a fake in.
-var volumeMounted = func(m *resenc.Manager, k resKeys) bool { return m.Mounted(k.DirKey, k.Name) }
-
 // encryptionReady reports whether a volume can mount now: gocryptfs present
 // and a vault configured and unsealed.
-func (b *Broker) encryptionReady() bool {
-	return b.resenc != nil && b.resenc.Available() &&
-		b.barrier != nil && b.barrier.Initialized() && !b.barrier.Sealed()
-}
-
-// ensureVolume mounts k's volume, one beyond main, on its first use: a start
-// of a deployment whose namespace declares it, or a blob request (08-data
-// §3.6); the first mount initializes it. It stays mounted until seal (or a
-// reset, removal or shutdown). true only once the view is mounted and
-// recorded as a resource of type rtype (volumetype.go), whether it was
-// mounted now or long before — as a blob, by a blob request — so a caller
-// that then binds it into a backend binds a volume the record calls the
-// backend's: a bare mountpoint is never handed out, so nothing lands there
-// in plaintext, and no volume reaches a backend unrecorded.
-func (b *Broker) ensureVolume(k resKeys, scope, rtype string) bool {
-	if !b.encryptionReady() {
-		return false
-	}
-	if volumeMounted(b.resenc, k) && b.resenc.Touch(k.DirKey, k.Name) { // a use: a partition's idle clock restarts
-		return b.recordHanded(k, scope, rtype)
-	}
-	if _, err := b.mountVolume(k, scope, rtype); err != nil {
-		slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
-		return false
-	}
-	return volumeMounted(b.resenc, k) && b.recordHanded(k, scope, rtype)
-}
+func (b *Broker) encryptionReady() bool { return b.volumesDown() == "" }
 
 // resMount returns the decrypted mount of a file-backed resource: the path
 // handed to a same-scope backend for a filesystem resource, and the one
@@ -156,59 +127,58 @@ func (b *Broker) fsResPath(scope, name string, sqlite bool) string {
 	return b.resMount(k, sqlite)
 }
 
-// EncryptionHold reports whether a component must be kept from spawning because
-// the tile state it depends on isn't currently accessible: a file resource whose
-// encrypted mount isn't up (gocryptfs missing, vault sealed, or not yet mounted),
-// or a kv bucket behind a sealed vault. Composed into runner.ShouldRun. It is
-// the hold of the tile's primary: DeploymentEncryptionHold's.
-func (b *Broker) EncryptionHold(comp string) bool { return b.EncryptionHoldReason(comp) != "" }
-
-// EncryptionHoldReason is why EncryptionHold holds comp ("" when it doesn't):
-// what a refused call to its backend says, instead of a bare "not enabled".
+// EncryptionHoldReason is why the tile's primary may not start for its data: a
+// file or kv resource while the vault is sealed or gocryptfs is missing, or data
+// that an act is changing. "" when it may. A refused call to its backend says it.
+// Whether its volumes can be mounted is no part of it: a start finds that out,
+// and one that failed for it keeps nobody from trying again.
 func (b *Broker) EncryptionHoldReason(comp string) string {
-	return b.deploymentHoldReason(comp, b.primaryOf(comp))
+	return b.holdReasonIn(comp, b.primaryOf(comp), "")
 }
 
-// DeploymentEncryptionHold is EncryptionHold for deployment dep of tile, per
-// data namespace (08-data §3.6): each resource its uses name resolves in the
+// DeploymentHoldReason is why deployment dep of tile may not start for its data,
+// per data namespace (08-data §3.6): each resource its uses name resolves in the
 // namespace dep reaches (its own scope's in dep's, any other in the scope
-// primary's), against that namespace's declared set. A volume beyond main is
-// mounted here, on the spawn path, when it isn't yet, so a start settles what
-// dep's own code declares before its backend runs (D127n). main's volumes are
-// MountEncrypted's, as today.
-func (b *Broker) DeploymentEncryptionHold(tile, dep string) bool {
-	return b.deploymentHoldReason(tile, dep) != ""
-}
+// primary's), against that namespace's declared set (D127n). "" when it may.
+func (b *Broker) DeploymentHoldReason(tile, dep string) string { return b.holdReasonIn(tile, dep, "") }
 
-// deploymentHoldReason is why DeploymentEncryptionHold holds deployment dep
-// of tile ("" when it doesn't).
-func (b *Broker) deploymentHoldReason(tile, dep string) string {
-	return b.holdReasonIn(tile, dep, "", nil)
-}
-
-// holdReasonIn is deploymentHoldReason for user partition pkey of dep ("" is
-// the deployment's own): its own scope's resources that aren't shared are in
-// the partition's namespace (plans/partitions/03 §B.6).
-func (b *Broker) holdReasonIn(tile, dep, pkey string, who *nsPartition) string {
+// holdReasonIn is EncryptionHoldReason for deployment dep, and for user
+// partition pkey of it ("" is the deployment's own): its own scope's resources
+// that aren't shared are in the partition's namespace (plans/partitions/03
+// §B.6).
+func (b *Broker) holdReasonIn(tile, dep, pkey string) string {
 	c, ok := b.Reg.Component(tile)
 	if !ok {
 		return ""
 	}
-	return b.holdReasonOf(c, dep, pkey, who)
+	return b.holdReasonOf(c, dep, pkey)
+}
+
+// dataHeld reports whether an act on data has the namespaces of deployment
+// dep of c, or of person pkey's partition of it, or left one partial. A
+// person's partition also waits for an act on the namespace its shared
+// resources are in (dep's own, at today's keys).
+func (b *Broker) dataHeld(c *registry.Component, dep, pkey string) bool {
+	if pkey == "" {
+		return b.nsHeld(c.Path, c.Scope, dep)
+	}
+	return c.Scope != "" && (b.nsStartBlockedID(partNS(c.Scope, dep, pkey)) != nil || b.nsStartBlocked(c.Scope, dep) != nil)
 }
 
 // holdReasonOf is holdReasonIn for component c, the registry's own or the
 // view of a checkpoint that is about to start (PrepareStart), whose own code
 // says what it uses and declares.
-func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string, who *nsPartition) string {
+//
+// It only answers. Every request to the tile asks it, also those to a backend
+// that runs, some of them under a lock of the runner: it mounts nothing, waits
+// for nothing and looks into no view. So it can't say whether a volume will
+// mount: who starts finds that out (HoldVolumes).
+func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string) string {
 	dep = cmp.Or(dep, util.MainDeployment)
-	if pkey == "" && b.nsHeld(c.Path, c.Scope, dep) || pkey != "" && c.Scope != "" &&
-		(b.nsStartBlockedID(partNS(c.Scope, dep, pkey)) != nil || b.nsStartBlocked(c.Scope, dep) != nil) {
-		// a data act holds dep's own namespace, or left it partial: nothing
-		// mounts. A person's partition also waits for one on the namespace
-		// its shared resources are in (dep's own, at today's keys).
-		return "is held: a data operation on its deployment's data namespace is under way or didn't finish"
+	if b.dataHeld(c, dep, pkey) { // the act, and what to do when it had failed
+		return "is held: " + cmp.Or(b.nsStartBlockedID(partNS(c.Scope, dep, pkey)), b.nsStartBlocked(c.Scope, dep), errDataHeld).Error()
 	}
+	down := b.volumesDown()
 	sealedVault := b.barrier != nil && b.barrier.Initialized() && b.barrier.Sealed()
 	for _, u := range b.usedBy(c, dep) {
 		rt, res, ok := b.envTarget(c, dep, u.Target)
@@ -217,40 +187,18 @@ func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string, who *nsPa
 		}
 		switch {
 		case fileBackedType(res.Type):
-			ns, pk := dep, ""
+			ns := partNS(rt.Scope, dep, pkey)
 			if rt.Scope == "" || rt.Scope != c.Scope {
-				ns = b.scopePrimary(rt.Scope)
-			} else if res.Shared != registry.SharedAll && res.Shared != registry.SharedRead {
-				if pkey == "" && b.encryptionReady() && b.unopenedVolume(rt.Scope, *res) {
-					continue
-				}
-				pk = pkey // shared: today's volume
+				ns = nsOf(rt.Scope, b.scopePrimary(rt.Scope))
+			} else if sharedRes(*res) {
+				ns.pkey = "" // today's volume
 			}
-			k, err := b.resKeysIn(rt, ns, pk)
-			if err != nil {
+			if _, err := b.resKeysIn(rt, ns.dep, ns.pkey); err != nil {
 				return "is held: it uses the encrypted resource " + u.Target + ", whose name is refused" // never mounted
 			}
-			if pk != "" && who != nil && b.notePartitionNS(partNS(rt.Scope, ns, pk), *who) != nil {
-				return "is held: its partition's data namespace can't be recorded (xbind's log says why)"
+			if down != "" {
+				return "is held: it uses the encrypted resource " + u.Target + ", and " + down
 			}
-			if k.NS != "" && b.ensureVolume(k, rt.Scope, res.Type) || k.NS == "" && b.fsReady(k) {
-				continue
-			}
-			if k.NS == "" && b.sealedPeopleOnly(rt.Scope) && b.ensureVolume(k, rt.Scope, res.Type) {
-				continue // a sealed tile's shared volume, mounted at its first use (inertSealedScope)
-			}
-			why := "its decrypted view isn't mounted (xbind's log says why)"
-			switch {
-			case b.resenc == nil || !b.resenc.Available():
-				why = "gocryptfs isn't available (make build, or XBIN_GOCRYPTFS)"
-			case b.barrier == nil || !b.barrier.Initialized():
-				why = "the vault isn't set up"
-			case b.barrier.Sealed():
-				why = "the vault is sealed"
-			case b.resenc.AtMountLimit(k.DirKey, k.Name):
-				why = resenc.ErrMountLimit.Error()
-			}
-			return "is held: it uses the encrypted resource " + u.Target + ", and " + why
 		case res.Type == "kv":
 			if sealedVault { // can't decode kv values while sealed
 				return "is held: it uses the kv resource " + u.Target + ", and the vault is sealed"
@@ -258,35 +206,6 @@ func (b *Broker) holdReasonOf(c *registry.Component, dep, pkey string, who *nsPa
 		}
 	}
 	return ""
-}
-
-// MountEncrypted ensures every file-backed resource main's namespaces declare
-// has its decrypted view mounted. Called after the vault is unsealed, at the
-// end of each (re)provision and on a cap:containers change. No-op while
-// encryption can't run. The volumes beyond main mount on first use; the ones
-// that are mounted are ensured again here, so a cap:containers change
-// reaches them too: their single-tenant mode follows the grant (08-data
-// §3.6).
-func (b *Broker) MountEncrypted() {
-	if !b.encryptionReady() {
-		return
-	}
-	b.forEachFileRes(func(scope, name, rtype string) { b.mountMain(resTarget{Scope: scope, Name: name}, rtype) })
-	for _, m := range b.resenc.Mounts() {
-		scope, dep, ok := nsVolume(m.ScopeKey)
-		if !ok {
-			continue
-		}
-		set, _ := b.declaredIn(scope, dep)
-		res, declared := set[m.Name]
-		k, err := b.resKeys(resTarget{Scope: scope, Name: m.Name}, dep)
-		if !declared || err != nil || k.DirKey != m.ScopeKey {
-			continue // no longer declared: it keeps its mode until it is unmounted
-		}
-		if _, err := b.mountVolume(k, scope, res.Type); err != nil {
-			slog.Error("resource encryption: remount failed", "res", k.FSLabel, "err", err)
-		}
-	}
 }
 
 // nsVolume recovers the scope and deployment of a volume's directory key
@@ -316,12 +235,14 @@ func (b *Broker) SealResources() error {
 	}
 	b.sealSandboxes()
 	if b.StopBackend != nil {
+		var stopped sync.WaitGroup // all at once: each may take some seconds to end
 		for _, c := range b.Reg.Components() {
 			_, deps := b.deploymentsOf(c.Path)
 			if slices.ContainsFunc(deps, func(dep string) bool { return b.componentUsesFileRes(c, dep) }) {
-				b.StopBackend(c.Path)
+				stopped.Go(func() { b.StopBackend(c.Path) })
 			}
 		}
+		stopped.Wait()
 	}
 	if err := b.resenc.UnmountAll(); err != nil {
 		slog.Error("vault seal: a resource's decrypted view could not be ended", "err", err)
@@ -341,106 +262,54 @@ func (b *Broker) componentUsesFileRes(c *registry.Component, dep string) bool {
 	return false
 }
 
-// forEachFileRes calls fn(scope, name, type) for every file-backed resource
-// (filesystem/sqlite/blob) main's namespaces declare, across the workspace
-// and its scopes: each from main's own code (declaredFrom).
-func (b *Broker) forEachFileRes(fn func(scope, name, rtype string)) {
+// eachMainVolume calls fn for every volume that main's namespaces declare, the
+// workspace's and its scopes', each as main's own code does (declaredFrom).
+func (b *Broker) eachMainVolume(fn func(scope, typ string, k resKeys)) {
 	do := func(scope string, resources map[string]registry.Resource) {
 		for name, res := range resources {
-			if fileBackedType(res.Type) {
-				fn(scope, name, res.Type)
+			if !fileBackedType(res.Type) {
+				continue
+			}
+			if k, err := b.resKeys(resTarget{Scope: scope, Name: name}, util.MainDeployment); err == nil { // (a refused name has none)
+				fn(scope, res.Type, k)
 			}
 		}
 	}
 	do("", b.Reg.Workspace().Resources)
 	for scope, sm := range b.Reg.Scopes() {
-		if b.inertSealedScope(scope) {
-			continue // a sealed tile no one has used yet: its first partition mounts what it reaches
-		}
-		if b.scopeHeldForDelete(scope) {
-			continue // its data is moving into or out of the holding area: nothing of it mounts (tiledelete.go)
+		if b.inertSealedScope(scope) || b.scopeHeldForDelete(scope) {
+			continue // a sealed tile no one has used yet; data that is moving into or out of the holding area
 		}
 		res, _ := b.declaredFrom(scope, sm, util.MainDeployment)
-		if b.sealedPeopleOnly(scope) {
-			res = maps.Clone(res)
-			maps.DeleteFunc(res, func(_ string, r registry.Resource) bool { return b.unopenedVolume(scope, r) })
-		}
 		do(scope, res)
 	}
 }
 
-// unopenedVolume: res of scope, in main's own namespace, is a volume no
-// backend ever opens — a sealed tile's with people's partitions only, which
-// has no instance of its own: each person's partition has its own volume of
-// it, and what they share is declared shared. Mounted all the same, it cost
-// the first person of a workspace two inits and two mounts before their
-// agent started (D415), and every boot after two gocryptfs that served
-// nobody.
-func (b *Broker) unopenedVolume(scope string, res registry.Resource) bool {
-	return fileBackedType(res.Type) && res.Shared != registry.SharedAll && res.Shared != registry.SharedRead && b.sealedPeopleOnly(scope)
+// tryMount mounts an empty volume of xbind's own for a moment, if any tile has
+// files or a database: a server that allows no such mounts says so in the log
+// at the unseal, and not only once somebody opens a tile.
+func (b *Broker) tryMount() {
+	any, single := false, false
+	b.eachMainVolume(func(scope, typ string, _ resKeys) { any, single = true, single || b.resSingleTenant(scope, typ) })
+	if any && b.resenc.Probe(false) == nil && single { // (a container store needs a line of /etc/fuse.conf as well)
+		_ = b.resenc.Probe(true)
+	}
 }
 
 // ---- tile deployments: each namespace's declarations and volumes ----
 
 // DeploymentEnv is the runner's EnvFor hook (runner.DeploymentHooks): the env
 // of deployment dep's generation of c, its view, is EnvFor's, the same values
-// in every deployment for every resource both declare (D127j). main's remap is
-// nil: every resource path bound at itself, today's binds. Every other
-// deployment's maps each canonical resource directory it is handed to what
-// backs it in dep's namespace, mounted now if it isn't (its first use,
-// 08-data §3.6): a volume that can't mount has no entry, so the start fails
-// closed. A workspace-level filesystem or sqlite resource of a
-// workspace-scope tile is an edge: main's data at its own path for the
-// primary (D127a), no bind at all for the others, whose env var stays (D127o).
-func (b *Broker) DeploymentEnv(c *registry.Component, dep string) ([]string, map[string]runner.ResBind) {
+// in every deployment for every resource both declare (D127j). What is behind
+// each folder that it names is HoldVolumes' to say.
+func (b *Broker) DeploymentEnv(c *registry.Component, dep string) []string {
 	dep = cmp.Or(dep, util.MainDeployment)
-	if b.viewDeployment(c) != dep {
-		v := *c
-		v.Deployment = dep
-		c = &v
-	}
-	env := b.EnvFor(c)
-	if dep == util.MainDeployment {
-		return env, nil
-	}
-	if c.Scope != "" {
+	if dep != util.MainDeployment && c.Scope != "" {
 		if _, err := b.declaredIn(c.Scope, dep); err != nil {
 			slog.Warn("resources: not provisioned", "tile", c.Path, "deployment", dep, "err", err)
 		}
 	}
-	handed := map[string]bool{}
-	for _, e := range env {
-		if k, v, ok := strings.Cut(e, "="); ok && strings.HasPrefix(k, "XBIN_RES_") {
-			handed[v] = true
-		}
-	}
-	remap := map[string]runner.ResBind{}
-	for _, u := range c.Manifest.Uses {
-		rt, res, ok := b.envTarget(c, dep, u.Target)
-		if !ok || rt.Scope != c.Scope || res.Type != "filesystem" && res.Type != "sqlite" {
-			continue
-		}
-		canon := b.fsResPath(rt.Scope, rt.Name, false)
-		if _, done := remap[canon]; done || canon == "" || !handed[b.fsResPath(rt.Scope, rt.Name, res.Type == "sqlite")] {
-			continue
-		}
-		if rt.Scope == "" {
-			omit := !b.isPrimary(c.Path, dep)
-			if !omit { // main's workspace-level volume, bound for the primary: recorded first
-				if k, err := b.resKeys(rt, util.MainDeployment); err != nil || !b.recordHanded(k, rt.Scope, res.Type) {
-					continue
-				}
-			}
-			remap[canon] = runner.ResBind{Src: canon, Omit: omit}
-			continue
-		}
-		k, err := b.resKeys(rt, dep)
-		if err != nil || !b.ensureVolume(k, rt.Scope, res.Type) { // mounted and recorded as res.Type
-			continue
-		}
-		remap[canon] = runner.ResBind{Src: b.resMount(k, false)}
-	}
-	return env, remap
+	return b.EnvFor(b.viewIn(c, dep))
 }
 
 // declaredIn is D(scope, dep), the resources scope's data namespace in

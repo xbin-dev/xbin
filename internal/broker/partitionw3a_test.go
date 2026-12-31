@@ -179,12 +179,12 @@ func TestPartitionDropsEraseThroughHistory(t *testing.T) {
 // 409, nothing archived.
 func TestPartitionOffloadRefusedByOffload(t *testing.T) {
 	f := newOpsFx(t)
-	err := f.b.offload("apps/pg", false)
+	err := f.b.offload("apps/pg", false, func() error { return nil })
 	var refused *errPartitionedOffload
 	if !errors.As(err, &refused) || offloadStatus(err) != 409 {
 		t.Fatalf("offloading apps/pg: %v", err)
 	}
-	if err := f.b.offload("apps/pg", true); !errors.As(err, &refused) {
+	if err := f.b.offload("apps/pg", true, func() error { return nil }); !errors.As(err, &refused) {
 		t.Errorf("a full offload of apps/pg: %v", err)
 	}
 }

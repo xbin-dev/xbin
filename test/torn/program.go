@@ -7,7 +7,7 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -41,6 +41,7 @@ type program struct {
 	version string
 	stopFD  bool // -xbin-stop-fd: it ends when its starter does
 	eventFD bool // -xbin-event-fd: it says what it found unreadable or mended
+	undo    bool // it keeps an undo log for SQLite's files: -xbin-no-undo would switch that off
 	stop    *os.File
 	passwd  string   // a file with the password
 	more    []string // options for its mounts
@@ -58,6 +59,7 @@ func look(bin, dir string, tenant bool) (*program, error) {
 	p := &program{bin: bin, version: firstLine(out), passwd: filepath.Join(dir, "password")}
 	p.stopFD = bytes.Contains(out, []byte("xbin-stop-fd"))
 	p.eventFD = bytes.Contains(out, []byte("xbin-event-fd"))
+	p.undo = bytes.Contains(out, []byte("xbin-no-undo"))
 	if tenant {
 		if !bytes.Contains(out, []byte(singleTenant[1:])) {
 			return nil, fmt.Errorf("%s has no %s", bin, singleTenant)
@@ -94,28 +96,26 @@ func firstLine(b []byte) string {
 // keeps its processor, and the thread that would take it away sleeps for up to
 // 60 seconds then (runtime: reentersyscall looks at sched.gcwaiting before it
 // is _Gsyscall, stopTheWorldWithSema looks once, and sysmon sleeps while
-// gcwaiting is set). That is nothing this test is about. gocryptfs still
-// collects by itself right after a mount, so it happens once in some ten
-// thousand states; an answer that comes just after the minute counts
-// (helper.isStuck).
+// gcwaiting is set). That is nothing this test is about. gocryptfs collects by
+// itself right after a mount all the same, so it still happens once in some ten
+// thousand states with one that has nothing due soon (up to v0.3.111); an
+// answer that comes just after the minute counts (helper.isStuck).
 func environ() []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=/", "GOMAXPROCS=2", "GOTRACEBACK=all", "GOGC=off", "GOMEMLIMIT=256MiB"}
 }
 
 // ensureInit does what xbind does with a ciphertext folder before a mount: it
 // makes the volume if there is none. The xbind that comes with -xbin-event-fd
-// also makes one anew whose making was cut short, when nothing was ever stored
-// in it. rec, if not nil, notes the syncs.
+// also finishes one whose making was cut short, when nothing was ever stored in
+// it (internal/resenc, clearUnmade). rec, if not nil, notes the syncs.
 func (p *program) ensureInit(cipher string, rec *recorder) error {
 	if p.eventFD {
 		look := cipher
 		if rec != nil {
 			look = rec.root // see serve: no file may be opened on the recording file system
 		}
-		for _, f := range halfMade(look) {
-			if err := os.Remove(filepath.Join(cipher, f)); err != nil {
-				return err
-			}
+		if err := finish(cipher, halfMade(look)); err != nil {
+			return fmt.Errorf("finish the making of a volume: %w", err)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(cipher, "gocryptfs.conf")); err == nil {
@@ -143,36 +143,73 @@ func (p *program) ensureInit(cipher string, rec *recorder) error {
 	return nil
 }
 
-// halfMade is the files in the ciphertext folder of a volume whose making was
-// cut short: there is nothing but its own files, and one it needs is missing
-// or isn't whole.
-func halfMade(cipher string) (files []string) {
+// rest is what the making of a volume left that was cut short.
+type rest int
+
+const (
+	noRest   rest = iota // there is no volume yet, or a whole one, or something is stored in it
+	halfConf             // a gocryptfs.conf.tmp and nothing else: it has no key yet
+	noNames              // its key, but not that of its names, and nothing else
+)
+
+// halfMade says which of them is in the ciphertext folder.
+func halfMade(cipher string) rest {
 	es, err := os.ReadDir(cipher)
 	if err != nil {
-		return nil
+		return noRest
 	}
-	whole := 0
+	conf, temp, names := false, false, false
 	for _, e := range es {
-		b, _ := os.ReadFile(filepath.Join(cipher, e.Name()))
 		switch e.Name() {
 		case "gocryptfs.conf":
-			if json.Valid(b) {
-				whole++
-			}
-		case "gocryptfs.diriv":
-			if len(b) == 16 && !bytes.Equal(b, make([]byte, 16)) { // the length may be there without the bytes
-				whole++
-			}
+			conf = true
 		case "gocryptfs.conf.tmp":
+			temp = true
+		case "gocryptfs.diriv":
+			b, _ := os.ReadFile(filepath.Join(cipher, e.Name()))
+			names = len(b) == 16 && !bytes.Equal(b, make([]byte, 16)) // the length may be there without the bytes
 		default:
-			return nil
+			return noRest
 		}
-		files = append(files, e.Name())
 	}
-	if whole == 2 {
+	switch {
+	case conf && !names:
+		return noNames
+	case temp && len(es) == 1:
+		return halfConf
+	}
+	return noRest
+}
+
+// finish puts such a rest right. No key is ever taken away: a volume that
+// somebody is just bringing back from a copy looks the same after its first file.
+// The work is a process of its own that does it: see serve.
+func finish(cipher string, left rest) error {
+	var todo []request
+	switch names := filepath.Join(cipher, "gocryptfs.diriv"); left {
+	case halfConf:
+		todo = []request{{Do: "remove", Path: filepath.Join(cipher, "gocryptfs.conf.tmp")}}
+	case noNames:
+		key := make([]byte, 16)
+		_, _ = rand.Read(key) // (it never fails)
+		if _, err := os.Lstat(names); err == nil {
+			todo = []request{{Do: "remove", Path: names}}
+		}
+		todo = append(todo, request{Do: "write", Path: names, Data: key, Sync: true}, request{Do: "syncdir", Path: cipher})
+	default:
 		return nil
 	}
-	return files
+	h, err := startHelper("go")
+	if err != nil {
+		return err
+	}
+	defer h.stop()
+	for _, rq := range todo {
+		if _, err := h.must(rq); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // begin starts cmd. With rec it runs under a filter that notes its syncs of

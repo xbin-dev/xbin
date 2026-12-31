@@ -253,8 +253,8 @@ func (b *Broker) ownsMainData(scope string) bool {
 
 // wipeMainNamespace empties main's namespace of t.Scope, whatever its
 // scope.json declares today (a resource it dropped still holds data): the
-// kv buckets of one segment below res:<scope>/, its volumes, unmounted and
-// verified first, and its plaintext directory — only when that namespace is
+// kv buckets of one segment below res:<scope>/, its volumes, once nobody has
+// one, and its plaintext directory — only when that namespace is
 // the scope's own (t.OwnsMain, ownsMainData): nothing of a scope that
 // doesn't hold its data key, or of the workspace-level resources, is
 // counted or removed. It counts first.
@@ -266,7 +266,6 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 	prefix := []byte(resTarget{Scope: t.Scope}.String())
 	enc := filepath.Join(b.Reg.Root, filepath.FromSlash(main.Enc))
 	plain := filepath.Join(b.Reg.Root, filepath.FromSlash(main.Plain))
-	mounts := filepath.Join(b.Reg.Root, ".xbin", "resenc", filepath.FromSlash(main.DirKey))
 	db, err := b.scopeKV(t.Scope, util.MainDeployment, false) // data/kv.db
 	if err != nil {
 		return err
@@ -288,13 +287,17 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 	if t.DryRun {
 		return nil
 	}
-	g := b.nsTab().gate(nsOf(t.Scope, util.MainDeployment))
-	g.Lock()
-	defer g.Unlock()
-	if err := b.unmountUnder(mounts, main.DirKey); err != nil {
-		return err // still mounted: nothing of the files is removed
+	release, err := b.gates("a mode switch", nsOf(t.Scope, util.MainDeployment))
+	if err != nil {
+		return err
 	}
-	errs := []error{os.RemoveAll(enc), os.RemoveAll(mounts), os.RemoveAll(plain)}
+	defer release()
+	done, err := b.excludeVolumes("a mode switch", main.DirKey)
+	if err != nil {
+		return err // somebody has one: nothing of the files is removed
+	}
+	defer done()
+	errs := []error{os.RemoveAll(enc), b.removePlain(main.DirKey), os.RemoveAll(plain)}
 	if errors.Join(errs...) == nil { // main's volumes of the scope are gone: their type records too (volumetype.go)
 		errs = append(errs, b.forgetVolumeTypesUnder(main.DirKey))
 	}
@@ -312,7 +315,7 @@ func (b *Broker) wipeMainNamespace(t wipeTarget, sum *wipeSummary) error {
 }
 
 // wipeDeploymentNamespace empties deployment dep's namespace of t.Scope as a
-// reset does (wipe: volumes unmounted first, all but ns.json removed), and
+// reset does (wipe: once nobody has a volume, all but ns.json removed), and
 // records the reset in ns.json. It counts first.
 func (b *Broker) wipeDeploymentNamespace(t wipeTarget, dep string, sum *wipeSummary) error {
 	id := nsOf(t.Scope, dep)
@@ -341,7 +344,7 @@ func (b *Broker) wipeDeploymentNamespace(t wipeTarget, dep string, sum *wipeSumm
 	if t.DryRun {
 		return nil
 	}
-	if err := b.wipe(id); err != nil {
+	if err := b.wipe(id, "a mode switch"); err != nil {
 		return err
 	}
 	at := nowStamp(t.At)

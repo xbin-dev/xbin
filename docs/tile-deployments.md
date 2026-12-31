@@ -648,12 +648,26 @@ branch again.
   scope that has a `dev`; resetting `main`'s data while it isn't the primary
   is a tile manager's act, and data some tile serves as its primary is never
   reset.
+- **A seed, a reset and a restore wait for who uses the data, but not for
+  ever.** Each first stops the deployments that have it, and, for `main`'s
+  data, the tile sandboxes that have it mounted (state kept). Whoever is still
+  at it then gets ten seconds and is cut off, before anything is touched: a
+  download ends short, an upload leaves what was there before and is answered
+  503 with `Retry-After`, a backup fails and says why (a scheduled one begins
+  again when the act is over), and so does an online seed that copies it. Only
+  something that can't be ended stops the act, and then nobody is cut off:
+  `db of apps/crm's deployment dev is in use by sandbox s1, so nothing was
+  changed. Stop it, or try again when it is done` (409; a seed, which runs in
+  the background, fails with those words and leaves the data partial).
+  Deleting a tile, resetting a person's partition and switching a tile's
+  partition mode go the same way.
 - **While a seed, reset or restore runs**, the data's kv, blob and bus
   requests answer 503 with `Retry-After`, the deployments using it don't
   start, and another data act answers 409 `dev's data is being seeded`. One
   cut short (a crash, a failure) leaves the data **partial**: the deployment
   refuses to start (`seed of <scope> for dev failed at <step>: reset or seed
-  again`) until a reset or a new seed.
+  again`) until a reset or a new seed. A backup of partial data is *incomplete*,
+  and the last one that is whole is kept beside those.
 - The panel and `bx deployment ls` show each deployment's data: `original`
   (main), `started empty`, `seeded from main 2026-09-27`, `restored`, or
   `seeding…`/`resetting…` while it runs.
@@ -695,7 +709,8 @@ panel's tile-wide **Non-primary access** table does both):
   lan-ingress interface slots, a net bound to a provider tile, and a
   workspace-level filesystem or sqlite resource on a workspace-scope tile. A
   provider makes a custom role clampable by declaring
-  `implies: {"<role>": ["reader"]}`.
+  `implies: {"<role>": ["reader"]}`. (`main` keeps such a file resource while
+  another deployment is the primary; the two work on the same files then.)
 - **What that costs, plainly.** llm-gw runs completions for `writer`, so an
   LLM-using tile's non-primary deployments can list models but can't run a
   turn. The agent tile reaches its sandbox managers through a custom role,

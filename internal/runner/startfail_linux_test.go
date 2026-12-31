@@ -18,7 +18,7 @@ func TestStartWithoutALogLeavesNothing(t *testing.T) {
 	c := f.comp(t, `{"runtime":"go"}`)
 	sock := filepath.Join(r.RunDir, sockDir(c.Path, util.MainDeployment), "g1.sock")
 	r.vms.res = map[string]vmRes{sock: {release: func() { back++ }}}
-	if _, err := r.startDeployment(c, util.MainDeployment, f.bin(c), 1); !os.IsNotExist(err) {
+	if _, err := r.startDeployment(c, util.MainDeployment, f.bin(c), 1, nil); !os.IsNotExist(err) {
 		t.Fatalf("a start without a log: %v", err)
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {

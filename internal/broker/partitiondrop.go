@@ -149,15 +149,50 @@ func (b *Broker) partitionDeps(tile, dep, pkey string, roots bool) []string {
 // dropOnePartition deletes user partition pkey of tile whole, in every
 // deployment it has data in (dep is the current primary): its person's new
 // sessions are refused throughout (F7a's hold, held until the keys are
-// erased), their sessions end and their layers and history go, then — under
-// the tile's backup lock — its namespaces (only when tile roots its scope,
-// which owns them), registrations, record, vault, log and the other planes'
-// stores (partitionDropHooks), and last its backup keys are erased
-// (part:<tile>/<dep>/<pkey> for each such dep), so no backup seals the
-// deleted data under a fresh key in between (11 §3). The caller stopped its
-// instance first.
+// erased), their sessions end and their layers and history go, then its
+// namespaces (only when tile roots its scope, which owns them), registrations,
+// record, vault, log and the other planes' stores (partitionDropHooks), and
+// last its backup keys are erased (part:<tile>/<dep>/<pkey> for each such dep).
+// All of it is under the tile's backup lock, so no backup seals the deleted
+// data under a fresh key in between (11 §3). The caller stopped its instance
+// first. by is who asked, "" for the sweep. While somebody is at the data
+// nothing goes: that is a *deployments.Error by itself, never one of several.
 func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSummary, error) {
 	var sum dropSummary
+	act := "a partition's removal"
+	if by == "" {
+		act = aSweep
+	}
+	roots := b.rootsOwnScope(tile)
+	var ids []nsID
+	var folders []string
+	if roots {
+		_ = b.eachPartitionNamespace(tile, func(id nsID) {
+			if k, err := id.keys(); err == nil && id.pkey == pkey {
+				ids, folders = append(ids, id), append(folders, k.NS)
+			}
+		})
+	}
+	release, err := b.takeBackups(act, tile) // the tile whose data goes; never its scope root's
+	if err != nil {
+		return sum, err
+	}
+	defer release()
+	for _, id := range ids { // from here on her requests are refused
+		release, err := b.holdNS(id, nsRemoving)
+		if err != nil {
+			return sum, err
+		}
+		defer release()
+	}
+	gates, err := b.gates(act, ids...)
+	if err != nil {
+		return sum, err
+	}
+	gates()
+	if err := b.waitForVolumes(act, folders...); err != nil {
+		return sum, err
+	}
 	if tm := b.partitionTerminals(); tm != nil {
 		defer tm.HoldPartition(tile, pkey)() // no session of it opens between the terminals' wipe and the drop
 	}
@@ -166,28 +201,19 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 	if err != nil {
 		return sum, fmt.Errorf("ending the partition's terminals: %w", err)
 	}
-	roots := b.rootsOwnScope(tile)
-	defer b.holdBackups(tile)() // the tile whose data goes; never its scope root's
 	deps := b.partitionDeps(tile, dep, pkey, roots)
 	var errs []error
-	if roots {
-		var ids []nsID
-		_ = b.eachPartitionNamespace(tile, func(id nsID) {
-			if id.pkey == pkey {
-				ids = append(ids, id)
-			}
-		})
-		for _, id := range ids {
-			if dir, err := b.nsDir(id); err == nil {
-				n, _ := treeUsage(dir)
-				sum.Bytes += n
-			}
-			if err := b.dropPartitionNS(id); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			sum.Namespaces++
+	for _, id := range ids {
+		if dir, err := b.nsDir(id); err == nil {
+			n, _ := treeUsage(dir)
+			sum.Bytes += n
 		}
+		b.forgetPartitionKV(id)
+		if err := b.wipeNS(id, act, true); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		sum.Namespaces++
 	}
 	for _, d := range deps {
 		errs = append(errs, b.DropPartition(tile, d, pkey))

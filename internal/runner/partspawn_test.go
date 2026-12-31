@@ -25,8 +25,8 @@ func partSpawnRunner(t *testing.T) (*Runner, *registry.Component, *[]string) {
 	t.Helper()
 	r, c := spawnRunner(t, true, "main")
 	var registered []string
-	r.PartitionEnv = func(v *registry.Component, dep, part string) ([]string, map[string]ResBind) {
-		return []string{"XBIN_RES_DB=" + v.Dir + "/data/" + part}, map[string]ResBind{}
+	r.PartitionEnv = func(v *registry.Component, dep, part string) []string {
+		return []string{"XBIN_RES_DB=" + v.Dir + "/data/" + part}
 	}
 	r.RegisterPartitionInstance = func(token, tile, dep, part, uid string) {
 		registered = append(registered, tile+" "+dep+" "+part+" "+uid)
@@ -193,9 +193,7 @@ func TestUserPartitionNetworkIsNonPrimary(t *testing.T) {
 		r.Egress = func(*registry.Component) sandbox.EgressPolicy { return pol }
 		c := f.comp(t, `{"runtime":"go"}`)
 		v := partitionView(c, "user:alice", pkA)
-		r.PartitionEnv = func(*registry.Component, string, string) ([]string, map[string]ResBind) {
-			return nil, map[string]ResBind{}
-		}
+		r.PartitionEnv = func(*registry.Component, string, string) []string { return nil }
 		if s := r.launchSpec(c, f.bin(c), lsDir, lsEnv(), pol, ""); !tc.primary(s) {
 			t.Errorf("%s: the primary lacks the wiring (fixture): %+v", tc.name, s)
 		}
@@ -230,38 +228,33 @@ func TestUserPartitionNetworkIsNonPrimary(t *testing.T) {
 	}
 }
 
-// covers T18 C7 — a person's partition binds only what its PartitionEnv
-// remap names, on main as anywhere: without an entry a path-valued
-// resource fails the start (never main's data at its own path).
+// covers T18 C7 — a person's partition binds only what it has behind the
+// paths its env names, on main as anywhere: with nothing there, or main's data,
+// a path-valued resource fails the start (never main's data at its own path).
 func TestPartitionDataBinds(t *testing.T) {
 	f := newLaunchFixture(t)
 	r := f.runner()
 	c := f.comp(t, `{"runtime":"go"}`)
 	v := partitionView(c, "user:alice", pkA)
-	canon := filepath.Join(f.root, ".xbin/resenc/apps~counter/files")
-	if err := os.MkdirAll(canon, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	setMounted(t, canon, true)
+	canon, own := f.vs.view("apps~counter", "files"), f.vs.view(".partitions/apps~counter/main/"+pkA+"/fs", "files")
 	env := lsEnv("XBIN_RES_FILES=" + canon)
-	if _, err := r.dataBinds(v, env); err == nil {
-		t.Error("a partition without the data hook bound its resource")
+	if _, err := r.dataBinds(v, env, nil); !isNotHad(err) {
+		t.Errorf("a partition that has no volume bound its resource, or its start fails for good: %v", err)
 	}
-	r.PartitionEnv = func(*registry.Component, string, string) ([]string, map[string]ResBind) {
-		return nil, map[string]ResBind{}
+	if _, err := r.dataBinds(v, env, had(r, v, env)); err == nil || isNotHad(err) || !strings.Contains(err.Error(), "data that isn't its own") {
+		t.Errorf("a partition with main's volume behind the path: %v", err)
 	}
-	if _, err := r.dataBinds(v, env); err == nil || !strings.Contains(err.Error(), "no data namespace") {
-		t.Errorf("a partition without a remap entry: %v", err)
+	f.vs.behind = func(v *registry.Component, _ string) map[string]ResBind {
+		if v.Partition == "" {
+			return nil
+		}
+		return map[string]ResBind{canon: {Src: own}}
 	}
-	own := t.TempDir()
-	r.PartitionEnv = func(*registry.Component, string, string) ([]string, map[string]ResBind) {
-		return nil, map[string]ResBind{canon: {Src: own}}
-	}
-	binds, err := r.dataBinds(v, env)
-	if err != nil || len(binds) != 1 || binds[0].Src != own || binds[0].Dst != canon {
+	binds, err := r.dataBinds(v, env, had(r, v, env))
+	if err != nil || len(binds) != 1 || binds[0].Source() != own || binds[0].Dst != canon {
 		t.Errorf("alice's binds %+v (%v), want her own namespace at the canonical path", binds, err)
 	}
-	if binds, err := r.dataBinds(c, env); err != nil || len(binds) != 1 || binds[0].Source() != canon {
+	if binds, err := r.dataBinds(c, env, had(r, c, env)); err != nil || len(binds) != 1 || binds[0].Source() != canon {
 		t.Errorf("the global instance's binds changed: %+v %v", binds, err)
 	}
 }

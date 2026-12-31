@@ -15,21 +15,20 @@ import (
 // tmpfs runtime directory and keeps its run directory under the workspace
 // (runDirFor's fallback: Docker, an on-disk /tmp, a hand-written unit):
 // <ws>/.xbin/run, with the gateway socket, the LLM door and another
-// backend's instance directory in it. views are the resource views that
-// are mounted (mountPoint's stand-in: the unit tests have no FUSE).
+// backend's instance directory in it.
 type rbFixture struct {
 	lsFixture
-	r     *Runner
-	c     *registry.Component
-	run   string
-	views map[string]bool
+	r   *Runner
+	c   *registry.Component
+	run string
 }
 
 func newRBFixture(t *testing.T) *rbFixture {
 	t.Helper()
-	f := &rbFixture{lsFixture: newLaunchFixture(t), views: map[string]bool{}}
+	f := &rbFixture{lsFixture: newLaunchFixture(t)}
 	f.run = filepath.Join(f.root, ".xbin", "run")
 	f.r = &Runner{Root: f.root, RunDir: f.run, Isolate: true, Rootfs: f.rootfs, states: map[string]*state{}}
+	f.vs.give(f.r)
 	f.c = f.comp(t, `{"runtime":"go"}`)
 	f.c.Scope = "apps/counter"
 	for _, p := range []string{"gateway.sock", "llm.sock", util.CompKey("apps/other") + "/g1.sock"} {
@@ -40,27 +39,11 @@ func newRBFixture(t *testing.T) *rbFixture {
 			t.Fatal(err)
 		}
 	}
-	was := mountPoint
-	mountPoint = func(dir string) bool { return f.views[filepath.Clean(dir)] }
-	t.Cleanup(func() { mountPoint = was })
 	return f
 }
 
-// view is the canonical path of main's resource name of scope, made a
-// directory (mkdir) and marked a mounted view (up).
-func (f *rbFixture) view(t *testing.T, scope, name string, mkdir, up bool) string {
-	t.Helper()
-	d := filepath.Join(f.root, ".xbin", "resenc", util.ScopeKey(scope), name)
-	if mkdir {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	} else if err := os.MkdirAll(filepath.Dir(d), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f.views[d] = up
-	return d
-}
+// view is the canonical path of main's resource name of scope.
+func (f *rbFixture) view(scope, name string) string { return f.vs.view(util.ScopeKey(scope), name) }
 
 // covers D257 (fix round F1) — with the run directory under the workspace,
 // a backend's sandbox has its own instance directory and the gateway socket
@@ -71,7 +54,7 @@ func (f *rbFixture) view(t *testing.T, scope, name string, mkdir, up bool) strin
 // socket, the LLM door's, xbind's own.)
 func TestRunDirUnderTheWorkspaceIsInNoBackend(t *testing.T) {
 	f := newRBFixture(t)
-	files := f.view(t, "apps/counter", "files", true, true)
+	files := f.view("apps/counter", "files")
 	f.r.EnvForComponent = func(*registry.Component) []string {
 		return []string{"XBIN_RES_FILES=" + files, "XBIN_RES_KV=res:apps/counter/kv"}
 	}
@@ -82,7 +65,7 @@ func TestRunDirUnderTheWorkspaceIsInNoBackend(t *testing.T) {
 	if want := "XBIN_GATEWAY=" + filepath.Join(f.run, "gateway.sock"); !contains(sp.env, want) {
 		t.Fatalf("the env has no %s: %q", want, sp.env)
 	}
-	data, err := f.r.dataBinds(f.c, sp.env)
+	data, err := f.r.dataBinds(f.c, sp.env, had(f.r, f.c, sp.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,17 +93,19 @@ func TestRunDirUnderTheWorkspaceIsInNoBackend(t *testing.T) {
 }
 
 // covers D257 (fix round F1, F2) — what a main backend's env binds: the
-// views of its own scope's file resources that are mounted, each from
+// views of its own scope's file resources that it holds, each from
 // .xbin/resenc without a link followed, and nothing else; anything it
 // cannot bind as that fails the start with the reason.
 func TestMainResourceBinds(t *testing.T) {
 	f := newRBFixture(t)
-	binds := func(env ...string) ([]sandbox.Bind, error) { return f.r.dataBinds(f.c, lsEnv(env...)) }
+	binds := func(env ...string) ([]sandbox.Bind, error) {
+		return f.r.dataBinds(f.c, lsEnv(env...), had(f.r, f.c, lsEnv(env...)))
+	}
 	resenc := filepath.Join(f.root, ".xbin", "resenc")
 	scopeDir := filepath.Join(resenc, "apps~counter")
 
 	t.Run("a filesystem view and a sqlite file in its own", func(t *testing.T) {
-		files, db := f.view(t, "apps/counter", "files", true, true), f.view(t, "apps/counter", "db", true, true)
+		files, db := f.view("apps/counter", "files"), f.view("apps/counter", "db")
 		got, err := binds("XBIN_RES_FILES="+files, "XBIN_RES_DB="+filepath.Join(db, "db.sqlite"), "XBIN_RES_AGAIN="+files, "XBIN_RES_OUT=/var/lib/elsewhere/x.sqlite")
 		if err != nil || len(got) != 2 {
 			t.Fatalf("%+v %v, want the two views", got, err)
@@ -133,32 +118,22 @@ func TestMainResourceBinds(t *testing.T) {
 		}
 	})
 	// F2: a filesystem resource whose view was taken down between the hold's
-	// look and the spawn (resenc's takeDown, UnmountAll). It was "not a
-	// directory", so it was read as a sqlite file and its parent — the
-	// scope's directory, every view of the scope — was bound read-write.
-	for name, mkdir := range map[string]bool{"a filesystem view that is gone": false, "a filesystem view that is a bare mountpoint": true} {
+	// look and the spawn was "not a directory", so it was read as a sqlite file
+	// and its parent — the scope's directory, every view of the scope — was
+	// bound read-write. What a path is comes from the hold and its shape now,
+	// and the disk isn't asked.
+	for name, v := range map[string]string{
+		"a filesystem view that isn't held":   f.view("apps/counter", "gone"),
+		"a sqlite file whose view isn't held": filepath.Join(f.view("apps/counter", "cold"), "cold.sqlite"),
+	} {
 		t.Run(name, func(t *testing.T) {
-			gone := f.view(t, "apps/counter", "gone", mkdir, false)
-			got, err := binds("XBIN_RES_GONE=" + gone)
-			for _, b := range got {
-				if within(scopeDir, b.Source()) {
-					t.Errorf("the scope's directory (every view of the scope) is bound: %+v", b)
-				}
-				if b.Source() == gone {
-					t.Errorf("a bare mountpoint is bound (plaintext a later mount hides): %+v", b)
-				}
-			}
-			if err == nil || !strings.Contains(err.Error(), "XBIN_RES_GONE") || !strings.Contains(err.Error(), "isn't mounted") {
+			dir := strings.TrimSuffix(v, "/cold.sqlite")
+			got, err := f.r.dataBinds(f.c, lsEnv("XBIN_RES_GONE="+v), &VolumeHold{Binds: map[string]ResBind{dir: {Src: dir}}})
+			if err == nil || len(got) != 0 || !strings.Contains(err.Error(), "XBIN_RES_GONE") || !strings.Contains(err.Error(), "isn't held") {
 				t.Errorf("the start is not refused with its reason: %+v %v", got, err)
 			}
 		})
 	}
-	t.Run("a sqlite file whose view is not mounted", func(t *testing.T) {
-		db := f.view(t, "apps/counter", "cold", true, false)
-		if got, err := binds("XBIN_RES_COLD=" + filepath.Join(db, "cold.sqlite")); err == nil || !strings.Contains(err.Error(), "isn't mounted") {
-			t.Errorf("%+v %v, want the start refused", got, err)
-		}
-	})
 	t.Run("only resource variables", func(t *testing.T) {
 		// (each of these had its directory bound read-write: data/ itself)
 		got, err := binds("STATE="+filepath.Join(f.root, "data", "users.json"), "XBIN_IFACE_X_URL="+filepath.Join(f.root, "data", "vault", "x"))
@@ -167,18 +142,15 @@ func TestMainResourceBinds(t *testing.T) {
 		}
 	})
 	for name, v := range map[string]string{
-		"another scope's view":              f.view(t, "apps/other", "secret", true, true),
+		"another scope's view":              f.view("apps/other", "secret"),
 		"the scope's own directory":         scopeDir,
-		"a path deeper in a view":           filepath.Join(f.view(t, "apps/counter", "deep", true, true), "a", "b"),
-		"a file that is not the database":   filepath.Join(f.view(t, "apps/counter", "db2", true, true), "other.sqlite"),
+		"a path deeper in a view":           filepath.Join(f.view("apps/counter", "deep"), "a", "b"),
+		"a file that is not the database":   filepath.Join(f.view("apps/counter", "db2"), "other.sqlite"),
 		"a deployment's volume":             filepath.Join(resenc, ".deployments", "apps~counter", "dev", "fs", "files"),
 		"a path elsewhere in the workspace": filepath.Join(f.root, "data", "resources", "apps~counter", "files"),
 		"the run directory":                 filepath.Join(f.run, "gateway.sock"),
 	} {
 		t.Run("refused: "+name, func(t *testing.T) {
-			if err := os.MkdirAll(filepath.Dir(v), 0o755); err != nil {
-				t.Fatal(err)
-			}
 			got, err := binds("XBIN_RES_X=" + v)
 			if err == nil || len(got) != 0 || !strings.Contains(err.Error(), "XBIN_RES_X") {
 				t.Errorf("%+v %v, want the start refused naming the variable", got, err)

@@ -347,6 +347,31 @@ func (b *Broker) apiVaultStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// UnsealOrInit brings the vault barrier online with a passphrase: initializes
+// it on first use (migrating any legacy plaintext), or unseals an existing
+// one. Called at boot from XBIN_VAULT_PASSPHRASE, and by the unseal API.
+//
+// It mounts no volume: each is mounted by who first uses it.
+func (b *Broker) UnsealOrInit(passphrase string) error {
+	if b.barrier.Initialized() {
+		b.noteOldVolumes() // first: from the unseal on anybody may use one (volumetype.go)
+		if err := b.barrier.Unseal(passphrase); err != nil {
+			return err
+		}
+	} else {
+		if err := b.barrier.Init(passphrase); err != nil {
+			return err
+		}
+		b.migrateVaults()
+	}
+	if b.ProbeMounts {
+		go b.tryMount() // whether this server lets xbind mount at all is in the log soon
+	}
+	b.resettleAfterUnseal() // a tile a sealed vault paused (partitionmode.go)
+	b.wakeBackends()
+	return nil
+}
+
 func (b *Broker) apiVaultUnseal(w http.ResponseWriter, r *http.Request) {
 	if !b.requireAdmin(w, r) {
 		return

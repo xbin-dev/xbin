@@ -13,7 +13,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 func sandboxable(runtime string) bool {
@@ -26,17 +25,17 @@ func sandboxable(runtime string) bool {
 
 // sandboxCmd builds and launches the isolated backend command
 // (plans/isolation.md): the generation's launch spec, with the components
-// nested in pinned code bound back from their own code (nestedBinds) and its
-// deployment's own data (dataBinds), turned into a VM sandbox when the tile
+// nested in pinned code bound back from their own code (nestedBinds) and the
+// data it has (hold; dataBinds), turned into a VM sandbox when the tile
 // runs its backend in one (vmApply reserves the VM's memory), then
 // sandbox.Launch. A deployment whose data can't be bound fails the start
 // before anything is reserved or launched (06-security C7).
-func (r *Runner) sandboxCmd(c *registry.Component, bin, dir, sock string, env []string, pol sandbox.EgressPolicy, envLower string) (*exec.Cmd, *sandbox.Handle, error) {
+func (r *Runner) sandboxCmd(c *registry.Component, bin, dir, sock string, env []string, pol sandbox.EgressPolicy, envLower string, hold *VolumeHold) (*exec.Cmd, *sandbox.Handle, error) {
 	nested, err := r.nestedBinds(c)
 	if err != nil {
 		return nil, nil, err
 	}
-	data, err := r.dataBinds(c, env)
+	data, err := r.dataBinds(c, env, hold)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -47,16 +46,6 @@ func (r *Runner) sandboxCmd(c *registry.Component, bin, dir, sock string, env []
 		}
 	}
 	return sandbox.Launch(spec)
-}
-
-// launchSpec is launchSpecWith with the view's own data binds: none of them
-// when dataBinds refuses them, a start sandboxCmd fails.
-func (r *Runner) launchSpec(c *registry.Component, bin, dir string, env []string, pol sandbox.EgressPolicy, envLower string, nested ...sandbox.Bind) *sandbox.Spec {
-	data, err := r.dataBinds(c, env)
-	if err != nil {
-		data = nil
-	}
-	return r.launchSpecWith(c, bin, dir, env, pol, envLower, data, nested)
 }
 
 // launchSpecWith is the sandbox spec of an isolated backend generation: a
@@ -177,38 +166,6 @@ func (r *Runner) launchSpecWith(c *registry.Component, bin, dir string, env []st
 	}
 	r.light(c, spec, hasGPU) // light.go
 	return spec
-}
-
-// dataBinds are the resource binds of view c's generation, whose env is env
-// (07-runtime §10.4; 08-data §5): main's are today's, every path at itself;
-// any other deployment's come from the resource remap its EnvFor hook
-// answers, and fail closed (resourceBindsFor). An answer without a remap is
-// never read as main's for another deployment: it binds no path, and a
-// path-valued resource then fails the start. main never asks the hook here,
-// so a zero-state start calls it no more than before.
-//
-// A person's partition's binds come from its PartitionEnv remap, on main
-// as anywhere: never a path at itself, which is the tile's (global's) data.
-func (r *Runner) dataBinds(c *registry.Component, env []string) ([]sandbox.Bind, error) {
-	dep := r.viewDeployment(c)
-	if dep == util.MainDeployment && c.Partition == "" {
-		return resourceBinds(env, r.Root, c.Path, c.Scope)
-	}
-	if c.Partition != "" { // a person's partition: its own volumes, and its scope's shared ones (03 §B.4)
-		var remap map[string]ResBind
-		if r.PartitionEnv != nil {
-			_, remap = r.PartitionEnv(c, dep, c.Partition)
-		}
-		return partitionBindsFor(env, r.Root, c.Path+":"+c.Partition, remap, r.sharedResources(c)) // a nil remap is refused
-	}
-	var remap map[string]ResBind
-	if r.EnvFor != nil {
-		_, remap = r.EnvFor(c, dep)
-	}
-	if remap == nil {
-		remap = map[string]ResBind{}
-	}
-	return resourceBindsFor(env, r.Root, c.Path, c.Scope, dep, remap)
 }
 
 // codeRoot is the host directory a view's code is in, which its sandboxes

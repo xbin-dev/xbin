@@ -287,6 +287,7 @@ it, and a rebase repairs a missing base) — or while an earlier run's
 processes still hold its state (a start waits up to 5 s for them first);
 503 `unavailable` while the sandboxes policy is off or its file can't be
 read, the workspace disk is low, the vault is sealed (a resource mount),
+a resource can't be mounted now (the reason said, `retryAfterMs` 5000),
 VM mode is unavailable (a VM sandbox: the reason said) or the tile is
 disabled; 403 `not-allowed` when the tile no longer holds
 `cap:sandboxes`; 400 `invalid` when a mount or the egress class is no
@@ -390,7 +391,8 @@ the reason in `stateDetail`:
 - the vault sealed ("the vault was sealed…"), for every sandbox with a
   resource mounted, before the decrypted views go; its next start answers
   503 until the vault is unsealed. A `cap:containers` change of the scope
-  (its resources remount) stops the scope's mounted sandboxes too;
+  (its resources are mounted in another way then) stops the scope's mounted
+  sandboxes too;
 - the disk (below).
 
 `diskBytes` is measured — a namespace sandbox's upper and snapshots at

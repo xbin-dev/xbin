@@ -31,7 +31,15 @@ GET    /backends                   admin. per-component backend state
                                    {<path>: {state, gen, error?, retry?}}
                                    (retry {attempt, of, at, inSec}: a
                                    failed start xbind will try again, D242
-                                   — the state stays failed). The row
+                                   — the state stays failed; or healthy,
+                                   with error, while an older version
+                                   serves and the newest can't have its
+                                   files mounted, or idle, with error,
+                                   where nothing of a backend with alwaysOn
+                                   runs for that reason: tried on for as
+                                   long as it takes, attempt then stays at
+                                   of).
+                                   The row
                                    stays the primary's; a tile with
                                    deployments adds deployment (the primary's
                                    name) and, for admins in a person's own
@@ -1045,6 +1053,28 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    registered, to admins and the shell an
                                    admin drives; no dismiss (it goes when
                                    push is on or nothing is registered).
+                                   Kind unreadable-file (warn): files of an
+                                   encrypted volume that a program couldn't
+                                   read, to admins and the shell an admin
+                                   drives. One for each volume: how many
+                                   files, the tile, the resource and the
+                                   first three names; of a person's
+                                   partition whose it is and the resource,
+                                   never a name in it. tile is the volume's
+                                   scope. Each file once while xbind runs;
+                                   ten volumes at once, one more alert
+                                   counts the others. dismiss
+                                   /unreadable-files/dismiss?volume=<v>&files=<n>
+                                   (/docs/resources.md §Encryption at
+                                   rest). Kind unmountable-volume (warn, to
+                                   the same): encrypted volumes that
+                                   couldn't be mounted when somebody last
+                                   needed them, and why. One for each cause,
+                                   with tile where it is one volume; of a
+                                   person's partition whose and the
+                                   resource. No dismiss: it goes once a
+                                   mount works, with the volume, or once its
+                                   tile doesn't declare the resource any more.
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's
@@ -1058,6 +1088,18 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    yet, or the vault passphrase changed
                                    after the last export (GET /backup-keys;
                                    cleared by POST /backup-keys/export).
+                                   Kinds backup-failed and backup-incomplete
+                                   (admins only, warn, tile): a scheduled
+                                   backup failed, and why; the last backup
+                                   lacks a kv value that doesn't decrypt (of
+                                   a person's partition the resource alone
+                                   is named). A damaged file is none of
+                                   these. Each goes when the next one of the
+                                   same data works, or is whole; more than
+                                   five of a
+                                   kind are one alert, without tile. After a
+                                   restart of xbind the next backup says it
+                                   again (protocol/backups.md).
                                    Kind partition-switch (warn, tile): a
                                    partition mode switch is requested for
                                    the tile, which doesn't run until a tile
@@ -1121,4 +1163,12 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    the owner token's); each lasts while
                                    its cause does (docs/protocol/tiles.md
                                    §Tile names)
+POST   /unreadable-files/dismiss  admin, or the shell an admin drives. Ends
+                                   an alert of kind unreadable-file, whose
+                                   dismiss is this with ?volume=<v>&files=<n>:
+                                   that volume's, for the n files it had (one
+                                   that came to it since stays). Without a
+                                   volume all of them → {dismissed: how many
+                                   files}. A file isn't told again while
+                                   xbind runs.
 ```

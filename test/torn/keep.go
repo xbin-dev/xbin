@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -69,6 +70,9 @@ func readState(at string) (files []stateFile, k *kept, err error) {
 		if !fi.Mode().IsRegular() && !e.IsDir() {
 			return fmt.Errorf("%s: neither a file nor a folder", p)
 		}
+		if f.xattr, err = xattrsOf(p); err != nil {
+			return err
+		}
 		if fi.Mode().IsRegular() {
 			// it may be 0400: only for its owner to read, who we are
 			b, err := os.ReadFile(p)
@@ -106,6 +110,7 @@ func judgeAgain(o *options, at string) (verdict, error) {
 		return verdict{}, err
 	}
 	w := &worker{dir: dir, prog: o.prog, old: o.old, after: true, back: true, compare: o.compare, kind: o.kind}
+	w.itsOwn = o.old != nil && strings.HasPrefix(k.Task, goBack.name+",")
 	var v verdict
 	for range 2 { // the two ways to go on after it was read
 		if v, err = w.judge(files, &k.Expect, k.Plain); err != nil {

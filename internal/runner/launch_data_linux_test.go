@@ -13,9 +13,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -74,19 +76,19 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 	ws, r, run := ckBackend(t, fs)
 	x := filepath.Join(ws, "apps/x")
 	mat := filepath.Join(ws, ".xbin/deploy", util.TileKey("apps/x"), ckTree('a'))
-	mainStore := filepath.Join(ws, ".xbin/resenc/apps~x/store")
-	devStore := filepath.Join(ws, ".xbin/resenc/.deployments/apps~x/dev/fs/store")
+	vs := giveVolumes(t, r) // (no FUSE here: a view is a folder)
+	mainStore, devStore := vs.view("apps~x", "store"), vs.view(".deployments/apps~x/dev/fs", "store")
+	vs.up(mainStore, devStore)
 	ckWrite(t, filepath.Join(x, "marker"), "worktree")
 	ckMaterialize(t, mat, map[string]string{"marker": "checkpoint"})
 	ckWrite(t, filepath.Join(mainStore, "marker"), "main-data")
-	setMounted(t, mainStore, true) // (no FUSE here: main binds a view only when it is mounted)
 	ckWrite(t, filepath.Join(devStore, "marker"), "dev-data")
 	r.Primary = func(string) string { return "main" }
-	r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
+	vs.behind = func(_ *registry.Component, dep string) map[string]ResBind {
 		if dep == "main" {
-			return nil, nil
+			return nil
 		}
-		return nil, map[string]ResBind{mainStore: {Src: devStore}}
+		return map[string]ResBind{mainStore: {Src: devStore}}
 	}
 	env := []string{"XBIN_COMPONENT=apps/x", "XBIN_RES_STORE=" + mainStore}
 	launch := func(t *testing.T, v *registry.Component, sub string) string {
@@ -95,7 +97,7 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		cmd, h, err := r.sandboxCmd(v, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "")
+		cmd, h, err := r.sandboxCmd(v, probe, dir, filepath.Join(dir, "g1.sock"), env, sandbox.EgressPolicy{}, "", had(r, v, env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,6 +131,58 @@ func TestPinnedBackendSeesCheckpointData(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(mainStore, "written-by-backend")); err != nil {
 		t.Error("main's write didn't land in main's volume")
+	}
+}
+
+// A version has its volume, and as its sandbox makes its binds the view is gone:
+// its gocryptfs died, or a seal took it, and at its path is the bare folder that
+// the next mount is made on. The backend doesn't start. It used to bind that
+// folder, and what it wrote until it had come up lay on the disk in plain.
+func TestAViewThatWentIsNotBound(t *testing.T) {
+	fs := ckRootfs(t)
+	bin := os.Getenv("XBIN_GOCRYPTFS")
+	if bin == "" {
+		t.Skip("XBIN_GOCRYPTFS names no gocryptfs")
+	}
+	probe := dataProbe(t)
+	ws, r, run := ckBackend(t, fs)
+	m := resenc.New(ws, bin, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	t.Cleanup(m.Close)
+	held, err := m.Use(resenc.Volume{Label: "apps~x/store", ScopeKey: "apps~x", Name: "store"}, "apps/x", 0, nil)
+	if err != nil {
+		t.Skipf("gocryptfs can't mount a volume here: %v", err)
+	}
+	defer held.Release()
+	hold := &VolumeHold{Binds: map[string]ResBind{held.Dir: {Src: held.Dir}}, Held: []*resenc.Held{held}}
+	x, dir := filepath.Join(ws, "apps/x"), filepath.Join(run, util.CompKey("apps/x"))
+	ckWrite(t, filepath.Join(x, "marker"), "worktree")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tile := &registry.Component{Path: "apps/x", Dir: x, Scope: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
+	start := func() (string, int) {
+		t.Helper()
+		cmd, h, err := r.sandboxCmd(tile, probe, dir, filepath.Join(dir, "g1.sock"), []string{"XBIN_COMPONENT=apps/x", "XBIN_RES_STORE=" + held.Dir}, sandbox.EgressPolicy{}, "", hold)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ckRun(t, cmd, h)
+	}
+	if out, code := start(); code != 0 || !strings.Contains(out, "write data=ok") {
+		t.Fatalf("with its view: exit %d\n%s", code, out)
+	}
+
+	if out, err := exec.Command("fusermount3", "-uz", held.Dir).CombinedOutput(); err != nil { // (the folder stays)
+		t.Fatalf("%v: %s", err, out)
+	}
+	for end := time.Now().Add(20 * time.Second); held.Err() == nil && time.Now().Before(end); time.Sleep(time.Millisecond) { // its gocryptfs ends by itself, in a moment
+	}
+	out, code := start()
+	if code == 0 || !strings.Contains(out, "the volume that was mounted there is gone") {
+		t.Errorf("without its view: exit %d\n%s", code, out)
+	}
+	if plain, err := os.ReadDir(held.Dir); err != nil || len(plain) != 0 {
+		t.Errorf("in the bare folder, in plain: %v %v", plain, err)
 	}
 }
 

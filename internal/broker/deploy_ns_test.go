@@ -512,38 +512,23 @@ func TestDataDryRunCreatesNothing(t *testing.T) {
 	}
 }
 
-// covers D127i K9 — a reset aborts when a volume stays mounted after its
-// unmount (EBUSY): nothing is removed through the mount, the data and
-// ns.json stay as they were, and the hold lifts (08-data §9.1 step 2, §14).
-func TestResetAbortsWhileMounted(t *testing.T) {
+// covers D127i K9 — a reset aborts while somebody has a volume, and names him:
+// the data and ns.json stay as they were, and the hold lifts (08-data §9.1
+// step 2, §14). A removal aborts alike, and the sweep finishes it.
+func TestResetAbortsWhileInUse(t *testing.T) {
 	f := newNSFx(t)
+	quickActs(t)
+	k := fakeVolumes(t, f.b, f.b.barrier.DeriveKey)
 	f.deps[fxShop] = []string{"dev"}
 	f.putKV(fxShop, "dev", "orders", "o1", "dev's order")
-	cipher, mount := f.volume(fxShop, "dev", "files")
+	files := f.keys(fxShop, "dev", "files")
+	download := has(t, f.b, "a download", files, fxShop, "filesystem")
+	nsWrite(t, download.Dir, map[string]string{"report.pdf": "dev's report"})
 	f.setMeta(fxShop, "dev", func(m *nsMeta) { m.State, m.By = nsSeeded, "user:ana" })
 
-	// The device walk finds no mount in a plain tree, nor anything under a missing one.
-	if pts, err := mountPointsUnder(filepath.Dir(filepath.Dir(mount))); err != nil || len(pts) != 0 {
-		t.Fatalf("a plain tree's mount points: %v, %v", pts, err)
-	}
-	if pts, err := mountPointsUnder(filepath.Join(f.root, "no", "such")); err != nil || len(pts) != 0 {
-		t.Fatalf("a missing tree's mount points: %v, %v", pts, err)
-	}
-
-	var probed []string
-	nsMountPoints = func(dir string) ([]string, error) { // the volume never unmounts
-		probed = append(probed, dir)
-		if strings.HasPrefix(mount, dir) {
-			return []string{mount}, nil
-		}
-		return nil, nil
-	}
-	t.Cleanup(func() { nsMountPoints = mountPointsUnder })
 	_, err := f.b.ResetDeploymentData(fxShop, "dev", "user:ana", false, false, allow, f.stop)
-	if err == nil || !strings.Contains(err.Error(), "still mounted") || len(probed) != 2 {
-		t.Fatalf("reset over a busy mount: %v (probed %v)", err, probed)
-	}
-	if !exists(cipher) || !exists(mount) || f.getKV(fxShop, "dev", "orders", "o1") != "dev's order" {
+	wantErr(t, err, http.StatusConflict, "files of apps/shop's deployment dev is in use by a download, so nothing was changed. Stop it, or try again when it is done")
+	if got, _ := os.ReadFile(filepath.Join(download.Dir, "report.pdf")); string(got) != "dev's report" || f.getKV(fxShop, "dev", "orders", "o1") != "dev's order" {
 		t.Error("the aborted reset removed data")
 	}
 	if m := f.meta(fxShop, "dev"); m.State != nsSeeded || m.Busy != "" || m.Reset {
@@ -554,16 +539,19 @@ func TestResetAbortsWhileMounted(t *testing.T) {
 	}
 	// Removal aborts alike, and leaves the rest to the sweep.
 	f.deps[fxShop] = nil
-	if gone, err := f.b.DropDeploymentData(fxShop, "dev", false); gone || err == nil || !exists(cipher) {
-		t.Fatalf("removal over a busy mount: deleted %v, %v", gone, err)
+	if gone, err := f.b.DropDeploymentData(fxShop, "dev", false); gone || err == nil || !exists(download.Dir) {
+		t.Fatalf("removal under a download: deleted %v, %v", gone, err)
 	}
 	if m := f.meta(fxShop, "dev"); m.Busy != nsRemoving {
 		t.Errorf("the aborted removal isn't left to the sweep: %+v", m)
 	}
-	nsMountPoints = mountPointsUnder
+	download.Release()
 	f.b.SweepNamespaces()
-	if exists(f.nsRoot(fxShop, "dev")) {
+	if exists(f.nsRoot(fxShop, "dev")) || exists(filepath.Join(f.root, ".xbin", "resenc", deploymentsLevel)) {
 		t.Error("the sweep didn't finish the removal")
+	}
+	if k.Serves(f.b.resenc.CipherDir(files.DirKey, files.Name)) {
+		t.Error("a gocryptfs serves the volume that was removed")
 	}
 }
 

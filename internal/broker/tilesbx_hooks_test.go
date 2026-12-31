@@ -27,6 +27,7 @@ type fakeTileSbx struct {
 	left      map[string][2]int64 // path → n, bytes
 	usage     map[string]int64
 	stopDelay time.Duration
+	onStop    func() // what a stop of some of them ends
 
 	log []string // what happened, in order
 }
@@ -59,6 +60,9 @@ func (f *fakeTileSbx) StopWhere(pred func(TileSandbox) bool, why string) {
 		}
 	}
 	time.Sleep(f.stopDelay)
+	if f.onStop != nil {
+		f.onStop()
+	}
 	f.note("stopWhere [" + strings.Join(picked, " ") + "]: " + why)
 }
 func (f *fakeTileSbx) HasState(tile string) (int, int64) { s := f.state[tile]; return int(s[0]), s[1] }
@@ -93,9 +97,7 @@ func backupOf(t *testing.T, b *Broker, comp string) []byte {
 	c, _ := b.Reg.Component(comp)
 	var buf bytes.Buffer
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +212,7 @@ func TestSealStopsMountedSandboxes(t *testing.T) {
 }
 
 // §5: a res: grant approved or revoked re-checks the tile's running
-// mounts; a cap:containers flip stops the scope's mounted sandboxes before
-// the remount — and only those.
+// mounts. (What cap:containers does to them: volumemode_test.go.)
 func TestGrantChangesReachTileSandboxes(t *testing.T) {
 	b := testBroker(t)
 	f := &fakeTileSbx{running: []TileSandbox{
@@ -228,10 +229,8 @@ func TestGrantChangesReachTileSandboxes(t *testing.T) {
 	if w := call(t, b.apiGrantsAdd, wsOwner, "POST", "/grants", grant, nil); w.Code != 200 {
 		t.Fatalf("approve: %d %s", w.Code, w.Body)
 	}
-	b.grantRestart(registry.Grant{From: "apps/calendar", Target: ContainersCap, Role: "writer"})
 	ev := f.events()
-	want := []string{"resources apps/calendar", "resources apps/calendar",
-		"stopWhere [m]: its tile's scope changed how its resources are mounted (cap:containers): stopped, state kept — start it again"}
+	want := []string{"resources apps/calendar", "resources apps/calendar"}
 	if strings.Join(ev, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the runtime was asked\n%s\nwant\n%s", strings.Join(ev, "\n"), strings.Join(want, "\n"))
 	}

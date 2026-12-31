@@ -404,8 +404,9 @@ beyond that:
   NOT TESTED in that run.
 - `make gocryptfs-patch-test` builds the patched gocryptfs from its
   pinned sources with this machine's go and requires the patches' own
-  test (`TestAsUserKeepsUndumpable`) to RUN and pass; it needs a user
-  namespace with a uid range and the module proxy.
+  tests to RUN and pass: those named `TestXbin…`, which every build runs,
+  and `TestAsUserKeepsUndumpable`, which needs a user namespace with a uid
+  range. It needs the module proxy.
 
 ### `make torn`: encrypted databases after a power cut
 
@@ -436,6 +437,31 @@ report mean and what it doesn't cover is in its `README.md`.
   copied in `test/torn/program.go`; a change to it belongs there too.
 - `make torn TORN='-full -keep DIR'` keeps bad states and prints, for each,
   the line that judges it again.
+
+### Changing gocryptfs: its patches as commits
+
+Each patch in `hack/gocryptfs-patches/` is one subject with its tests
+(`xbin_*_test.go`, named `TestXbin…`) and says at its top what it does and
+why. To change or add one, work in a git tree of them:
+
+- Commit the pinned source as it is (`go mod download -json
+  github.com/rfjakob/gocryptfs/v2@<version>` prints its folder), then each
+  patch by itself, in name order (`go run hack/applypatch/main.go -p 1 -d
+  <tree> < <patch>`), with the patch's top as the commit's message. Do the
+  same with go-fuse beside it, and let a `go.work` above both `use` the one
+  and `replace` the other, so that `go.mod` stays as it is.
+- Change the commit the subject belongs to (`git commit --fixup`, `git
+  rebase -i --autosquash`). Each has to build, and pass its tests, without
+  those after it: `go test -tags without_openssl -run '^TestXbin' .
+  ./internal/...`.
+- Write the commits out again: `From:` and `Subject: [PATCH] <the first
+  line>`, an empty line, the rest of the message, `---`, `git diff
+  <commit>^ <commit>`.
+
+Then `make gocryptfs-patch-test`, `make homes-check`, `make torn
+TORN=-full`, and `make integration ONLY='^isolated/TestStop'`: only the tests
+of xbind's stop see a gocryptfs that doesn't end when it should. A new flag
+goes into `check_built` of `hack/build-gocryptfs.sh`.
 
 ### The gocryptfs build is pinned, and a release fails without its pins
 
@@ -1051,6 +1077,67 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
   tests start from (embed it and override one answer). A new question the
   server must ask the broker is a method on `Policy`, never another
   nullable func field.
+
+## Encrypted volumes (`internal/resenc`)
+
+Each filesystem, sqlite and blob resource is a gocryptfs volume, and its
+decrypted view is mounted while somebody has it and for a while after.
+Nothing can ask the kernel whether a view is in use: a sandbox has a bind of
+its own, xbind's unmount succeeds under it, and the volume's next mount has
+to end the gocryptfs that still serves it, in the middle of its writes. So
+there is one rule, and it is for everybody who touches a view:
+
+- **Who reads or writes a view, or gives it to a sandbox, has it** from
+  before it is mounted (`Manager.Use`) until the last process that can reach
+  it is gone (`Held.Release`). Files are reached beneath `Held.Root`, never by
+  a path: once a view is gone, its path leads to the bare folder, and what is
+  written there lies on the disk in plain.
+- **Who needs a volume for himself** (a reset, a restore, a delete, a copy of
+  the ciphertext) shuts everybody else out (`Manager.Exclude`), and touches
+  the ciphertext only when that has answered.
+
+In the broker one function says which volumes a version of a tile gets
+(`volumesOf`, `volumes.go`): its env names their folders, `HoldVolumes` has them
+for the runner and `HoldResourceMount` one for a tile sandbox, and what is bound
+is what these answer. A blob request has its volume until its answer is out
+(`blobVolume`). Whether a tile may start (`holdReasonOf`) is asked at every
+request, so it only answers: a mount, a wait or a look into a view there would
+stand in the way of all of them. A change of how volumes are mounted
+(`cap:containers`) stops whoever has them the old way and starts the backends
+again (`volumemode.go`).
+
+Somebody who breaks it shows up later, at a tile that loses its writes. That
+is why xbind says it as soon as it can be seen: an error in the log, "a volume
+that was unmounted is still in use by somebody xbind doesn't count", with the
+processes' names, and `Manager.Lost` counts them. It is 0 at the end of every
+test.
+
+**In tests**, `internal/resenc/resenctest` stands in for gocryptfs and FUSE:
+the Manager is the real one, a view is a plain folder that is there while its
+volume is mounted, and a `Bind` is a sandbox's own bind of it. It fails the
+test when something happens that never may: a second gocryptfs on one
+ciphertext, a view unmounted under a sandbox that has it, a ciphertext removed
+under its view, plain files where a view was. `Manager.OnStep` forces an order
+of events. No script that "mounts" by exiting 0: a view that isn't there is no
+view.
+
+The package's own storms run everybody at once, over the stand-in
+(`TestStorm`, `XBIN_STORM_USES=100000` for a long one) and over the real
+program with real sandboxes (`TestRealStorm`, `XBIN_STORM_SECS=90`; it needs
+FUSE, user namespaces and a gocryptfs with our patches, `XBIN_GOCRYPTFS`, and
+skips without). Run both for longer after a change to the package.
+
+**In the runner** (`internal/runner/volumes.go`) a version of a backend has its
+volumes from before the version it replaces is touched until its last process is
+gone, and lets them go before anybody hears of its end: who waits for that wants
+them. Its binds are made from what it has and from nothing else. A tile sandbox
+does the same (`internal/tilesbx`, `heldVolumes`). A version whose views went all
+the same is replaced by the reaper's next round (`replaceBlind`), and one that the
+kernel doesn't let go is waited for ten seconds after it was killed (`killWait`),
+by nobody longer. `TestVolumesInAStorm` starts
+and ends the versions of a tile and of three people in no order, all at once, and
+fails when a view goes from under one or when a VM shares files with another
+version.
 
 ## Tile deployments (`internal/deployments`, `internal/checkpoint`)
 
@@ -2859,8 +2946,9 @@ vm-assets` targets still work too; `GOCRYPTFS_LOCAL=1 make gocryptfs`
 builds gocryptfs with this machine's go instead of docker — the pinned
 modules, each checked against the hash in `hack/build-gocryptfs.sh`, and
 the same patches; a release's binary still comes from the docker build).
-Either build refuses a gocryptfs that lacks one of xbin's three modes
-(`-xbin-single-tenant`, `-xbin-fuse-fd`, `-xbin-stop-fd`:
+Either build runs the patches' own tests first and refuses a gocryptfs
+that lacks one of xbin's five modes (`-xbin-single-tenant`,
+`-xbin-fuse-fd`, `-xbin-stop-fd`, `-xbin-event-fd`, `-xbin-no-undo`:
 `hack/gocryptfs-patches/`, applied in name order). A published key with no URL configured
 fails with what to set.
 

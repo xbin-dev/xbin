@@ -100,52 +100,25 @@ func mountLimitErr(err error) error {
 	return fmt.Errorf("%w — %w (%d, and each encrypted volume is one): %s (/docs/resources.md, Encryption at rest)", err, ErrMountLimit, is, RaiseMountMax(is))
 }
 
-// noteLimit is mountLimitErr for volume k's failed mount, remembered until
-// one of it works (AtMountLimit).
-func (m *Manager) noteLimit(k string, err error) error {
-	err = mountLimitErr(err)
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !errors.Is(err, ErrMountLimit) {
-		delete(m.refused, k)
-		return err
-	}
-	if m.refused == nil {
-		m.refused = map[string]bool{}
-	}
-	m.refused[k] = true
-	return err
-}
-
-// AtMountLimit reports whether the last try to mount a volume was refused at
-// the server's limit: what a tile that waits for it can say.
-func (m *Manager) AtMountLimit(scopeKey, name string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.refused[mkey(scopeKey, name)]
-}
-
 // Count is how many views are mounted.
 func (m *Manager) Count() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return len(m.mounts)
+	return m.up
 }
 
-// OtherFuseMounts is how many FUSE mounts the server has beside this
-// workspace's volumes, as fusermount3 counts them (the types "fuse" and
+// OtherFuseMounts is how many FUSE mounts the server has beside those that
+// Count counts, as fusermount3 counts them (the types "fuse" and
 // "fuse.<name>"). It reads the whole table of mounts: a slow clock's. 0
 // where that can't be read.
 func (m *Manager) OtherFuseMounts() (n int) {
+	tableReads.Add(1)
 	f, err := os.Open(mountInfo)
 	if err != nil {
 		return 0
 	}
 	defer f.Close()
-	own := []string{filepath.Join(absPath(m.root), ".xbin", "resenc") + "/"}
-	if real, err := filepath.EvalSymlinks(m.root); err == nil { // the table has a mount point's real path
-		own = append(own, filepath.Join(absPath(real), ".xbin", "resenc")+"/")
-	}
+	volumes, deleted := realPath(filepath.Join(m.root, ".xbin", "resenc")), realPath(filepath.Join(m.root, "data", "deleted")) // (the latter's: MountView)
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
@@ -158,7 +131,7 @@ func (m *Manager) OtherFuseMounts() (n int) {
 		if fields := strings.Fields(left); len(fields) > 4 {
 			at = unescapeMountField(fields[4])
 		}
-		if !strings.HasPrefix(at, own[0]) && !strings.HasPrefix(at, own[len(own)-1]) {
+		if !covers(volumes, at) && !covers(deleted, at) {
 			n++
 		}
 	}

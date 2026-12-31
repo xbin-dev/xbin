@@ -368,7 +368,15 @@ POST   /deployments/seed           tile manager of every tile that has the
                                    data act runs, when the primary's data is
                                    over the target's disk limit or the disk
                                    is low, and when stop:true is required;
-                                   503 while the vault is sealed
+                                   503 while the vault is sealed. Who is at
+                                   the data it replaces (or, with stop:true,
+                                   copies) is waited for and cut off as for
+                                   a reset; one that stays all the same is
+                                   named, and the seed fails at its first
+                                   step, before anything is removed. An
+                                   online one holds up nobody at the data
+                                   that it copies, and fails when that is
+                                   reset or restored meanwhile
 POST   /deployments/reset          terminal-level on every tile of the
                                    scope that has the deployment (main,
                                    while it isn't the primary: a tile
@@ -381,7 +389,15 @@ POST   /deployments/reset          terminal-level on every tile of the
                                    res:workspace/*. 403 "<operation> of
                                    <scope>'s "<name>" data needs <level> on
                                    <tile> too"; 409 for the primary and while
-                                   another data act runs
+                                   another data act runs. Requests that are
+                                   at the data, a backup and an online seed
+                                   of it get ten seconds and are cut off
+                                   then (docs/tile-deployments.md §Data per
+                                   deployment). 409 while something else
+                                   that doesn't end has one of its volumes:
+                                   "<resource> of <tile>'s deployment <name>
+                                   is in use by sandbox <name>, so nothing
+                                   was changed. …"
 POST   /deployments/vault-copy     tile manager. {tile, deployment, keys? |
                                    all?} (exactly one) → {state, copied,
                                    missing}: the primary's values overwrite
@@ -394,11 +410,16 @@ POST   /deployments/backup         admin in a person's own session. {tile,
                                    archives its data now, through the tile's
                                    bound @archive provider, under its own
                                    archive key (POST /backup is unchanged).
-                                   502 with no archiver bound
+                                   unreadable: [what of it can't be read],
+                                   as POST /backup's. 502 with no archiver
+                                   bound or a volume that can't be mounted;
+                                   409 while a data act runs, when one cut
+                                   it off, and for an offloaded tile
 GET    /deployments/backups?tile=<p>&deployment=<name>
                                    admin (as above) → {deployment,
-                                   versions:[{version, time, size}],
-                                   archiver}: empty versions without an
+                                   versions:[{version, time, size,
+                                   incomplete?}], archiver}: incomplete as
+                                   GET /backups', empty versions without an
                                    archiver, as GET /backups. deployment
                                    defaults to the primary; a removed
                                    deployment's archives are still listed
@@ -406,7 +427,9 @@ POST   /deployments/restore        admin (as above), and the reset level on
                                    every tile claiming the target's data.
                                    {tile, deployment, version?, into?,
                                    replace?, confirm?} → {ok, deployment,
-                                   into, restored, skipped}: data only,
+                                   into, restored, skipped, unreadable?}
+                                   (unreadable: what the archive lacks,
+                                   protocol/backups.md): data only,
                                    never the work tree (POST /restore is
                                    unchanged). deployment: whose archive
                                    (main: the data part of the tile's — of
@@ -418,8 +441,11 @@ POST   /deployments/restore        admin (as above), and the reset level on
                                    target, default the archive's own.
                                    Beyond main each archived resource is
                                    emptied first; main merges unless
-                                   replace:true. confirm:"erase-data" only
-                                   when the target holds data; skipped
+                                   replace:true. All are emptied or none
+                                   (409, as a reset's, which says who is
+                                   waited for and cut off, too).
+                                   confirm:"erase-data" only when the
+                                   target holds data; skipped
                                    names archived resources the target
                                    doesn't declare. Stops every deployment
                                    using the target's data; data.state
@@ -789,10 +815,10 @@ that have a deployment of the same name.
 - Resource ids and `XBIN_RES_*` values are the same in every deployment, and
   file resources are bound at the same paths, so code that stores absolute
   paths keeps working. kv, blob and bus publish calls resolve in the caller's
-  deployment's data, with no wire change; volumes beyond `main` mount on
-  first use. A start whose code declares a file resource its deployment has
-  no data for fails with `no data namespace for <deployment>'s resource
-  XBIN_RES_<NAME>`.
+  deployment's data, with no wire change. A volume is made and mounted by
+  whoever first uses it, `main`'s too. A start whose code declares a file
+  resource its deployment has no data for fails with `no data namespace for
+  <deployment>'s resource XBIN_RES_<NAME>`.
 - What a checkpoint declares is made between a deploy's phases `build` and
   `swap`, before its backend starts; until the swap only that backend's own
   calls reach it. A deploy whose resources can't be made ends `failed` with

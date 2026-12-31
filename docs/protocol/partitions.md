@@ -60,7 +60,13 @@ POST   /partitions/mode            a tile manager (the tile's user-owner, an
                                    managers?, archiver?, eraseError?}
                                    (eraseError, keyFilesLeft: keys erased
                                    whose files aren't removed yet — refused
-                                   everywhere all the same). A wipe that
+                                   everywhere all the same). Requests that
+                                   are at the data, and a backup of it, get
+                                   ten seconds and are cut off then. While
+                                   something else that doesn't end has one
+                                   of the volumes it deletes, it is 409
+                                   "<tile> wasn't switched: …", which names
+                                   it, and nothing is deleted. A wipe that
                                    fails part-way, or an erase of the backup
                                    keys that fails, is 500 with wiped:
                                    nothing is recorded, the request stays
@@ -377,7 +383,10 @@ POST   /partitions/reset           as for stop: the person their own, an
                                    id>; its archives become unreadable —
                                    never the scope root's). The refusals
                                    in stop's order. 409 while the tile is
-                                   paused. → {ok, tile, partition, deleted:
+                                   paused. A download or an upload of the
+                                   partition's data, and a backup of the
+                                   tile, get ten seconds and are cut off
+                                   then. → {ok, tile, partition, deleted:
                                    {namespaces, layers, histories, subkeys,
                                    bytes}}; audited; an admin's reset tells
                                    the person (push tile.partition-reset

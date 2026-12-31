@@ -29,7 +29,7 @@ func (r *Runner) tight(cs []Change, states []*state) bool {
 		s.mu.Lock()
 		inst := s.cur
 		s.mu.Unlock()
-		if inst != nil && !r.stopFirst(cs[i].C) {
+		if inst != nil && !((r.wantsVM(cs[i].C) || r.isVM(inst)) && r.namesFiles(cs[i].C)) { // (else it ends first: makeWay)
 			twice = append(twice, inst)
 		}
 	}
@@ -101,7 +101,7 @@ func (s *state) keepLone(done func()) (turnOver func()) {
 
 // letNext ends inst's turn, if it has one.
 func (inst *instance) letNext() {
-	if inst.lone != nil {
-		inst.lone()
+	if done := inst.lone.Load(); done != nil {
+		(*done)()
 	}
 }

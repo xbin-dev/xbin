@@ -70,6 +70,9 @@ type cronRunner struct {
 	// and the status its endpoint answered — GET /cron/jobs and
 	// GET /delegate/tile say it (D246). Kept in memory only.
 	last map[string]cronRun
+	// putOff are the scheduled backups that wait for the end of an act on their
+	// data (later).
+	putOff map[string]cron.EntryID
 }
 
 // cronRun is one run of a job: when it fired and what its endpoint answered.
@@ -93,7 +96,7 @@ func newCronRunner(b *Broker) *cronRunner {
 		b: b, sched: cron.New(),
 		entries: map[string]cron.EntryID{}, jobs: map[string]cronJob{},
 		backups: map[string]backupSchedule{}, backupEntries: map[string]cron.EntryID{},
-		dep: map[string]*depJob{}, running: map[string]bool{}, part: map[string]*partJob{}, last: map[string]cronRun{},
+		dep: map[string]*depJob{}, running: map[string]bool{}, part: map[string]*partJob{}, last: map[string]cronRun{}, putOff: map[string]cron.EntryID{},
 	}
 	cr.load()
 	cr.loadBackups()

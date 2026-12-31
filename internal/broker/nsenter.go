@@ -25,7 +25,7 @@ func (b *Broker) nsEnterID(w http.ResponseWriter, id nsID, want string) (release
 		return nil, false
 	}
 	if want != "writer" {
-		return func() {}, true
+		return b.cuttable(id, aDownload, func(string) { stopWriting(w) }), true
 	}
 	return b.nsWritingID(w, id)
 }
@@ -45,8 +45,9 @@ func (b *Broker) nsAvailableID(w http.ResponseWriter, id nsID) bool {
 // nsWritingID holds id's write gate shared for one API write (kv, blob);
 // past nsWriteWait it writes 503 with Retry-After and answers false.
 func (b *Broker) nsWritingID(w http.ResponseWriter, id nsID) (release func(), ok bool) {
-	g := b.nsTab().gate(id)
-	for deadline := time.Now().Add(nsWriteWait); !g.TryRLock(); time.Sleep(10 * time.Millisecond) {
+	leave, ok := b.nsTab().enter(id)
+	for deadline := time.Now().Add(nsWriteWait); !ok; leave, ok = b.nsTab().enter(id) {
+		time.Sleep(10 * time.Millisecond)
 		if time.Now().After(deadline) {
 			w.Header().Set("Retry-After", nsRetryAfter)
 			server.WriteError(w, http.StatusServiceUnavailable,
@@ -54,7 +55,8 @@ func (b *Broker) nsWritingID(w http.ResponseWriter, id nsID) (release func(), ok
 			return nil, false
 		}
 	}
-	return g.RUnlock, true
+	done := b.cuttable(id, anUpload, func(string) { stopReading(w) })
+	return func() { done(); leave() }, true
 }
 
 // nsHeld is whether deployment dep of tile, in scope, may not start

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -40,6 +41,7 @@ type fakeLauncher struct {
 	slowResize time.Duration
 	// dropResized: its agent's "resized" answers never reach xbind
 	dropResized bool
+	vols        *fakeVolumes // whose views its sandboxes bind (nil: none)
 	// onSignal is how its processes take a signal other than SIGKILL (nil:
 	// they ignore it) — a VM's shim exits 129 on SIGHUP.
 	onSignal func(p *fakeProc, s os.Signal)
@@ -64,7 +66,17 @@ func (f *fakeLauncher) Start(spec *sandbox.Spec, o LaunchOpts) (Proc, error) {
 	if f.mod != nil {
 		f.mod(&opts)
 	}
-	p.core = agentcore.New(opts)
+	p.core, p.unbind = agentcore.New(opts), func() {}
+	if f.vols != nil {
+		var dirs []string
+		for _, b := range spec.Binds {
+			dirs = append(dirs, b.Src)
+			if strings.Contains(b.Src, "/.xbin/resenc/") && b.Dev == 0 {
+				f.t.Errorf("a view is bound without its device: %+v", b) // (the bare folder would do then: sandbox.Bind.Dev)
+			}
+		}
+		p.unbind = f.vols.bind(dirs...)
+	}
 	slow, drop := f.slowResize, f.dropResized
 	// Core.Serve's loop, with each connection's handler counted: they run
 	// in this test process, so quiesce can wait for them (a real agent's
@@ -158,12 +170,13 @@ func (f *fakeLauncher) last() *fakeProc {
 }
 
 type fakeProc struct {
-	spec  *sandbox.Spec
-	log   io.Writer
-	core  *agentcore.Core
-	agent *os.File // the "sandbox's" copy of the factory's end
-	lock  *os.File // its copy of the lock: the flock lives while it is open
-	pid   int
+	spec   *sandbox.Spec
+	log    io.Writer
+	core   *agentcore.Core
+	unbind func()   // its binds of volumes go
+	agent  *os.File // the "sandbox's" copy of the factory's end
+	lock   *os.File // its copy of the lock: the flock lives while it is open
+	pid    int
 
 	mu       sync.Mutex
 	tunFD    int      // what RecvTUN handed out
@@ -279,6 +292,7 @@ func (p *fakeProc) die(st ExitStatus) {
 			c.Close()
 		}
 		p.mu.Unlock()
+		p.unbind()
 		close(p.dead)
 		p.exit <- st
 	})
@@ -313,6 +327,7 @@ func newFakeEnv(t *testing.T, mut ...func(*Options)) *fakeEnv {
 		o.Rootfs, o.BxPath = rootfs, "/nonexistent/bx"
 		o.Deps.Launcher, o.Deps.Sbx = fe.l, fe.sbx
 	}}, mut...)...)
+	fe.l.vols = fe.vols
 	admit := fe.m.reserve // the real admission, counted
 	fe.m.reserve = func(k Key, d *Def) (func(), error) {
 		release, err := admit(k, d)

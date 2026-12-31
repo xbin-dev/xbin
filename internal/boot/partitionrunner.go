@@ -6,8 +6,8 @@ package boot
 //
 // The runner's PartitionHooks give a person's partition its identity and
 // liveness (the identity plane's PartitionIdent and ShouldRunPartition,
-// with the data plane's encryption hold), its env and data (the data
-// plane's PartitionEnv), its token's binding (registerPartitionInstance)
+// with the data plane's encryption hold), its env (the data plane's
+// PartitionEnv), its token's binding (registerPartitionInstance)
 // and its events' routing (PublishPartitionState). While any start hook is
 // nil no person's partition starts (runner.ErrPartitionRefused).
 
@@ -47,7 +47,7 @@ func (st *State) wirePartitionRunner() {
 	}
 	run.PartitionLoweredFor = brk.PartitionLowered
 	run.PartitionIdleFor = func(tile string) time.Duration { return st.Sealed.Limits(tile).IdleStop }
-	run.PartitionTurnedAway = brk.IdlePartitionVolumes // the hold check above mounted them for a start admission refused (I2)
+	run.PartitionTurnedAway = brk.IdlePartitionVolumes // their volumes go with an instance that is put out (I2)
 	run.PartitionVolumes = brk.PartitionVolumes        // what serves them counts as the person's instance's
 	brk.SetPartitionRoom(run.PartitionRoom)
 	brk.SetPartitionRunner(run.PartitionRunning, run.StopPartitions, st.Auth.RevokePartitionInstances)

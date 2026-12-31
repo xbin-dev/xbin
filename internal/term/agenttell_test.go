@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/termwire"
 )
 
@@ -253,5 +254,30 @@ func TestAgentRestWhileOpenedAgain(t *testing.T) {
 	}
 	if to := m.StandsFor("s1"); to != "s2" {
 		t.Errorf("s2 goes on for s1, not %q", to)
+	}
+}
+
+// The session that takes another's place is listed a moment before the restart is
+// over. Who has seen it there and reads the old one hears where it went on.
+func TestTheOldSessionLeadsToTheNewOneOnceThatIsListed(t *testing.T) {
+	m := NewManager(t.TempDir(), nil)
+	ana := auth.Principal{UserID: "ana"}
+	old := &Session{ID: "s1", homeKey: HomeKey(ana), agent: &agentState{}}
+	old.agent.mu.Lock()
+	m.beginMoveLocked(old)
+	next := old.agent.move.to
+	old.agent.mu.Unlock()
+	if to := m.WentOn(ana, "s1"); to != "" {
+		t.Errorf("before there is another it goes on as %q", to)
+	}
+	m.mu.Lock()
+	m.sessions[next] = &Session{ID: next}
+	m.mu.Unlock()
+	if to := m.WentOn(ana, "s1"); to != next {
+		t.Errorf("with %s listed it goes on as %q", next, to)
+	}
+	m.endMove("s1", next)
+	if to := m.WentOn(ana, "s1"); to != next {
+		t.Errorf("once the restart is over it goes on as %q, want %s", to, next)
 	}
 }

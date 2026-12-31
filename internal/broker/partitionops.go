@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -448,6 +449,10 @@ func (b *Broker) apiPartitionReset(w http.ResponseWriter, r *http.Request) {
 	sum, err := b.dropOnePartition(tile, dep, pkey, "partition reset: "+tile+" "+part, by)
 	slog.Info("audit", "who", person.From(), "method", "POST", "path", "/partitions/reset", "status", statusOf(err),
 		"tile", tile, "partition", part, "own", own, "namespaces", sum.Namespaces, "subkeys", sum.Subkeys)
+	if no, ok := err.(*deployments.Error); ok { // nothing went
+		server.WriteError(w, no.Status, tile+"'s "+part+" partition wasn't reset: "+no.Error(), modeDocs)
+		return
+	}
 	if err != nil {
 		server.WriteError(w, http.StatusInternalServerError, "the reset stopped part-way: "+hostless(err).Error()+" — what went is gone; try again", modeDocs)
 		return
@@ -461,8 +466,12 @@ func (b *Broker) apiPartitionReset(w http.ResponseWriter, r *http.Request) {
 	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "tile": tile, "partition": part, "deleted": sum})
 }
 
-// statusOf is 200, or 500 for an error (the audit line's status).
+// statusOf is 200, or for an error what it is answered as (the audit line's
+// status).
 func statusOf(err error) int {
+	if no, ok := err.(*deployments.Error); ok {
+		return no.Status
+	}
 	if err != nil {
 		return http.StatusInternalServerError
 	}

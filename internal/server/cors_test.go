@@ -38,7 +38,7 @@ func TestNullOriginCORS(t *testing.T) {
 	req.Header.Set("Origin", "null")
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, req)
-	if !served || w.Header().Get("Access-Control-Allow-Origin") != "null" || w.Header().Get("Access-Control-Expose-Headers") != "Mcp-Session-Id, X-XBin-Reload" {
+	if !served || w.Header().Get("Access-Control-Allow-Origin") != "null" || w.Header().Get("Access-Control-Expose-Headers") != "Mcp-Session-Id, X-XBin-Unreadable, X-XBin-Reload" {
 		t.Fatalf("answer: served=%v headers=%v", served, w.Header())
 	}
 

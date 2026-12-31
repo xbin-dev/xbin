@@ -59,6 +59,10 @@ func (r *Runner) keptUp(tile, dep string) bool {
 	return ok && r.alwaysOnView(c, dep) != nil
 }
 
+// staysUp is keptUp for s: never for a person's partition. It may read a
+// checkpoint, so no state's lock is held.
+func (r *Runner) staysUp(s *state) bool { return s.pt == nil && r.keptUp(s.comp, s.dep) }
+
 // switched names tile's non-primary deployments whose alwaysOn switch is on.
 func (r *Runner) switched(tile string) []string {
 	if f := r.AlwaysOnSwitched; f != nil {

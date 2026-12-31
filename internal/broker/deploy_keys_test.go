@@ -423,8 +423,8 @@ func TestNamespaceKVFiles(t *testing.T) {
 	if db, err := b.kvDB(devK, false); err != nil || db != nil {
 		t.Fatalf("reading dev's namespace before any write: %v, %v", db, err)
 	}
-	if got := b.dumpKV(devK); len(got) != 0 {
-		t.Fatalf("dev's namespace reads %v", got)
+	if got, err := b.dumpKV(devK, func(string) {}); err != nil || len(got) != 0 {
+		t.Fatalf("dev's namespace reads %v %v", got, err)
 	}
 	if db, _ := b.scopeKV(fxCalendar, "dev", false); db != nil {
 		t.Fatal("scopeKV opened a namespace nothing wrote to")

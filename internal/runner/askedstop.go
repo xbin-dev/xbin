@@ -26,12 +26,7 @@ func (r *Runner) StopAsked(tile, dep string) bool {
 	if s == nil {
 		return false
 	}
-	s.mu.Lock()
-	running := s.cur != nil
-	if running {
-		s.dirty = true // next request restarts lazily, as after an idle stop
-	}
-	s.mu.Unlock()
+	running := !s.idle()
 	r.stopState(s)
 	return running
 }

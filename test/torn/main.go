@@ -28,8 +28,8 @@ func main() {
 	}
 	bin := flag.String("gocryptfs", os.Getenv("XBIN_GOCRYPTFS"), "the program to judge (XBIN_GOCRYPTFS)")
 	old := flag.String("old", os.Getenv("XBIN_GOCRYPTFS_STOCK"), "a program that must still be able to read the volumes, such as the last release's (XBIN_GOCRYPTFS_STOCK)")
-	full := flag.Bool("full", false, "all workloads with all settings, some 260,000 states")
-	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it has -xbin-event-fd, today otherwise)")
+	full := flag.Bool("full", false, "all workloads with all settings, some 400,000 states")
+	want := flag.String("expect", "auto", "what the program must do: \"safe\" (no state is refused or wrong), \"today\" (some are refused, none is wrong), \"wrong\" (some are wrong: a check of this judge), \"auto\" (safe if it keeps an undo log, today otherwise)")
 	tenant := flag.Bool("single-tenant", false, "mount the volumes with -xbin-single-tenant, as for tiles that run containers")
 	pattern := flag.String("only", "", "only the tasks this regular expression matches, such as \"^small, WAL FULL 4096\"")
 	states := flag.Int("states", 0, "about so many states of each task (0: 70, with -full 1000)")
@@ -102,9 +102,9 @@ func main() {
 			fail(2, "%v", err)
 		}
 		if *want == "auto" {
-			*want = map[bool]string{false: "today", true: "safe"}[o.prog.eventFD]
+			*want = map[bool]string{false: "today", true: "safe"}[o.prog.undo]
 		}
-		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD))
+		fmt.Printf("judged:  %s\n         %s\n         ends with its starter (-xbin-stop-fd): %s, says what it mended (-xbin-event-fd): %s, keeps an undo log (-xbin-no-undo): %s\n", o.prog.bin, o.prog.version, yes(o.prog.stopFD), yes(o.prog.eventFD), yes(o.prog.undo))
 		if *old != "" {
 			if o.old, err = look(*old, dir, *tenant); err != nil {
 				fail(2, "%v", err)
@@ -168,10 +168,7 @@ func main() {
 	for _, f := range faults {
 		fmt.Printf("Without any cut: %s\n", f)
 	}
-	if over > 0 {
-		fmt.Printf("%d kinds of steps make more syncs than promised: NO in the table above\n", over)
-	}
-	if why := meets(*want, rs, faults); why != "" {
+	if why := meets(*want, rs, faults, over); why != "" {
 		fmt.Printf("NOT as expected (%s): %s\n", *want, why)
 		os.Exit(1)
 	}
@@ -265,8 +262,9 @@ func total(rs []*result) (t tally) {
 }
 
 // meets says in what way the results aren't what was expected. faults is what
-// went wrong without any cut.
-func meets(want string, rs []*result, faults []string) string {
+// went wrong without any cut, over how many kinds of steps made more syncs than
+// promised.
+func meets(want string, rs []*result, faults []string, over int) string {
 	var large, small tally
 	for _, r := range rs {
 		t := r.tally()
@@ -304,6 +302,7 @@ func meets(want string, rs []*result, faults []string) string {
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused > 0, "%d states with pages of 4,096 bytes and more are refused", large.refused)
 		say(len(faults) > 0, "files are lost without any cut")
+		say(over > 0, "%d kinds of steps make more syncs than promised (NO in the table of syncs)", over)
 	case "today":
 		say(n > 0, "%d states are wrong or broken", n)
 		say(large.refused+small.refused == 0, "no state is refused: either this program is a safe one (-expect safe) or this judge is blind")

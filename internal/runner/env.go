@@ -76,6 +76,17 @@ func (r *Runner) ensureEnvLayer(c *registry.Component) (string, error) {
 	})
 }
 
+// setupFirst returns once the setup script of view v has run, if it has one,
+// which can take minutes: before v's version has a turn, a place or a volume
+// that others may wait for. Its start finds the layer made.
+func (r *Runner) setupFirst(v *registry.Component) error {
+	if !r.Isolate || !sandboxable(v.Manifest.Runtime) {
+		return nil
+	}
+	_, err := r.ensureEnvLayer(v)
+	return err
+}
+
 // collectEnvLayers collects c's tile's env layers once built was built:
 // every one envKeep doesn't name, the layers of the tile's retained
 // checkpoints (the Retained hook, as the deployments plane keeps their

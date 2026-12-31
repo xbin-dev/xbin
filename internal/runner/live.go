@@ -31,6 +31,7 @@ type liveSet struct {
 	spawning sync.WaitGroup // spawns under way: Add only under mu while !stopping
 	insts    map[*instance]struct{}
 	numbers  map[string]int // the last generation number each instance's state was given (nextGen)
+	loose    []looseHold    // the volumes of those without a sandbox (volumes.go)
 }
 
 // nextGen numbers the next generation of s; callers hold s.mu. The count is
@@ -40,10 +41,7 @@ type liveSet struct {
 // row in Runtime and its VM's reservation, and the older one's end takes away
 // what it finds under that name.
 func (r *Runner) nextGen(s *state) int {
-	k := stateKey(s.comp, s.dep)
-	if s.pt != nil {
-		k = partStateKey(s.comp, s.dep, s.pt.pkey)
-	}
+	k := s.key()
 	l := &r.live
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -81,6 +79,36 @@ func (l *liveSet) endSpawn(inst *instance) {
 	l.spawning.Done()
 }
 
+// leaving are the generations that still run though they serve nobody new,
+// those that which picks: another took their place and they finish what they
+// answer, or somebody ends them. One that starts is none of them, so a restart
+// somebody asked for goes on after a stop that only stopped (stopped.go).
+func (l *liveSet) leaving(which func(*instance) bool) (out []*instance) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for inst := range l.insts {
+		if (inst.left.Load() || inst.retired.Load()) && which(inst) {
+			out = append(out, inst)
+		}
+	}
+	return out
+}
+
+// of are the generations of one deployment, or of one person's partition (key),
+// that run, whatever they are at: the one that serves, one that starts, those
+// that leave. A person's can be another state's: a stop forgets the state, and
+// their next request makes a new one.
+func (l *liveSet) of(key string) (out []*instance) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for inst := range l.insts {
+		if inst.key == key && alive(inst) {
+			out = append(out, inst)
+		}
+	}
+	return out
+}
+
 func (l *liveSet) forget(inst *instance) {
 	l.mu.Lock()
 	delete(l.insts, inst)
@@ -110,22 +138,16 @@ func (l *liveSet) stop() []*instance {
 	return out
 }
 
-// stopLive stops one generation at shutdown and waits for it to be gone. A
-// generation something else is already stopping (a swap draining the old
-// one) is waited for the same, and killed at the deadline: that stopper's
-// own deadline ends with xbind.
-func (r *Runner) stopLive(inst *instance, deadline time.Duration) {
-	if !inst.retired.Load() {
-		r.stopGen(inst, deadline)
-		return
+// stopWait is how long a generation may take to end once a stop told it to.
+// Then it is killed.
+const stopWait = 5 * time.Second
+
+// endAll ends insts, all at once, and returns when none of them runs (but for
+// one that can't be ended: killWait).
+func (r *Runner) endAll(insts []*instance, deadline time.Duration) {
+	var wg sync.WaitGroup
+	for _, inst := range insts {
+		wg.Go(func() { r.stopGen(inst, deadline) })
 	}
-	if inst.cmd == nil || inst.cmd.Process == nil || inst.waitCh == nil {
-		return // an engine's generation (tests): its stopper is all there is
-	}
-	select {
-	case <-inst.waitCh:
-	case <-time.After(deadline):
-		_ = inst.cmd.Process.Kill()
-		<-inst.waitCh
-	}
+	wg.Wait()
 }

@@ -445,6 +445,7 @@ POST /tiles/deleted/{id}/restore	no-tile
 POST /tiles/deleted/{id}/wipe	no-tile
 POST /tiles/runtime/backend	handled
 POST /tiles/runtime/kill	handled
+POST /unreadable-files/dismiss	no-tile
 POST /users	handled
 POST /users/{id}/invite	no-tile
 POST /vault-rekey	no-tile

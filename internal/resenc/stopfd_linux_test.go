@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -34,10 +36,28 @@ func stopFDManager(t *testing.T) (*Manager, string) {
 		h := sha256.Sum256([]byte("testkey/" + label))
 		return h[:], nil
 	})
-	if !m.supportsStopFD() {
+	if g := m.kernel.(*gocryptfs); !supportsStopFD(g) {
 		t.Skipf("%s lacks -xbin-stop-fd (hack/gocryptfs-patches/0003) — skipping", bin)
 	}
 	return m, root
+}
+
+func supportsStopFD(g *gocryptfs) bool { g.probe(); return g.stopFD }
+
+// ignores reports whether process pid ignores sig (its SigIgn in /proc).
+func ignores(t *testing.T, pid int, sig syscall.Signal) bool {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "status"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "SigIgn:"); ok {
+			mask, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
+			return err == nil && mask&(1<<(uint(sig)-1)) != 0
+		}
+	}
+	return false
 }
 
 // covers D274 — a view outlives the stop signal a service manager sends
@@ -62,7 +82,7 @@ func TestViewOutlivesTheStopSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	if !(daemon{pid: pid}).ignores(syscall.SIGTERM) {
+	if !ignores(t, pid, syscall.SIGTERM) {
 		t.Errorf("the view's gocryptfs (pid %d) does not ignore SIGTERM", pid)
 	}
 	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
@@ -89,8 +109,8 @@ func TestViewOutlivesTheStopSignal(t *testing.T) {
 // The kernel lets go when no namespace holds the view: every user+mount
 // namespace made on the machine while it was mounted — any sandbox, any
 // other test's — keeps a copy of its mount, which its gocryptfs serves
-// until that namespace ends or the mountpoint is removed
-// (removeMountpoint: xbind's next mount of the view does that, endStale).
+// until that namespace ends or the mountpoint is removed (the next boot of
+// xbind does that: RecoverStale).
 // On a busy machine there often is one (the exit alone, waited for 10 s,
 // failed in the pre-push runs B2 and P2, and does beside namespaces being
 // made), so the test makes one itself: the order is then the same on an
@@ -103,7 +123,8 @@ func TestViewEndsWithItsStarter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := m.run("pw", "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", "10", cipher); err != nil {
+	g := m.kernel.(*gocryptfs)
+	if _, err := g.run(time.Now().Add(mountLimit), "pw", nil, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", "10", cipher); err != nil {
 		t.Fatal(err)
 	}
 	r, w, err := os.Pipe()
@@ -111,7 +132,7 @@ func TestViewEndsWithItsStarter(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	err = m.runWith("pw", []*os.File{r}, "-q", "-passfile", "/dev/stdin", "-xbin-stop-fd", "3", cipher, mnt)
+	_, err = g.run(time.Now().Add(mountLimit), "pw", []*os.File{r}, "-q", "-passfile", "/dev/stdin", "-xbin-stop-fd", "3", cipher, mnt)
 	r.Close()
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no FUSE perms here?): %v", err)
@@ -129,7 +150,7 @@ func TestViewEndsWithItsStarter(t *testing.T) {
 		t.Fatalf("one mount runs %d gocryptfs: %v", len(pids), pids)
 	}
 	fd := pidfd(t, pids[0])
-	if !(daemon{pid: pids[0]}).ignores(syscall.SIGTERM) {
+	if !ignores(t, pids[0], syscall.SIGTERM) {
 		t.Fatalf("the view's gocryptfs (pid %d) does not ignore SIGTERM", pids[0])
 	}
 	_ = syscall.Kill(pids[0], syscall.SIGTERM) // ignored: the kernel drops it as it is sent
@@ -155,7 +176,7 @@ func TestViewEndsWithItsStarter(t *testing.T) {
 	if got := ask("f"); got != "x" || exited(fd, 0) {
 		t.Fatalf("after its unmount the namespace's copy reads %q: the gocryptfs left it", got)
 	}
-	// what frees every namespace's copy (and xbind's next mount does)
+	// what frees every namespace's copy (and xbind's next boot does)
 	if err := os.Remove(mnt); err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +224,7 @@ func TestSealEndsAViewStillOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
+	defer SetGraces(0, 0)() // it stays open
 	if err := m.UnmountAll(); err != nil {
 		t.Fatalf("the seal: %v", err)
 	}

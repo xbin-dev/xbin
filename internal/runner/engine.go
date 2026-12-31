@@ -18,7 +18,7 @@ import (
 // one, means today's method (named beside each field); linger alone is what it says.
 type engine struct {
 	build   func(c *registry.Component) (bin string, err error)                 // r.build
-	start   func(c *registry.Component, bin string, gen int) (*instance, error) // r.start
+	start   func(c *registry.Component, bin string, gen int) (*instance, error) // r.startDeployment
 	healthy func(c *registry.Component, inst *instance) error                   // waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
 	stop    func(inst *instance, deadline time.Duration)                        // r.stop
 	now     func() time.Time                                                    // time.Now
@@ -34,23 +34,19 @@ func (r *Runner) buildGen(c *registry.Component) (string, error) {
 	return r.build(c)
 }
 
-// startGen spawns generation gen of c from bin.
-func (r *Runner) startGen(c *registry.Component, bin string, gen int) (*instance, error) {
-	if e := r.engine; e != nil && e.start != nil {
-		return e.start(c, bin, gen)
-	}
-	return r.start(c, bin, gen)
-}
-
-// awaitHealthy waits until a started generation answers on its socket; one
+// awaitHealthy waits until a started generation answers on its socket. One
 // that couldn't live without the room it has beside old, the one it is to
-// replace (nil: none), is refused (leafroom.go).
+// replace (nil: none), is refused (leafroom.go), and so is one whose volumes
+// went while it started (stillHas).
 func (r *Runner) awaitHealthy(c *registry.Component, inst, old *instance) error {
 	var err error
 	if e := r.engine; e != nil && e.healthy != nil {
 		err = e.healthy(c, inst)
 	} else {
 		err = waitHealthy(sockOfInst(inst), inst.waitCh, r.healthFor(c), r.waitingOnXbind(inst))
+	}
+	if gone := stillHas(c, inst); gone != nil {
+		return gone // whatever it answered, or died of
 	}
 	if err == nil {
 		err = r.tooBig(c, inst, old)
@@ -60,16 +56,23 @@ func (r *Runner) awaitHealthy(c *registry.Component, inst, old *instance) error 
 
 // stopGen terminates a generation: SIGTERM, then SIGKILL after deadline. It
 // marks the generation retired before the signal, so a request that fails
-// because of the stop already finds it retired (Gen.Retired).
+// because of the stop already finds it retired (Gen.Retired). One that
+// somebody else stops already (a swap drains it) isn't told a second time:
+// many programs take that for "at once". It is waited for the same, and killed
+// at this deadline, however long the other would have given it.
 func (r *Runner) stopGen(inst *instance, deadline time.Duration) {
-	inst.retired.Store(true)
+	told := inst.retired.Swap(true)
 	defer inst.letNext() // together_room.go: it replaced nobody
-	if e := r.engine; e != nil && e.stop != nil {
-		e.stop(inst, deadline)
-		r.live.forget(inst) // an engine's generation has no process whose end says so (live.go)
-		return
+	switch e := r.engine; {
+	case told:
+		r.awaitEnd(inst, deadline)
+	case e != nil && e.stop != nil:
+		if e.stop(inst, deadline); inst.waitCh == nil || !alive(inst) {
+			r.live.forget(inst) // an engine's generation has no process whose end says so (live.go)
+		}
+	default:
+		r.stop(inst, deadline)
 	}
-	r.stop(inst, deadline)
 }
 
 // afterFunc runs f once d has passed (a failed start's retry, retry.go);

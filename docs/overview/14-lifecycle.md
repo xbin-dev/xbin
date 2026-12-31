@@ -183,6 +183,36 @@ the disable-first offload gate above ensures — while a backup of a live,
 mid-write component is best-effort (the design record lists a checkpoint
 driver as a drop-in hardening).
 
+**A backup has all of the data, or it isn't stored.** Every volume of the
+scope is mounted before the first byte is sent. One that can't be mounted
+fails the backup, and the error names it (it used to be left out, and the
+backup said ok). A volume that was never written is left out, and so is one
+whose resource the tile no longer declares: that is the way out where an old
+volume that nothing opens any more fails every backup (take the resource out
+of `scope.json`). A backup that finds the data being reset, restored or
+seeded is refused (409), and one that is under way is cut off when such an
+act has waited ten seconds for it; a scheduled one begins again when the act
+is over. When a scheduled backup fails, admins see an alert until one works
+(`/alerts` kind `backup-failed`), and also when such acts have kept one away for
+ten minutes.
+
+**A damaged block doesn't end the backups.** A power failure can leave a block
+of a file (4,096 bytes) that doesn't decrypt any more, and a folder that can't
+be listed. The archive goes on, with zeros in that block's place (and without
+a kv value that doesn't decrypt), and says what it lacks: in the backup's
+answer (`unreadable`: file and block, for a person's partition the resource
+alone), in its last member (`data/unreadable.json`), in the lists of versions
+(*incomplete*), and when it, or a single file of it, is restored. While all
+the backups that retention keeps lack something, it also keeps the newest one
+that has everything. Take the file from there (`bx restore <tile> --file
+data/sqlite/db/db.sqlite --version <v>`), put it in the damaged one's place,
+and the next backup is whole.
+
+The same goes for data that a restore, a reset or a seed has left **partial**,
+because it failed or xbind was stopped in the middle of it. It is backed up as it
+is, and *incomplete*, so the last whole backup stays however many nights go by.
+Restore that one, and the next backup is whole.
+
 ## Sealed archives
 
 In a workspace with a vault barrier, **every archive xbind writes is
@@ -222,7 +252,7 @@ backup key ─HKDF(salt of the archive)→ archive key ─AES-256-GCM→ the arc
   without the data key), and so does a vault **not set up yet** — a
   production workspace before its first `bx vault unseal` (`GET
   /api/xbin/backup-keys` says `vault-locked`); a scheduled run logs and
-  skips.
+  skips, with no alert of its own.
 - **Plaintext archives still restore.** Every restore sniffs the magic: an
   archive made before sealing — or in the plaintext-vault mode
   (`--insecure-vault`, `--no-auth`, which keeps writing today's schema-1
@@ -424,7 +454,12 @@ listed, renders its "offloaded — restore to use" placeholder, and remains
 restorable from the admin tile. Re-enabling an offloaded component *is* a
 restore of the latest version (LC-4: one archive path for everything), and
 answers what that restore left out, as `POST /restore` does (`dataErased`,
-`dataMissing`, the deployments restored or skipped). Offloading a tile with tile deployments archives every deployment's data
+`dataMissing`, `unreadable`, the deployments restored or skipped). The tile
+is marked as offloaded before the first byte goes, so one that xbind was
+stopped in the middle of comes back whole in the same way. While it is
+offloaded nothing backs it up: its archives are the tile, and a newer one, of
+what is left here, would take their place. Its schedule passes it over, and a
+backup by hand is refused (409). Offloading a tile with tile deployments archives every deployment's data
 before removing anything; beyond `main` it frees the kv data, and file
 resources stay on disk.
 
@@ -554,9 +589,10 @@ Two rules connect this system to the vault barrier
 
 - **A tile whose encrypted state is inaccessible does not spawn.**
   `EncryptionHold` is composed into the runner's spawn gate alongside the
-  lifecycle state: a sealed vault (kv values undecodable) or an unmounted
-  encrypted file resource holds the backend rather than letting it run
-  against missing or ciphertext data.
+  lifecycle state: a sealed vault (kv values undecodable, volumes that can't be
+  mounted) holds the backend rather than letting it run against missing or
+  ciphertext data. A start mounts the file resources it gets before anything
+  runs, and is refused where one can't be.
 - **Backups and restores refuse while sealed** — both directions need the
   decrypted view, and every archive is sealed under a backup key the vault's
   data key wraps (§Sealed archives). Unseal first; the error says exactly

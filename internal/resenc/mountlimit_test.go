@@ -67,57 +67,6 @@ func TestFuseConf(t *testing.T) {
 	}
 }
 
-// A mount fusermount3 refuses at the limit says so in words, with the
-// number and what to do; the caller can tell it from any other failure, and
-// a mount that works afterwards ends that.
-func TestEnsureSaysTheMountLimit(t *testing.T) {
-	withFuseConf(t, "mount_max = 40\n")
-	dir := t.TempDir()
-	full := filepath.Join(dir, "full")
-	bin := filepath.Join(dir, "gocryptfs")
-	script := "#!/bin/sh\ncase \" $* \" in *\" -init \"*) exit 0 ;; esac\n" +
-		"[ -e " + full + " ] || exit 0\n" +
-		"echo '/usr/bin/fusermount3: too many FUSE filesystems mounted; mount_max=N can be set in /etc/fuse.conf' >&2\n" +
-		"echo 'fs.Mount failed: fusermount exited with code 256' >&2\nexit 19\n"
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(full, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	m := New(t.TempDir(), bin, func(string) ([]byte, error) { return make([]byte, 32), nil })
-	if m.AtMountLimit("apps~x", "files") {
-		t.Error("the limit is said to be reached before anything was mounted")
-	}
-	_, err := m.Ensure("apps~x/files", "apps~x", "files", false)
-	if !errors.Is(err, ErrMountLimit) {
-		t.Fatalf("Ensure at the limit: %v, want ErrMountLimit", err)
-	}
-	for _, want := range []string{
-		"too many FUSE filesystems mounted", // what fusermount3 said stays
-		ErrMountLimit.Error() + " (40, ", "as root, set `mount_max = 20000` in " + FuseConf,
-	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("Ensure's error lacks %q: %v", want, err)
-		}
-	}
-	if strings.Contains(err.Error(), "installer") { // run as root it installs a second, system-wide xbin beside a user's own
-		t.Errorf("Ensure's error sends root to the installer: %v", err)
-	}
-	if !m.AtMountLimit("apps~x", "files") || m.AtMountLimit("apps~x", "other") {
-		t.Error("AtMountLimit names the volume it refused, and only that one")
-	}
-	if err := os.Remove(full); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.Ensure("apps~x/files", "apps~x", "files", false); err != nil {
-		t.Fatal(err)
-	}
-	if m.AtMountLimit("apps~x", "files") {
-		t.Error("a mount that worked leaves the limit said to be reached")
-	}
-}
-
 // Any other failure keeps its own words.
 func TestMountLimitOnlyForTheLimit(t *testing.T) {
 	withFuseConf(t, "-")
@@ -132,41 +81,25 @@ func TestMountLimitOnlyForTheLimit(t *testing.T) {
 	}
 }
 
-// The views are counted as they are made and end, without a look at the
-// system.
-func TestMountsCounted(t *testing.T) {
-	m, _ := fakeManager(t, 1)
-	want := func(when string, n int) {
-		t.Helper()
-		if got := m.Count(); got != n {
-			t.Errorf("%s: %d views, want %d", when, got, n)
+// What root is told to do about the limit: never the installer (as root that
+// is a system-wide install), always a number above what it has.
+func TestRaiseMountMax(t *testing.T) {
+	withFuseConf(t, "-")
+	for is, want := range map[int]string{40: "mount_max = 20000", 19999: "mount_max = 39998", 20000: "mount_max = 40000", 50000: "mount_max = 100000"} {
+		if got := RaiseMountMax(is); !strings.Contains(got, want) || strings.Contains(got, "installer") {
+			t.Errorf("at %d: %q, want %q and no installer", is, got, want)
 		}
 	}
-	want("before any", 0)
-	for _, name := range []string{"a", "b", "c", "c"} {
-		if _, err := m.Ensure("apps~x/"+name, "apps~x", name, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want("three made, one asked for twice", 3)
-	if err := m.Unmount("apps~x", "a"); err != nil {
-		t.Fatal(err)
-	}
-	want("one ended", 2)
-	if err := m.UnmountAll(); err != nil {
-		t.Fatal(err)
-	}
-	want("sealed", 0)
 }
 
 // Every other FUSE mount of the machine counts against the same limit:
 // fusermount3 counts the types "fuse" and "fuse.<name>", and nothing else.
+// This workspace's own volumes and a deleted tile's views (which Count has)
+// don't.
 func TestOtherFuseMounts(t *testing.T) {
-	m, _ := fakeManager(t, 1)
-	own, err := m.Ensure("apps~x/files", "apps~x", "files", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := New(t.TempDir(), "", nil)
+	own := m.MountDir("apps~x", "files")
+	deleted := filepath.Join(filepath.Dir(filepath.Dir(m.CipherDir("", ""))), "data", "deleted", "1", "views", "0")
 	table := filepath.Join(t.TempDir(), "mountinfo")
 	if err := os.WriteFile(table, []byte(`22 1 0:20 / / rw,relatime shared:1 - ext4 /dev/vda1 rw
 30 22 0:44 / /sys/fs/fuse/connections rw - fusectl fusectl rw
@@ -175,6 +108,7 @@ func TestOtherFuseMounts(t *testing.T) {
 33 22 8:17 / /mnt/disk rw - fuseblk /dev/sdb1 rw
 34 22 0:47 / `+strings.ReplaceAll(own, " ", `\040`)+` rw,nosuid,nodev - fuse.gocryptfs /x rw,user_id=1000
 35 22 0:48 / /other/.xbin/resenc/apps~y/db rw,nosuid,nodev - fuse.gocryptfs /y rw,user_id=1000
+36 22 0:49 / `+deleted+` rw,nosuid,nodev - fuse.gocryptfs /z rw,user_id=1000
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}

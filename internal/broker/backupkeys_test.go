@@ -37,7 +37,7 @@ func TestVaultLockedBacksNothingUp(t *testing.T) {
 	if _, err := b.doBackup("apps/calendar"); err == nil || !strings.Contains(err.Error(), "the vault isn't set up yet") {
 		t.Fatalf("a backup with no vault: %v", err)
 	}
-	if err := b.offload("apps/calendar", false); err == nil {
+	if err := b.offload("apps/calendar", false, func() error { return nil }); err == nil {
 		t.Error("an offload with no vault archived")
 	}
 	if len(arch.puts) != 0 {

@@ -72,9 +72,10 @@ func TestTogetherSavedWhileItIsBuilt(t *testing.T) {
 	eachWait(t, func(t *testing.T, kind string) {
 		g := newTogRig(t, "a", "b")
 		g.up("a", "b")
-		_, open := g.park(kind + " b")
+		reached, open := g.park(kind + " b")
 		run := g.change(false, "a", "b")
 		g.waits(kind, "a")
+		reached() // (or this build would stop at the next gate)
 		again, build := g.park("build b")
 		g.r.Changed(g.cs["b"])
 		open()
@@ -641,6 +642,7 @@ func TestTogetherGivenBackLater(t *testing.T) {
 func TestTogetherGivenBackAtItsStart(t *testing.T) {
 	g := newTogRig(t, "go", "py", "slow")
 	g.cs["py"].Manifest.Runtime = "python"
+	saved(t, g.r, g.cs["py"])
 	g.up("go", "py", "slow")
 	_, open := g.park("build slow")
 	var held atomic.Bool

@@ -12,6 +12,7 @@ package broker
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -30,17 +31,20 @@ import (
 )
 
 // archiveSeal is what an archive is sealed as: its key's subject (and the
-// tile the subject belongs to) and the header's kind.
-type archiveSeal struct{ subject, tile, kind string }
+// tile the subject belongs to) and the header's kind; and whose data it is, in
+// words.
+type archiveSeal struct{ subject, tile, kind, of string }
 
-func mainSeal(tile string) archiveSeal { return archiveSeal{tileSubject(tile), tile, backup.KindMain} }
+func mainSeal(tile string) archiveSeal {
+	return archiveSeal{tileSubject(tile), tile, backup.KindMain, tile}
+}
 
 func dataSeal(tile string) archiveSeal {
-	return archiveSeal{nsSubject(tile, util.MainDeployment), tile, backup.KindData}
+	return archiveSeal{nsSubject(tile, util.MainDeployment), tile, backup.KindData, tile}
 }
 
 func deploymentSeal(tile, dep string) archiveSeal {
-	return archiveSeal{nsSubject(tile, dep), tile, backup.KindDeployment}
+	return archiveSeal{nsSubject(tile, dep), tile, backup.KindDeployment, deploymentOf(tile, dep)}
 }
 
 // dataArchiveKey is tile's data archive's key: .data.<TileKey>, which no
@@ -58,6 +62,10 @@ func (b *Broker) putArchive(provider, key string, s archiveSeal, write func(*bac
 
 // putSealed is putArchive, also answering the id of the subkey the archive
 // is sealed under ("" for a plaintext one).
+//
+// Whether the archive is whole is the writer's to say, not the archiver's: one
+// that doesn't notice that its upload was cut short answers a version all the
+// same. That version is deleted again.
 func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*backup.Writer) error) (string, string, error) {
 	sealed, err := b.sealing()
 	if err != nil {
@@ -70,65 +78,109 @@ func (b *Broker) putSealed(provider, key string, s archiveSeal, write func(*back
 			return "", "", fmt.Errorf("backup key: %w", err)
 		}
 	}
+	// One that takes nothing any more, or doesn't answer, is an error in the end,
+	// and somebody hears of it: the backup would never be through, nor another one
+	// of the tile.
+	ctx, giveUp := context.WithCancelCause(b.backupCtx(s.tile))
+	defer giveUp(nil)
+	idle := time.AfterFunc(archiverIdle, func() {
+		giveUp(fmt.Errorf("archiver %s has taken nothing of it for %v, and hasn't answered", provider, archiverIdle))
+	})
+	defer idle.Stop()
 	pr, pw := io.Pipe()
-	defer pr.Close() // an archiver that answers without reading the body releases the writer
+	var lost backup.Unreadable
+	written := make(chan error, 1)
 	go func() {
-		var out io.Writer = pw
-		var sw io.WriteCloser
-		if sealed {
-			var err error
-			sw, err = backup.NewSealedWriter(pw, subkey, id, s.kind)
-			clear(subkey) // the archive's key is derived; the subkey isn't needed again
-			if err != nil {
-				pw.CloseWithError(err)
-				return
+		err := func() error {
+			var out io.Writer = takenBy{pw, idle}
+			var sw io.WriteCloser
+			if sealed {
+				var err error
+				sw, err = backup.NewSealedWriter(out, subkey, id, s.kind)
+				clear(subkey) // the archive's key is derived; the subkey isn't needed again
+				if err != nil {
+					return err
+				}
+				out = sw
 			}
-			out = sw
-		}
-		bw := backup.NewWriter(out)
-		err := write(bw)
-		if err == nil {
-			err = bw.Close()
-		}
-		if err == nil && sw != nil {
-			err = sw.Close()
-		}
+			bw := backup.NewWriter(out)
+			if err := write(bw); err != nil {
+				return err
+			}
+			lost = bw.Unreadable()
+			if err := bw.Close(); err != nil || sw == nil {
+				return err
+			}
+			return sw.Close()
+		}()
 		pw.CloseWithError(err)
+		written <- err
 	}()
-	code, resp, err := b.archiveCall("PUT", provider, "/archive/"+key, pr, id)
-	if err != nil {
-		return "", "", err
-	}
-	if code >= 400 {
-		return "", "", fmt.Errorf("archiver %s: %s", provider, firstLine(string(resp)))
-	}
+	code, resp, err := b.archiveCall(ctx, "PUT", provider, "/archive/"+key, pr, id)
+	pr.Close() // an archiver that answers without reading the body releases the writer
+	werr := <-written
 	var out struct{ Version string }
 	_ = json.Unmarshal(resp, &out)
+	switch cut := errors.Is(werr, io.ErrClosedPipe); {
+	case ctx.Err() != nil: // an act needed what it had, or nobody is at the other end, whoever noticed
+		err = context.Cause(ctx)
+	case werr != nil && !cut:
+		err = werr
+	case err != nil:
+	case code >= 400:
+		err = fmt.Errorf("archiver %s: %s", provider, firstLine(string(resp)))
+	case cut:
+		err = fmt.Errorf("archiver %s answered before it had read the whole archive", provider)
+	}
+	if err != nil {
+		if code < 400 && archiveVersion.MatchString(out.Version) {
+			short, end := context.WithTimeout(context.Background(), archiverPatience) // (ctx may be over)
+			_, _, _ = b.archiveCall(short, "DELETE", provider, "/archive/"+key+"/versions/"+out.Version, nil, "")
+			end()
+		}
+		return "", "", err
+	}
+	b.noteArchived(provider, s, key, out.Version, lost)
 	return out.Version, id, nil
+}
+
+// archiverIdle is how long an archiver may take nothing of an archive, or not
+// answer once it has all of it.
+var archiverIdle = time.Hour
+
+// takenBy is the writing end of an upload: what is written was taken.
+type takenBy struct {
+	*io.PipeWriter
+	idle *time.Timer
+}
+
+func (w takenBy) Write(p []byte) (int, error) {
+	n, err := w.PipeWriter.Write(p)
+	w.idle.Reset(archiverIdle)
+	return n, err
 }
 
 // headerBackupSubkey is proxy.HeaderBackupSubkey (the proxy's tests import
 // the broker, so the broker doesn't import the proxy).
 const headerBackupSubkey = "X-XBin-Backup-Subkey"
 
-// archiveCall is archiveDo carrying the subkey a sealed archive is under
+// archiveCall is archiveDo until ctx ends, whose cause is the error then, and
+// carrying the subkey a sealed archive is under, if it is one
 // (X-XBin-Backup-Subkey, which the proxy sets from the context after
 // stripping any a request carried; set here too for an archiver wired in
 // without the proxy).
-func (b *Broker) archiveCall(method, provider, apiPath string, body io.Reader, subkey string) (int, []byte, error) {
-	if subkey == "" {
-		return b.archiveDo(method, provider, apiPath, body)
-	}
+func (b *Broker) archiveCall(ctx context.Context, method, provider, apiPath string, body io.Reader, subkey string) (int, []byte, error) {
 	if b.ProxyHandler == nil {
 		return 0, nil, fmt.Errorf("no proxy wired")
 	}
-	req := httptest.NewRequest(method, "/api/"+provider+apiPath, body)
-	ctx := auth.WithBackupSubkey(auth.WithPrincipal(req.Context(), auth.Principal{Owner: true}), subkey)
-	req = req.WithContext(ctx)
-	req.Header.Set(headerBackupSubkey, subkey)
+	req, as := httptest.NewRequest(method, "/api/"+provider+apiPath, body), auth.WithPrincipal(ctx, auth.Principal{Owner: true})
+	if subkey != "" {
+		as = auth.WithBackupSubkey(as, subkey)
+		req.Header.Set(headerBackupSubkey, subkey)
+	}
 	rec := httptest.NewRecorder()
-	b.ProxyHandler.ServeHTTP(rec, req)
-	return rec.Code, rec.Body.Bytes(), nil
+	b.ProxyHandler.ServeHTTP(rec, req.WithContext(as))
+	return rec.Code, rec.Body.Bytes(), context.Cause(ctx)
 }
 
 // splitBackup is what one sealed backup's main archive (schema 3) names:
@@ -151,11 +203,20 @@ func (b *Broker) putDataArchive(c *registry.Component, provider string) (*splitB
 	}
 	sp := &splitBackup{id: hex.EncodeToString(rnd[:])}
 	scope, isRoot := b.Reg.Scope(c.Path)
-	if !isRoot || len(b.mainDeclared(c.Path, scope).Resources) == 0 {
+	if !isRoot {
+		return sp, nil // no data of its own
+	}
+	declared := b.mainDeclared(c.Path, scope).Resources
+	if len(declared) == 0 {
 		return sp, nil // no data: no data archive
 	}
+	data, err := b.holdData(nsOf(c.Path, util.MainDeployment), declared)
+	if err != nil {
+		return nil, err
+	}
+	defer data.drop()
 	key := dataArchiveKey(c.Path)
-	v, id, err := b.putSealed(provider, key, dataSeal(c.Path), func(bw *backup.Writer) error { return b.writeDataArchive(bw, c, sp.id) })
+	v, id, err := b.putSealed(provider, key, dataSeal(c.Path), func(bw *backup.Writer) error { return b.writeDataArchive(bw, c, sp.id, data) })
 	if err != nil {
 		return nil, fmt.Errorf("archiving its data: %w", err)
 	}
@@ -168,29 +229,19 @@ func (b *Broker) putDataArchive(c *registry.Component, provider string) (*splitB
 
 // writeDataArchive is a data archive: the manifest, then the scope's main
 // data as a schema-1 main archive lays it out.
-func (b *Broker) writeDataArchive(bw *backup.Writer, c *registry.Component, backupID string) error {
-	sm, _ := b.Reg.Scope(c.Path)
-	scope := b.mainDeclared(c.Path, sm)
+func (b *Broker) writeDataArchive(bw *backup.Writer, c *registry.Component, backupID string, data *archiveData) error {
 	m := backup.Manifest{Schema: backup.SchemaSplit, Kind: backup.KindData, Component: c.Path, Scope: c.Path, ScopeRoot: true,
-		Resources: map[string]string{}, XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339), Includes: []string{"data"},
+		Resources: data.resources(), XBinVersion: b.Version, Created: time.Now().UTC().Format(time.RFC3339), Includes: []string{"data"},
 		BackupID: backupID, SealedData: b.sealedDataFormat(c.Path)}
-	if scope != nil {
-		for name, res := range scope.Resources {
-			m.Resources[name] = res.Type
-		}
-	}
 	if err := bw.Manifest(m); err != nil {
 		return err
 	}
-	if scope == nil {
-		return nil
-	}
-	return b.writeScopeData(bw, c.Path, scope)
+	return b.writeData(bw, data)
 }
 
 // fetchArchive GETs one version of key from provider.
-func (b *Broker) fetchArchive(provider, key, version string) ([]byte, error) {
-	code, body, err := b.archiveDo("GET", provider, "/archive/"+key+"/versions/"+version, nil)
+func (b *Broker) fetchArchive(ctx context.Context, provider, key, version string) ([]byte, error) {
+	code, body, err := b.archiveCall(ctx, "GET", provider, "/archive/"+key+"/versions/"+version, nil, "")
 	switch {
 	case err != nil:
 		return nil, err
@@ -253,7 +304,7 @@ func (b *Broker) openDataArchive(provider, comp string, m backup.Manifest) (r *b
 		}
 		return false
 	}
-	body, err := b.fetchArchive(provider, ref.Key, ref.Version)
+	body, err := b.fetchArchive(context.Background(), provider, ref.Key, ref.Version)
 	if err != nil {
 		if !errors.Is(err, errArchiveGone) {
 			return nil, nil, fmt.Errorf("its data archive: %w", err)
@@ -285,68 +336,73 @@ func (b *Broker) openDataArchive(provider, comp string, m backup.Manifest) (r *b
 }
 
 // extractMember answers one member of comp's archive version: POST /restore
-// with file. xbind reads every archive itself — an archiver can't parse a
+// with file; and, in words, which blocks of it are zeros because they couldn't
+// be read. xbind reads every archive itself — an archiver can't parse a
 // sealed one — following a split main archive's data pointer for data/….
-func (b *Broker) extractMember(comp, version, name string) ([]byte, int, error) {
+func (b *Broker) extractMember(comp, version, name string) (data []byte, lacks string, code int, err error) {
 	comp = strings.Trim(strings.TrimSpace(comp), "/")
 	if err := sealedNone(comp, "its backup is restored whole; a file is never read out of it"); err != nil {
 		// its archive is its data, which only the component reads (D227):
 		// refused here, where a member would be read out, whatever the
 		// handler checked
-		return nil, http.StatusBadRequest, err
+		return nil, "", http.StatusBadRequest, err
 	}
 	provider := b.archiveProvider(comp)
 	if provider == "" {
-		return nil, http.StatusBadGateway, fmt.Errorf("no archiver bound for %q", comp)
+		return nil, "", http.StatusBadGateway, fmt.Errorf("no archiver bound for %q", comp)
 	}
-	body, err := b.fetchArchive(provider, backupKey(comp), version)
+	body, err := b.fetchArchive(context.Background(), provider, backupKey(comp), version)
 	if err != nil {
 		code := http.StatusBadGateway
 		if errors.Is(err, errArchiveGone) {
 			code = http.StatusNotFound
 		}
-		return nil, code, err
+		return nil, "", code, err
 	}
 	br, err := b.openArchive(body)
 	if err != nil {
-		return nil, http.StatusConflict, err
+		return nil, "", http.StatusConflict, err
 	}
 	if br.M.PartitionArchive() { // an archiver's swap: a person's partition is never read out (G2)
-		return nil, http.StatusConflict, fmt.Errorf("the archiver served a person's partition archive as %s's: refused", comp)
+		return nil, "", http.StatusConflict, fmt.Errorf("the archiver served a person's partition archive as %s's: refused", comp)
 	}
 	if br.M.Component != comp { // another swap: one component's archive served as another's
-		return nil, http.StatusConflict, fmt.Errorf("the archiver served an archive of %q as %s's: refused", br.M.Component, comp)
+		return nil, "", http.StatusConflict, fmt.Errorf("the archiver served an archive of %q as %s's: refused", br.M.Component, comp)
 	}
 	if strings.HasPrefix(name, backup.DataPrefix) && br.M.Data != nil {
 		dr, gone, err := b.openDataArchive(provider, comp, br.M)
 		switch {
 		case err != nil:
-			return nil, http.StatusConflict, err
+			return nil, "", http.StatusConflict, err
 		case errors.As(gone, new(dataMissingError)):
-			return nil, http.StatusNotFound, gone
+			return nil, "", http.StatusNotFound, gone
 		case gone != nil:
-			return nil, http.StatusConflict, gone
+			return nil, "", http.StatusConflict, gone
 		}
 		br = dr
 	}
 	if name == backup.ManifestName {
 		data, _ := json.MarshalIndent(br.M, "", "  ")
-		return data, http.StatusOK, nil
+		return data, "", http.StatusOK, nil
 	}
+	found := false
 	for {
 		n, rd, err := br.Next()
-		if err == io.EOF {
-			return nil, http.StatusNotFound, fmt.Errorf("no such file in this version: %s", name)
-		}
-		if err != nil {
-			return nil, http.StatusConflict, err
-		}
-		if n == name {
-			data, err := io.ReadAll(rd)
-			if err != nil {
-				return nil, http.StatusConflict, err
+		switch {
+		case err == io.EOF && name == backup.UnreadableName && len(br.Lost.Parts) > 0:
+			data, _ := json.MarshalIndent(br.Lost, "", "  ")
+			return data, "", http.StatusOK, nil
+		case err != nil && found: // the list of what couldn't be read comes last; an archive that is cut short after the file has none
+			return data, lostBlocks(br.Lost, name), http.StatusOK, nil
+		case err == io.EOF:
+			return nil, "", http.StatusNotFound, fmt.Errorf("no such file in this version: %s", name)
+		case err != nil:
+			return nil, "", http.StatusConflict, err
+		case n == name:
+			if data, err = io.ReadAll(rd); err != nil {
+				return nil, "", http.StatusConflict, err
 			}
-			return data, http.StatusOK, nil
+			found = true
 		}
 	}
 }

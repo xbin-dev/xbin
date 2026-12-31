@@ -1,25 +1,24 @@
 package broker
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// covers PD-44 01§2.5 H1 — a switch that deletes main's namespace (user ↔
-// unpartitioned, or removing "global") mounts main's volumes again, empty,
-// as at provision, on every way out: after a switch to user partitions and
-// global, after removing global, and after a switch whose wipe stops
-// part-way (500, the request open). Without it the tile's instance at
-// today's keys — global, the unpartitioned one, or a person's shared volume
-// there — stays held ("its decrypted view isn't mounted") until xbind
-// restarts or the workspace next changes. Over nsFakeVolumes' stand-in
+// covers PD-44 01§2.5 H1 — after a switch that deletes main's namespace (user ↔
+// unpartitioned, or removing "global") the tile's instance at today's keys —
+// global, the unpartitioned one, or a person's shared volume there — starts,
+// with main's volumes made anew, empty, on every way out: after a switch to
+// user partitions and global, after removing global, and after a switch whose
+// wipe stops part-way (500, the request open). Over nsFakeVolumes' stand-in
 // gocryptfs, so CI runs it; test/isolated's partitions smoke drives the
 // real one on a dev box.
-func TestPartitionSwitchRemountsMain(t *testing.T) {
+func TestPartitionSwitchMainStartsAgain(t *testing.T) {
 	manifest := func(partition string) string {
 		m := `{"runtime":"go"`
 		if partition != "" {
@@ -29,15 +28,17 @@ func TestPartitionSwitchRemountsMain(t *testing.T) {
 	}
 	f := newSwitchFxWith(t, map[string]string{"apps/docs/xbin.json": manifest("")})
 	runs := nsFakeVolumes(t, f.b)
-	f.b.MountEncrypted()
-	k, err := f.b.resKeys(resTarget{Scope: "apps/docs", Name: "files"}, util.MainDeployment)
-	if err != nil {
-		t.Fatal(err)
+	files := filepath.Join(f.b.Reg.Root, ".xbin", "resenc", "apps~docs", "files")
+	// old puts a file into main's volume, as the instance that runs would
+	old := func() {
+		t.Helper()
+		h := startOf(t, f.b, "apps/docs", nil, "", "")
+		defer h.Release()
+		if err := os.WriteFile(filepath.Join(files, "old"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	mounted := func() bool { return volumeMounted(f.b.resenc, k) }
-	if !mounted() || f.b.EncryptionHoldReason("apps/docs") != "" {
-		t.Fatalf("before: main's files mounted %v, hold %q", mounted(), f.b.EncryptionHoldReason("apps/docs"))
-	}
+	old()
 	root := auth.Principal{Owner: true}
 	// switch asks for spec on a tile holding data (pending) and switches
 	// from → to; it returns the fake gocryptfs's runs during the act
@@ -60,15 +61,18 @@ func TestPartitionSwitchRemountsMain(t *testing.T) {
 	}
 	check := func(what, ran string) {
 		t.Helper()
-		if !mounted() {
-			t.Errorf("%s: main's files volume isn't mounted again", what)
-		}
 		if why := f.b.EncryptionHoldReason("apps/docs"); why != "" {
 			t.Errorf("%s: the tile's instance at today's keys is held: %s", what, why)
 		}
-		if !strings.Contains(ran, "-init") || !strings.Contains(ran, "/.xbin/resenc/apps~docs/files") {
-			t.Errorf("%s: no fresh volume was made and mounted: %q", what, ran)
+		if cipher := "/data/resources-enc/apps~docs/files\n"; strings.Contains(ran, "mount "+f.b.Reg.Root+cipher) {
+			t.Errorf("%s: the switch itself mounted main's volume: %q", what, ran)
 		}
+		h := startOf(t, f.b, "apps/docs", nil, "", "")
+		if ents, err := os.ReadDir(files); err != nil || len(ents) != 0 {
+			t.Errorf("%s: the instance starts with files %v (%v), want none", what, ents, err)
+		}
+		h.Release()
+		old()
 	}
 
 	// unpartitioned → user + global: everything goes; global runs at today's keys
@@ -79,9 +83,9 @@ func TestPartitionSwitchRemountsMain(t *testing.T) {
 		`{"tile":"apps/docs","act":"switch","from":{"user":true,"global":true},"to":{"user":true},"confirm":"apps/docs"}`, 200))
 
 	// a wipe that stops part-way, after main's namespace went: 500, the
-	// request stays open, and main's volumes are mounted all the same
-	old := wipeHooks
-	t.Cleanup(func() { wipeHooks = old })
+	// request stays open, and main's volumes can be had all the same
+	hooks := wipeHooks
+	t.Cleanup(func() { wipeHooks = hooks })
 	registerWipeHook(wipeHook{name: "failing", wipe: func(b *Broker, t wipeTarget, sum *wipeSummary) error {
 		if t.DryRun {
 			return nil

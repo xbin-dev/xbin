@@ -71,25 +71,43 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
 
 - **If encryption can't run, the resource is unavailable — never plaintext.** A
   component that uses a `filesystem`/`sqlite`/`blob`/`kv` resource is **held**
-  (won't spawn) while the vault is sealed, gocryptfs is missing or the
-  resource's mount failed, and `kv`/`blob` API calls return `503`. A call
-  to a held component's backend answers `502` naming the resource and the
-  cause ("component apps/x is held: it uses the encrypted resource
-  res:apps/x/db, and …"). Everything resumes on unseal.
+  (won't spawn) while the vault is sealed or gocryptfs is missing, and
+  `kv`/`blob` API calls return `503`. A call to a held component's backend
+  answers `502` naming the resource and the cause ("component apps/x is held:
+  it uses the encrypted resource res:apps/x/db, and …"). Everything resumes on
+  unseal. Where a `filesystem` or `sqlite` resource of its own can't be
+  mounted, a start of the component answers the same, a version that runs
+  goes on, and the next request tries again: it works once the cause is gone,
+  and nobody has to save or restart anything. A `blob` that can't be mounted
+  holds nobody; the calls for it answer `503`. Admins get an alert that names
+  the volume and the cause (kind `unmountable-volume`), until a mount works.
+- **A volume is mounted while something uses it**, and for five minutes after:
+  while a backend or a tile sandbox runs that has it, and while a blob is read
+  or written or a backup is made. Neither unsealing the vault nor saving a file
+  mounts one. A tile that nobody used for a while so answers its first request
+  a little later, by the time its volumes take to mount (about a twentieth of a
+  second). A volume made before v0.3.107 takes longer, and stays mounted for an
+  hour. `XBIN_VOLUME_IDLE` sets another time for all of them, or keeps what was
+  mounted once until the vault is sealed ([config.md](/docs/config.md)).
+- **The decrypted views are xbind's.** They are mounted under the workspace's
+  `.xbin/resenc/` while they are in use, and the rest of the time there is no
+  folder. A script on the server that wants a tile's files asks the tile for
+  them, or takes them from a [backup](/docs/overview/14-lifecycle.md).
 - **Sealing ends every decrypted view.** The components using one are
-  stopped first; a view something still has open then — a file a backup
-  or a blob download is reading — is detached at once, and its gocryptfs
-  ended after a few seconds' grace for the holder to let go: nothing
-  reads it decrypted after the seal, and its key is out of memory. A view
-  that can't be ended is named in the seal's answer (`resourcesError`;
-  `bx vault seal` fails) and in xbind's log.
+  stopped first. A view that something still has then (a backup or a blob
+  download reads a file in it, a sandbox hasn't ended) is detached at once,
+  and its gocryptfs ended after a few seconds' grace for the holder to let
+  go: nothing reads or writes it decrypted after the seal, and its key is
+  out of memory. A view that can't be ended is named in the seal's answer
+  (`resourcesError`; `bx vault seal` fails) and in xbind's log.
 - **On Ubuntu, AppArmor must let `fusermount3` mount under the workspace.**
   gocryptfs mounts through `fusermount3`, whose AppArmor profile allows FUSE
   mount points only under home dirs, `/mnt`, `/media` and `/tmp`. With the
   workspace elsewhere (the installer's `/opt/xbin/workspace`) every mount
-  fails, those components stay held, and xbind logs `resource encryption:
+  fails, those components don't start, and xbind logs `resource encryption:
   mount failed … fusermount3: mount failed: Permission denied` followed by
-  the fix. The system installer adds the rule for you (D110,
+  the fix. It logs it when the vault is unsealed, where it tries one mount of
+  its own. The system installer adds the rule for you (D110,
   [operations](/docs/overview/15-operations.md)); by hand, as root, for a
   workspace at `/srv/ws`:
 
@@ -103,25 +121,24 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   sudo apparmor_parser -r /etc/apparmor.d/fusermount3
   ```
 
-  then restart xbind (`sudo systemctl restart xbin`) so it mounts them now
-  rather than at its next reprovision.
-- **A server has a limit of FUSE mounts, and each volume is one.**
+  The tiles then work at their next request. xbind needn't be restarted.
+- **A server has a limit of FUSE mounts, and each mounted volume is one.**
   `fusermount3` refuses a user that isn't root another mount once the server
   has `mount_max` of them (`/etc/fuse.conf`, on openSUSE `/etc/fuse3.conf`),
-  everybody's counted: 1,000 where the file doesn't say. The tile whose volume
-  would come next is held and says "the server's limit of FUSE mounts is
-  reached: mount_max in /etc/fuse.conf". The system installer sets 20,000, at
-  an upgrade too, and keeps a higher number; for a user install root adds the
-  line once:
+  everybody's counted: 1,000 where the file doesn't say. At the limit xbind
+  closes the volumes that nobody has used for longest. Where all are in use, the
+  tile whose volume would come next doesn't start and says "the server's limit
+  of FUSE mounts is reached: mount_max in /etc/fuse.conf". The system installer
+  sets 20,000, at an upgrade too, and keeps a higher number; for a user install
+  root adds the line once:
 
   ```sh
   printf '\nmount_max = 20000\n' | sudo tee -a /etc/fuse.conf
   ```
 
-  The file is read at every mount: a volume that was refused is mounted at
-  xbind's next reprovision, when a tile's files change, or at once after a
-  restart. `bx doctor` and the admin console (runtime → resources) say how
-  near the limit is. An xbind that runs as root has none.
+  The file is read at every mount: a volume that was refused is mounted at the
+  tile's next request. `bx doctor` and the admin console (runtime → resources)
+  say how near the limit is. An xbind that runs as root has none.
 - **Backups are sealed.** `bx backup` reads the *decrypted* data and xbind
   seals every archive itself under a backup key the vault's data key wraps
   (AES-256-GCM), so the archiver tile only ever holds ciphertext; a plain
@@ -148,6 +165,96 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   reading it, and a save under way then failed with "transport endpoint is
   not connected". D274; [isolation.md](/docs/isolation.md) §The backend
   sandbox.)
+- **What a power cut leaves.** What was `fsync`ed is there, with its name
+  and the folders it is in. What was being written at that moment is old,
+  new or lost. One thing is different from a plain directory: a volume is
+  encrypted in blocks of 4,096 bytes, and a block that was written only half
+  can't be read at all, nor what was in it before. A line that is being
+  added to a file can take the lines in the same block with it, synced or
+  not, and reading them is an I/O error (`EIO`) where a plain file would
+  have garbled bytes at most. The same when a volume's gocryptfs is killed.
+- **A SQLite database survives that** as it does in a plain directory, if its
+  pages have 4,096 bytes, SQLite's default, or more. SQLite is made for
+  garbled bytes in what it wrote last and not for an error, so xbin's
+  gocryptfs reads such a block as zeros wherever SQLite then puts it right by
+  itself or has no use for it: the beginning of a rollback journal, the first
+  page of a database with its journal or log beside it, a free page of a
+  database, and a `-shm` file. And before it writes again into a block of a
+  journal or a log that was synced, it keeps the old bytes in an *undo log*;
+  the next mount puts them back where the block can't be read. So you have
+  what SQLite promises for any disk. With `synchronous=FULL` each transaction
+  that was told as done is there (with `journal_mode=DELETE`, the default,
+  the very last one only with `EXTRA`). With `NORMAL` a power cut may take
+  the last ones, and breaks nothing. Smaller pages share a block, and such a
+  database may still end in an I/O error (`PRAGMA journal_mode=DELETE; PRAGMA
+  page_size=4096; VACUUM;` makes them larger). With `synchronous=OFF`, or
+  `journal_mode=MEMORY` or `OFF`, a power cut can break a database anywhere.
+- **What that costs.** With `journal_mode=WAL` and `synchronous=FULL` one more
+  sync for each commit, so a commit takes about twice as long; databases in one
+  volume that commit at the same time share it. With `NORMAL` it costs none
+  until the next checkpoint, only some processor time. With a rollback journal
+  and `FULL` none, unless a transaction is larger than SQLite's cache; with
+  `NORMAL` one for each commit. No other file pays anything. For many small
+  commits a second `journal_mode=WAL` with `synchronous=NORMAL` is by far the
+  fastest, here as anywhere. `XBIN_VOLUME_UNDO=off` in xbind's environment
+  ([config.md](/docs/config.md)) switches the undo log off, for all volumes and
+  homes, from xbind's next start.
+- **On a full disk** a write fails ("no space left on device", SQLite's
+  "database or disk is full"), and what was there before stays as it was. Where
+  the file system has no room even to put that back (btrfs), gocryptfs keeps it
+  in memory and does it within seconds of there being room; until then nothing
+  more can be written to that file. xbind's log says so. Make room before you
+  stop xbind then: a database is put right from the undo log at the next mount,
+  but in any other file the block that waited can't be read any more.
+- **When a file can't be read.** The program that reads it gets `EIO`, and
+  xbind's log says which tile, resource, file and block it was, once for each
+  file while xbind runs. It may be a block that was written only half, or that
+  has changed on the disk since, or the disk itself refuses to read. Admins get
+  one alert for each volume that has such files (kind `unreadable-file` in
+  `GET /alerts`), until one of them dismisses it. Of a person's partition the
+  log and the alert say whose it is and which resource, never a file. (It takes
+  the gocryptfs that comes with xbin: with another in `XBIN_GOCRYPTFS`, or a
+  distribution's, nobody is told.)
+
+  Look before you restore anything: a database may be whole all the same.
+  `PRAGMA integrity_check`, run by the tile's backend, says whether it is; the
+  tile's terminal doesn't see its database. With `journal_mode=WAL` the page
+  that can't be read may be in the log too, and the next checkpoint writes it
+  anew; until then a plain copy of the file fails (`PRAGMA
+  wal_checkpoint(TRUNCATE)` makes one at once). If the database isn't whole, a
+  backup brings the file back; nothing else does.
+- **What is gocryptfs's own in a volume's ciphertext folder**
+  (`data/resources-enc/<scope~key>/<name>/`): `gocryptfs.conf`, the volume's
+  key, wrapped by the vault's; `gocryptfs.diriv`, in each folder, 16 bytes
+  the names in it are encrypted with; and `gocryptfs.xbin-undo`, the undo
+  log, a megabyte or so at most and encrypted like the files it is for. It is
+  there while the volume is mounted and has a database in use, and a proper
+  unmount removes it. All else there is what your code stored, under encrypted
+  names (for a name of more than 175 bytes two files,
+  `gocryptfs.longname.…`). A gocryptfs that doesn't know the last one
+  passes over it, says `could not decrypt entry "gocryptfs.xbin-undo"`, and
+  its `-fsck` counts it as one corrupt entry (exit status 26).
+
+  An undo log in a volume that isn't mounted says that the last mount was cut
+  short, or that the disk was full at its end. Leave it where it is, for the
+  next mount needs it, and take it along when you copy the folder. If it can't
+  be used then (the disk can't read it, or has no room for what has to be put
+  back), the volume isn't mounted: the tile is held, xbind's log says why, and
+  the next try may work. Move the file
+  away only if none does, and see whether the databases are whole. If somebody
+  else has the folder locked (another gocryptfs; on a network disk for some
+  minutes a server that lost its power), a mount waits three seconds and goes
+  on without an undo log. xbind's log says so, and the first mount that has the
+  lock puts right what is still half written.
+
+  Each folder has its 16 bytes a second time, in the attribute
+  `user.xbin.diriv`: if the file is lost it is written again from there, unless
+  the names in the folder can't be read with them. A copy without attributes is
+  as good. Bring a ciphertext folder back from a copy while the tile is stopped,
+  not under it. A volume whose making was cut short is finished at the tile's
+  next start. Nobody can read a volume without its `gocryptfs.conf`. If that is
+  gone and the folder isn't empty, nothing in the folder is changed: the tile is
+  held, and xbind's log says which file to bring back from a copy.
 
 `--insecure-vault` (or `--no-auth`) leaves the vault without a key: secrets
 are stored plaintext, and a component that uses a `filesystem`, `sqlite` or
@@ -191,7 +298,10 @@ DELETE /api/xbin/blob/res:apps/thing/files/a/b.png
 
 A PUT replaces the blob whole: the new bytes are written beside it and put
 in its place, so a reader sees the old file or the new one, and a failed
-upload leaves the old one. Only the API writes a blob volume, so it holds
+upload leaves the old one. An upload that is still under way ten seconds after
+somebody has reset, restored or deleted the data is answered 503 ("cut off, and
+nothing was written …", with `Retry-After`), and a download ends short of its
+`Content-Length`. Only the API writes a blob volume, so it holds
 regular files and directories only: a symbolic link or a FIFO in it (left
 there while the volume was another type's, below) is never followed or
 opened — a read of it answers 404, a PUT at its name replaces it, a DELETE
@@ -234,8 +344,8 @@ xbind records what each volume was mounted and handed to a backend as —
 before any backend gets a bind on it — in its own state
 (`data/resource-types/`, laid out as `data/resources-enc/` is; the record
 goes where its volume goes), never in the volume. A volume with no record —
-every volume before 2026-11-27 — takes the type it is declared with when
-it is next mounted.
+every volume before 2026-11-27 — takes the type it is declared with at the
+vault's next unseal, or where `main` doesn't declare it when it is next mounted.
 
 ## bus — cross-app reactivity
 
@@ -353,8 +463,8 @@ sandbox and backs it up.
 // component: { "uses": [{ "target": "res:apps/thing/store", "role": "writer" }] }
 ```
 
-Same-scope components get `XBIN_RES_STORE` = a **directory** path under
-`data/resources/`. **Write only inside it** — anywhere else is the backend's
+Same-scope components get `XBIN_RES_STORE` = a **directory** path.
+**Write only inside it** — anywhere else is the backend's
 throwaway overlay (lost on restart, not backed up).
 
 ```go
@@ -383,9 +493,14 @@ real I/O must refuse. So **filesystem resources of a scope holding
   scope's sandboxes — which already share the resource read-write — so
   reaching it *is* the access decision. Nothing outside the sandbox can see
   the decrypted view (the mountpoint sits under xbind's 0700 runtime dir).
-- **Same on-disk format.** Granting or revoking `cap:containers` just
-  remounts the store in the other mode; existing files keep working (files
-  written pre-grant appear with their real attributes).
+- **Same on-disk format.** Granting or revoking `cap:containers` changes how
+  the store is mounted, and existing files keep working (files written pre-grant
+  appear with their real attributes). A mount has one mode at a time, so
+  whatever has the scope's filesystem resources stops for it: the backend of
+  every tile of the scope, of each deployment and person, and the tile sandboxes
+  that mount one. The backends that ran start again at once, a moment later;
+  a sandbox keeps its state, and its manager starts it again. An org's policy
+  that takes `cap:containers` away does the same.
 
 Requirements (checked by `bx doctor`): the xbin-built gocryptfs (`make build`
 applies the patchset — a stock binary refuses with a pointed error, never a
@@ -549,12 +664,10 @@ What each partition sees:
   `data/resources-enc/.partitions/<scope>/<deployment>/<partition id>/`
   (its `kv.db`, `fs/<resource>/` per volume and `ns.json`, which names
   the person), beside the tile's own data, which keeps today's keys and is
-  the global instance's. Its volumes mount on first use and unmount, their
-  gocryptfs processes ending with them, once
-  nobody has used them for an hour while none of that person's instances
-  runs (and, like every volume, when the vault is sealed) — or within a
-  minute when the start that mounted them was turned away at the running
-  caps ([partitions.md](/docs/partitions.md) §How people's partitions run).
+  the global instance's. Its volumes are mounted while an instance of that
+  person runs or something else uses them, and for five minutes after, as every
+  volume is — or for half a minute at most when xbind stopped the instance to
+  make room ([partitions.md](/docs/partitions.md) §How people's partitions run).
 - **Other tiles' access** is today's grants: an unpartitioned tile, or the
   global instance of a partitioned one, reaches the tile's own (global's)
   data; a person's partition of another partitioned tile reaches that same

@@ -580,6 +580,7 @@ func (st *State) stepBroker() error {
 		return err
 	}
 	brk.Settings = st.settings // the partitioned tiles' switches (D180), the store the server serves
+	brk.ProbeMounts = true     // a server that lets xbind mount nothing says so at the unseal, not at the first tile
 	// Tile deployments: the tile-life hooks (transfer, creation, leftovers)
 	// and the server's deployment questions answer from the plane.
 	dp := st.Deployments
@@ -759,13 +760,15 @@ func (st *State) stepProxy() error {
 	run.EnvForComponent = brk.EnvFor
 	// What each tile deployment runs and spawns with (runner/deploy.go); the
 	// primary of a tile without a record keeps its work tree and today's env.
-	// The env is the broker's per deployment: the same values everywhere, and
-	// beyond main the remap onto the deployment's own volumes (08-data §3.6).
+	// The env is the broker's per deployment, the same values everywhere, and
+	// so are the volumes behind them, which each version holds while it runs
+	// (runner/volumes.go; 08-data §3.6).
 	dp := st.Deployments
 	dp.TileEnv = brk.EnvFor
 	run.DeploymentHooks = runner.DeploymentHooks{CodeFor: dp.CodeFor, SettledCodeFor: dp.SettledCodeFor, Primary: dp.Primary,
-		View: dp.View, Materialize: dp.Materialize, EnvFor: brk.DeploymentEnv, Prepare: brk.PrepareStart,
+		View: dp.View, Materialize: dp.Materialize, Prepare: brk.PrepareStart, EnvFor: brk.DeploymentEnv,
 		LimitsFor: dp.LimitsFor, Retained: dp.RetainedTrees}
+	run.HoldVolumes = brk.HoldVolumes          // its files and databases, mounted while it runs
 	run.AlwaysOnSwitched = dp.AlwaysOnSwitched // a non-primary deployment's alwaysOn switch (07-runtime §11)
 	// Approving a net:*/res:*/gpu:* grant restarts the caller so the new egress
 	// policy / resource env / GPU devices (all captured at spawn) take effect now:
@@ -777,10 +780,11 @@ func (st *State) stepProxy() error {
 	}
 	brk.Sealed = broker.SealedHooks{DataFormat: st.Sealed.DataFormat, RestoreRefusal: st.Sealed.RestoreRefusal} // backups of sealed components (D227)
 	brk.StopBackend = run.Stop                                                                                  // lifecycle: disabling stops the backend now
+	brk.PauseBackends = st.pauseBackends                                                                        // stopped, and what ran starts again (volumes.go)
 	brk.WakeBackends = run.WakeAlwaysOn
 	brk.BuildsWith = run.BuildsWith // whose code a tile's build takes: an access line's power rule (D246)
 	// A component may spawn only if enabled AND its encrypted tile state is
-	// currently accessible (vault unsealed + mounts up) — see plans/vault-data.md
+	// currently accessible (the vault unsealed) — see plans/vault-data.md
 	// — and its primary isn't paused by its partition mode (pending or
 	// invalid, plans/partitions/01 §2.3).
 	run.HoldReason = func(comp string) string {
@@ -801,9 +805,17 @@ func (st *State) stepProxy() error {
 	// ...per deployment: the hold of the namespaces that deployment reaches;
 	// the partition hold is the primary's alone (non-primary deployments keep
 	// running while a mode switch is pending).
+	run.HoldReasonDeployment = func(tile, dep string) string {
+		if s := reg.LifecycleState(tile); s != registry.StateEnabled {
+			return "is " + s
+		}
+		if why := st.sealedAdmit(tile); why != "" {
+			return why
+		}
+		return brk.DeploymentHoldReason(tile, dep)
+	}
 	run.ShouldRunDeployment = func(tile, dep string) bool {
-		return reg.LifecycleState(tile) == registry.StateEnabled && st.sealedAdmit(tile) == "" && !brk.DeploymentEncryptionHold(tile, dep) &&
-			(dep != st.Deployments.Primary(tile) || brk.PartitionHoldReason(tile) == "")
+		return run.HoldReasonDeployment(tile, dep) == "" && (dep != st.Deployments.Primary(tile) || brk.PartitionHoldReason(tile) == "")
 	}
 	brk.SetPartitionStop(func(tile string) { run.StopDeployment(tile, st.Deployments.Primary(tile)) })
 	st.wirePartitionRunner()  // people's partitions: caps and mode transitions (partitionrunner.go)

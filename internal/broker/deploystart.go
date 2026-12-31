@@ -7,10 +7,11 @@ package broker
 // moves the record, so while it starts every declaration read by deployment
 // is the running version's. Three things ask the starting version's code
 // instead:
-//   - PrepareStart makes what it declares, in its deployment's data
-//     namespace, and says why it can't start where that isn't possible (a
-//     sealed vault);
-//   - its env and its binds (envTarget) are its own view's;
+//   - PrepareStart makes what it declares in main's data beside volumes, and
+//     says why it can't start (a sealed vault);
+//   - its env, its volumes and its binds (envTarget) are its own view's: they
+//     are made and mounted as it is given them (HoldVolumes), before the
+//     running version is touched;
 //   - its backend's own calls (kv, blob, bus, cron) are answered by
 //     Principal.CodeRoot, the tree its token was registered with.
 //
@@ -38,8 +39,9 @@ import (
 
 // PrepareStart is the runner's Prepare hook: it makes ready the resources
 // that checkpoint view v of deployment dep declares and uses, or answers why v
-// can't start. For a view of the work tree the save did that. ended is told
-// how the start ended (startregs.go).
+// can't start. For a view of the work tree the save did that. It mounts
+// nothing: whether v's volumes can be is what HoldVolumes says, which the
+// runner asks next. ended is told how the start ended (startregs.go).
 func (b *Broker) PrepareStart(v *registry.Component, dep string) (ended func(runs bool), err error) {
 	nothing := func(bool) {}
 	if v.CodeRoot == "" {
@@ -51,19 +53,14 @@ func (b *Broker) PrepareStart(v *registry.Component, dep string) (ended func(run
 		if err != nil {
 			slog.Warn("resources: not provisioned", "tile", v.Path, "deployment", dep, "err", err)
 		}
-		if why := b.takesVolume(v.Scope, dep, set); why != "" { // before anything mounts
+		if why := b.takesVolume(v.Scope, dep, set); why != "" { // before it is given any
 			return nothing, fmt.Errorf("component %s %s", v.Path, why)
 		}
-		if dep == util.MainDeployment { // beyond main a volume is made by its first use, below
+		if dep == util.MainDeployment {
 			b.provisionMain(v.Scope, set)
-			for name, res := range set {
-				if fileBackedType(res.Type) && b.encryptionReady() {
-					b.mountMain(resTarget{Scope: v.Scope, Name: name}, res.Type)
-				}
-			}
 		}
 	}
-	if why := b.holdReasonOf(v, dep, "", nil); why != "" {
+	if why := b.holdReasonOf(v, dep, ""); why != "" {
 		return nothing, fmt.Errorf("component %s %s", v.Path, why)
 	}
 	return b.starting.begin(v.Path, dep, v.CodeRoot), nil
@@ -77,8 +74,8 @@ func (b *Broker) PrepareStart(v *registry.Component, dep string) (ended func(run
 //     backend has had (volumetype.go). One it no longer serves is lost
 //     already, and may.
 //   - A filesystem that becomes anything else, or the reverse, in a scope
-//     that hosts containers: it is mounted in the other mode, and the view
-//     the running code has bound is taken down for that.
+//     that hosts containers: it is mounted in the other mode, which it can't
+//     be while the running code has it.
 func (b *Broker) takesVolume(scope, dep string, next map[string]registry.Resource) string {
 	runs, _ := b.declaredIn(scope, dep)
 	for _, name := range slices.Sorted(maps.Keys(next)) {
@@ -121,9 +118,8 @@ func (b *Broker) provisionMain(scope string, resources map[string]registry.Resou
 				slog.Warn("provision", "err", err)
 			}
 		case "filesystem", "sqlite", "blob":
-			// Always encrypted: a per-resource gocryptfs mount, stood up by
-			// mountMain when the vault is unsealed. No plaintext dir is ever
-			// created.
+			// Always encrypted: a volume of its own, made and mounted by who
+			// first uses it (volumes.go). No plaintext dir is ever created.
 		case "kv", "bus":
 			// kv lives in the shared bbolt db (values encrypted per bucket);
 			// bus is in-memory.
@@ -133,19 +129,6 @@ func (b *Broker) provisionMain(scope string, resources map[string]registry.Resou
 		if b.uids != nil && scope != "" {
 			b.uids.chownScopeData(dir, scope)
 		}
-	}
-}
-
-// mountMain mounts the decrypted view of rt's volume in main's namespace, a
-// resource declared as rtype. The vault is unsealed.
-func (b *Broker) mountMain(rt resTarget, rtype string) {
-	k, err := b.resKeys(rt, util.MainDeployment)
-	if err != nil {
-		slog.Error("resource encryption: not mounted", "err", err) // a refused name (NP-08-11)
-		return
-	}
-	if _, err := b.mountVolume(k, rt.Scope, rtype); err != nil {
-		slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -92,6 +93,8 @@ func TestRecorder(t *testing.T) {
 	ok(unix.Fchmod(f, 0o640))
 	ok(unix.Setxattr(at("f"), "user.x", []byte("y"), 0))
 	ok(unix.Removexattr(at("f"), "user.x"))
+	ok(unix.UtimesNanoAt(unix.AT_FDCWD, at("f"), []unix.Timespec{{Nsec: unix.UTIME_OMIT}, {Nsec: unix.UTIME_NOW}}, 0))
+	ok(os.Chtimes(at("f"), time.Now(), time.Time{})) // when it was read: nobody goes by that
 	ok(unix.Mkdir(at("d"), 0o700))
 	ok(unix.Link(at("f"), at("d/l")))
 	ok(unix.Symlink("nowhere", at("s")))
@@ -126,7 +129,7 @@ func TestRecorder(t *testing.T) {
 	const old, fn, dn, sn, gn, pn = 1, 2, 3, 4, 5, 6
 	want := []string{
 		"create 2 f", "write 2 at 18 len 196608", "allocate 2", "sync 2 data", "sync 2",
-		"length 2 5000", "length 2 100", "length 2 300", "mode 2", "xattr 2 user.x", "xattr 2 user.x",
+		"length 2 5000", "length 2 100", "length 2 300", "mode 2", "xattr 2 user.x", "xattr 2 user.x", "time 2",
 		"mkdir 3 d", "link 2 l", "symlink 4 s", "rename 2 l m", "rename 2 m s",
 		"sync of folder 0", "sync of folder 0 data", "sync of folder 3", "sync of folder 3 data",
 		"length 1 0", "create 5 g", "write 5 at 0 len 6", "sync 5 data", "unlink 5 g",
@@ -171,6 +174,29 @@ func TestRecorder(t *testing.T) {
 	r := &recording{base: base, ops: rec.ops}
 	if _, err := r.complete(store); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestAdoptedAttributes: a program may keep something in the attributes of a
+// folder, and what a cut left of a volume has to have them.
+func TestAdoptedAttributes(t *testing.T) {
+	store := t.TempDir()
+	if err := unix.Mkdir(filepath.Join(store, "d"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Setxattr(filepath.Join(store, "d"), "user.key", []byte("k\x00ey"), 0); err != nil {
+		t.Skip("no attributes here: ", err)
+	}
+	rec, err := newRecorder(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, err := rec.adopt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(ops); n != 2 || ops[1].kind != opXattr || ops[1].file != ops[0].file || ops[1].name != "user.key" || string(ops[1].data) != "k\x00ey" {
+		t.Errorf("a folder with an attribute is adopted as %+v", ops)
 	}
 }
 

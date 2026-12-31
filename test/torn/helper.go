@@ -191,6 +191,12 @@ func (h *helper) must(rq request) (reply, error) {
 	return rp, err
 }
 
+// kill ends the helper in the middle of whatever it does.
+func (h *helper) kill() {
+	h.cmd.Process.Kill()
+	h.stop()
+}
+
 func (h *helper) stop() {
 	if h.dead == nil {
 		h.in.Close()

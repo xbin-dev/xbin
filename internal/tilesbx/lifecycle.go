@@ -51,6 +51,7 @@ type run struct {
 	pol      sandbox.EgressPolicy
 	ops      *modeOps
 	mounts   []runMount    // its res mounts as bound: re-checked when the tile's hold on them changes (§5)
+	vols     heldVolumes   // …and the volumes behind them, until its last process is gone
 	release  func()        // the book (reserve)
 	modeUndo func()        // what the mode's spec took (a VM reservation)
 	hold     *harness.Hold // the coding agents' releases it was shown at its start (D339; nil: none)
@@ -164,7 +165,9 @@ func (m *Manager) watch(r *run) {
 }
 
 // teardown is §7's, once per run: the relay closed and then its TUN, the
-// leaf killed, its OOM kills read and the leaf removed, the book released,
+// leaf killed, its OOM kills read and the leaf removed, its volumes let go
+// (nothing of it runs any more, and nobody has heard of its end: who waits for
+// that mostly wants them), the book released,
 // the registry row, the factory and the control connection gone (every
 // exec still running ends killed, its record and ring kept), and the
 // sandbox stopped with why it ended in stateDetail.
@@ -191,6 +194,7 @@ func (m *Manager) teardown(r *run) {
 			oom = m.leafOOMKills(r.leaf)
 			m.cg.Remove(r.leaf)
 		}
+		r.vols.release()
 		r.release()
 		if unlist != nil {
 			unlist()
@@ -440,10 +444,11 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 		return err
 	}
 	// 4. mounts and egress, against the tile's reach now
-	binds, err := m.binds(k, d)
+	binds, vols, err := m.binds(k, d)
 	if err != nil {
 		return err
 	}
+	undo = append(undo, vols.release)
 	// the coding agents' managed releases (D339): the store, read-only — after
 	// the definition's mounts (resMounts counts those by index) — and, for
 	// its commands, the releases its pinned base doesn't carry, held until
@@ -494,14 +499,16 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	}
 	undo = nil // the run owns it all from here: its teardown undoes it
 	proc.Started()
-	r := &run{k: k, def: d, b: b, proc: proc, fac: fac, tunFD: -1, leaf: leaf, accel: accel, class: class, pol: pol, ops: ops, mounts: resMounts(d, binds),
+	r := &run{k: k, def: d, b: b, proc: proc, fac: fac, tunFD: -1, leaf: leaf, accel: accel, class: class, pol: pol, ops: ops, mounts: resMounts(d, binds), vols: vols,
 		release: release, modeUndo: modeUndo, hold: hold, log: b.log, logMark: logMark, started: m.now(), exited: make(chan struct{}), done: make(chan struct{})}
 	m.mu.Lock()
 	b.run = r
 	ask := b.stopAsk // a stop over a set picked it before it had a process
 	m.mu.Unlock()
 	go m.watch(r)
+	const unmounted = "a resource it mounts was unmounted while it started: "
 	fail := func(what string, err error) error {
+		gone := r.vols.err() // (asked before its end lets them go)
 		select {
 		case <-r.exited: // it ended on its own: its exit (and its log) say why
 		default:
@@ -517,6 +524,9 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 		m.mu.Unlock()
 		if ask != "" {
 			return stoppedStarting(d.Name, ask)
+		}
+		if gone != nil { // its first process found no view to bind (sandbox.Bind.Dev): the next start mounts it anew
+			return &Error{Refusal: RefUnavailable, Msg: unmounted + gone.Error(), RetryAfter: 5 * time.Second}
 		}
 		return errors.New(detail)
 	}
@@ -587,6 +597,14 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 		m.end(r, "the vault was sealed: stopped, state kept — start it again once the vault is unsealed")
 		<-r.done
 		return &Error{Refusal: RefUnavailable, Msg: "the vault was sealed while it started: its resources can't be mounted until it is unsealed", RetryAfter: 30 * time.Second}
+	}
+	// Nor if a volume went otherwise (its gocryptfs died; a seal that is over
+	// already, after which it could have bound the view somebody else had
+	// mounted since, in another mode): by now its binds are made.
+	if err := r.vols.err(); err != nil {
+		m.end(r, "a resource it mounts was unmounted as it started: stopped, state kept — start it again")
+		<-r.done
+		return &Error{Refusal: RefUnavailable, Msg: unmounted + err.Error(), RetryAfter: 5 * time.Second}
 	}
 	// Nor if a mount was narrowed since it was resolved (a res: grant
 	// revoked, a role dropped, the resource gone): the reconcile of the

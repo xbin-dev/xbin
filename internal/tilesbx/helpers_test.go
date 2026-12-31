@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
@@ -59,6 +60,11 @@ func (f fakeMounts) ResourceMount(tile, res string) (MountSource, error) {
 	return MountSource{}, errors.New("the tile doesn't hold " + res)
 }
 
+// HoldMount is withVolumes' (newEnv puts it around whatever answers).
+func (f fakeMounts) HoldMount(string, string, string, time.Duration) (*resenc.Held, error) {
+	return nil, errors.New("this fake has no volumes")
+}
+
 type fakeModes struct{ accel, reason string }
 
 func (f fakeModes) VM() (string, string) { return f.accel, f.reason }
@@ -77,9 +83,9 @@ func testDeps() Deps {
 		Net: fakeNet{"apps/mgr": {{Class: "class:internet", Slot: "internet", Ref: "internet", Reach: "internet",
 			Rules: []string{"net:internet"}}}},
 		Mounts: fakeMounts{
-			"apps/mgr res:apps/mgr/work": {Src: "/x/work", Role: "writer", Kind: "filesystem", Encrypted: true, Ready: true},
-			"apps/mgr res:apps/mgr/ro":   {Src: "/x/ro", Role: "reader", Kind: "filesystem", Encrypted: true, Ready: true},
-			"apps/mgr res:apps/mgr/db":   {Src: "/x/db", Role: "writer", Kind: "sqlite"},
+			"apps/mgr res:apps/mgr/work": {Role: "writer", Kind: "filesystem"},
+			"apps/mgr res:apps/mgr/ro":   {Role: "reader", Kind: "filesystem"},
+			"apps/mgr res:apps/mgr/db":   {Role: "writer", Kind: "sqlite"},
 		},
 		Modes: fakeModes{accel: "kvm"},
 		Tiles: fakeTiles{"apps/mgr": true},
@@ -87,9 +93,10 @@ func testDeps() Deps {
 }
 
 type testEnv struct {
-	t   *testing.T
-	m   *Manager
-	mux *http.ServeMux
+	t    *testing.T
+	m    *Manager
+	mux  *http.ServeMux
+	vols *fakeVolumes
 }
 
 // The machine every test runtime runs on, whatever this one is: the caps
@@ -114,8 +121,12 @@ func newEnv(t *testing.T, mut ...func(*Options)) *testEnv {
 	for _, f := range mut {
 		f(&o)
 	}
+	vols := newFakeVolumes(t, o.Root)
+	if o.Deps.Mounts != nil {
+		o.Deps.Mounts = withVolumes{o.Deps.Mounts, vols}
+	}
 	m := New(o)
-	return &testEnv{t: t, m: m, mux: routes(m)}
+	return &testEnv{t: t, m: m, mux: routes(m), vols: vols}
 }
 
 // routes mirrors internal/boot/tilesandboxes.go (a manager's GET /sandboxes

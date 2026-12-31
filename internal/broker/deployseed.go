@@ -16,6 +16,7 @@ package broker
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -276,11 +277,17 @@ func (b *Broker) planResources(pl *seedPlan) {
 // disk, and whether the primary must stop, which only stop:true asks for.
 func (b *Broker) preflight(pl *seedPlan, stop bool) error {
 	f, needFS := &pl.facts, false
+	limit, state := int64(defaultQuotaBytes), deployments.KindState
 	for _, r := range pl.res {
 		f.Bytes += b.seedSize(r)
-		needFS = needFS || fileBackedType(r.typ) && b.resenc != nil && b.resenc.Encrypted(r.from.DirKey, r.from.Name)
+		if fileBackedType(r.typ) && b.resenc != nil {
+			made, err := b.resenc.Made(r.from.DirKey, r.from.Name)
+			if err != nil {
+				return nsErr(http.StatusConflict, state, fmt.Sprintf("%s can't be copied: %v", b.volumeWords(r.from.volume()), b.hostErr(err)))
+			}
+			needFS = needFS || made
+		}
 	}
-	limit, state := int64(defaultQuotaBytes), deployments.KindState
 	if b.disk != nil {
 		limit = b.disk.scopeQuota(pl.id.scope) // raised by the scope's decisions (D203)
 	}
@@ -367,21 +374,52 @@ func (b *Broker) seedCheckpoint(scope, dep string) string {
 
 // runSeed stops what addresses the namespace, wipes it and copies each
 // resource, verifying as it goes (§8.2 steps 2–6); stopped, the primary's
-// deployments stop too and its write gate is held throughout. It answers
-// the bytes copied per resource.
-func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]int64, error) {
+// deployments stop too, its write gate is held throughout, and nobody has
+// one of its volumes as the copy begins: whoever asks for one from then on
+// is refused by the primary's hold (nsCopied). An online copy holds nobody
+// off: one that began or ended amid a restore of the primary's data has a part
+// of it, and doesn't count. It answers the bytes copied per resource.
+func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (_ map[string]int64, err error) {
+	ctx, cut := context.WithCancelCause(context.Background())
+	defer cut(nil)
+	for _, id := range []nsID{pl.id, pl.src} { // an act on either, and the tile's deletion, can end it (cutoff.go)
+		defer b.cuttable(id, aSeed, func(act string) { cut(cutShort{act}) })()
+	}
+	defer func() {
+		if why := context.Cause(ctx); why != nil && err != nil {
+			err = failAt("the copy", why)
+		}
+	}()
 	online := pl.facts.Consistency == seedOnline
+	acts, err := b.actsOn(pl.src)
+	if err != nil {
+		return nil, failAt("the start", err)
+	}
 	for _, ref := range pl.facts.Stops {
 		if i := strings.LastIndexByte(ref, '+'); stop != nil && i > 0 {
 			stop(ref[:i], ref[i+1:])
 		}
 	}
-	if !online {
-		g := b.nsTab().gate(pl.src)
-		g.Lock()
-		defer g.Unlock()
+	if pl.id.main() || pl.src.main() && !online {
+		b.stopScopeSandboxes(pl.id.scope, "its tile's data is being copied")
 	}
-	if err := b.wipe(pl.id); err != nil {
+	if !online {
+		release, err := b.gates("a seed", pl.src)
+		if err != nil {
+			return nil, failAt("stopping "+pl.src.dep, err)
+		}
+		defer release()
+		var vols []string
+		for _, r := range pl.res {
+			if fileBackedType(r.typ) {
+				vols = append(vols, r.from.volume())
+			}
+		}
+		if err := b.waitForVolumes("a seed", vols...); err != nil {
+			return nil, failAt("stopping "+pl.src.dep, err)
+		}
+	}
+	if err := b.wipe(pl.id, "a seed"); err != nil {
 		return nil, failAt("wipe", err)
 	}
 	sizes, kvs := map[string]int64{}, []seedRes{}
@@ -400,16 +438,20 @@ func (b *Broker) runSeed(pl *seedPlan, stop func(tile, dep string)) (map[string]
 		case r.typ == "kv":
 			continue
 		case r.single:
-			n, err = b.seedCipher(pl.id.scope, r)
+			n, err = b.seedCipher(ctx, pl.id.scope, r)
 		case r.typ == "blob":
-			n, err = b.seedBlob(pl.id.scope, r)
+			n, err = b.seedBlob(ctx, pl.id.scope, r)
 		default:
-			n, err = b.seedFiles(pl.id.scope, r)
+			n, err = b.seedFiles(ctx, pl.id.scope, r)
 		}
+		err = cmpErr(err, context.Cause(ctx))
 		if err != nil {
 			return sizes, failAt("copying "+r.name+" ("+r.typ+")", err)
 		}
 		sizes[r.name] = n
+	}
+	if now, err := b.actsOn(pl.src); err != nil || now != acts {
+		return sizes, failAt("the end", cmp.Or(err, fmt.Errorf("%s's data was replaced while it was copied", pl.src.dep)))
 	}
 	return sizes, nil
 }
@@ -467,13 +509,14 @@ func (b *Broker) publishSeed(pl *seedPlan) {
 
 // ---- kv: in process, never plaintext on disk ----
 
-// seedKV copies the kv resources (§8.3). Under the primary's write gate its
-// raw pairs, still encrypted, are spooled into a bbolt file in the target's
-// namespace root in bounded read transactions: all the scope's buckets at
-// one moment. Then each value is decoded under the primary's label and
+// seedKV copies the kv resources (§8.3). While nothing is written to the
+// primary's its raw pairs, still encrypted, are spooled into a bbolt file in the
+// target's namespace root in bounded read transactions: all the scope's buckets
+// at one moment. Then each value is decoded under the primary's label and
 // encoded under the target's, written in bounded transactions, and read
 // back: key counts match and every value round-trips. Any decode error
-// fails the seed. online takes the gate here; a stopped seed holds it.
+// fails the seed. A stopped seed has the write gate, under which nobody writes;
+// online this holds up the writes themselves (kvGate) and waits for no upload.
 func (b *Broker) seedKV(pl *seedPlan, kvs []seedRes, online bool, sizes map[string]int64) error {
 	if len(kvs) == 0 {
 		return nil
@@ -495,7 +538,7 @@ func (b *Broker) seedKV(pl *seedPlan, kvs []seedRes, online bool, sizes map[stri
 	counts := make([]int, len(kvs))
 	if err := func() error {
 		if online {
-			g := b.nsTab().gate(pl.src)
+			g := b.kvGate(kvs[0].from)
 			g.Lock()
 			defer g.Unlock()
 		}

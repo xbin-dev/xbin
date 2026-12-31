@@ -64,6 +64,24 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 	// it would only churn the watcher).
 	filesChanged := false
 	out := map[string]any{"ok": "true", "state": body.State}
+	flip := func() error {
+		now := time.Now().UTC().Format(time.RFC3339)
+		return b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+			if body.State == registry.StateEnabled {
+				delete(ws.Lifecycle, body.Component)
+				delete(ws.LifecycleAt, body.Component)
+				return
+			}
+			if ws.Lifecycle == nil {
+				ws.Lifecycle = map[string]string{}
+			}
+			if ws.LifecycleAt == nil {
+				ws.LifecycleAt = map[string]string{}
+			}
+			ws.Lifecycle[body.Component] = body.State
+			ws.LifecycleAt[body.Component] = now
+		})
+	}
 	switch body.State {
 	case registry.StateEnabled:
 		if registry.IsOffloaded(cur) {
@@ -95,13 +113,13 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case registry.StateOffloaded:
-		if err := b.offload(body.Component, false); err != nil {
+		if err := b.offload(body.Component, false, flip); err != nil {
 			server.WriteError(w, offloadStatus(err), err.Error())
 			return
 		}
 		filesChanged = true
 	case registry.StateOffloadedFull:
-		if err := b.offload(body.Component, true); err != nil {
+		if err := b.offload(body.Component, true, flip); err != nil {
 			server.WriteError(w, offloadStatus(err), err.Error())
 			return
 		}
@@ -110,22 +128,7 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "state must be one of: enabled, disabled, hidden, offloaded, offloaded-full"})
 		return
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
-		if body.State == registry.StateEnabled {
-			delete(ws.Lifecycle, body.Component)
-			delete(ws.LifecycleAt, body.Component)
-			return
-		}
-		if ws.Lifecycle == nil {
-			ws.Lifecycle = map[string]string{}
-		}
-		if ws.LifecycleAt == nil {
-			ws.LifecycleAt = map[string]string{}
-		}
-		ws.Lifecycle[body.Component] = body.State
-		ws.LifecycleAt[body.Component] = now
-	}); err != nil {
+	if err := flip(); err != nil {
 		server.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

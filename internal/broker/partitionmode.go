@@ -685,7 +685,7 @@ func errNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
 // with nothing under data/partitions/<tile> (a person's partition writes
 // its ledger there at its first start). It is in every workspace and does
 // nothing until a person has it (the workspace agent, D231): no mode
-// record, no data probe, no main volumes until then (inertSealedScope).
+// record, no data probe, nothing provisioned until then (inertSealedScope).
 // After its first use the tile settles, and provisions, like any other.
 func (b *Broker) inertSealed(ask registry.PartitionAsk) bool {
 	if !ask.Sealed || ask.Invalid != "" || ask.Unread != "" || ask.Requested == nil || !ask.Requested.User || ask.Requested.Global {
@@ -700,11 +700,8 @@ func (b *Broker) sealedFirstRecord(ask registry.PartitionAsk) bool {
 	return ask.Sealed && ask.Invalid == "" && ask.Unread == "" && ask.Requested != nil && ask.Requested.User && !ask.Requested.Global
 }
 
-// inertSealedScope is inertSealed for the scope a sealed tile roots: its
-// main namespace's volumes aren't provisioned or mounted at a rescan while
-// no one has used it — a person's first partition mounts the ones it
-// reaches (holdReasonIn, PartitionEnv), and after it they mount as any
-// tile's do.
+// inertSealedScope is inertSealed for the scope a sealed tile roots: nothing
+// is provisioned for its main namespace at a rescan while no one has used it.
 func (b *Broker) inertSealedScope(scope string) bool {
 	if scope == "" {
 		return false
@@ -715,17 +712,6 @@ func (b *Broker) inertSealedScope(scope string) bool {
 	}
 	q := c.PartitionRequested()
 	return q != nil && q.User && !q.Global && b.unusedTile(scope)
-}
-
-// sealedPeopleOnly: scope is a sealed tile's that asks for people's
-// partitions only — whose main volumes a partition may mount on demand.
-func (b *Broker) sealedPeopleOnly(scope string) bool {
-	c, ok := b.Reg.Component(scope)
-	if !ok || !c.Sealed || c.Scope != scope {
-		return false
-	}
-	q := c.PartitionRequested()
-	return q != nil && q.User && !q.Global
 }
 
 // unusedTile: no person's partition of tile ever started (no ledger dir).

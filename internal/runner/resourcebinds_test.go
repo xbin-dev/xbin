@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/xbin-dev/xbin/internal/registry"
 )
 
 // A sqlite resource's file need not exist: its view is what is bound, so a
@@ -12,16 +14,10 @@ import (
 // from .xbin/resenc by its relative path, never followed (D257); what the
 // rules refuse is TestMainResourceBinds'.
 func TestResourceBinds(t *testing.T) {
-	root := t.TempDir()
-	resenc := filepath.Join(root, ".xbin", "resenc")
-	dbDir := filepath.Join(resenc, "apps~sql-ui", "db")
-	fsDir := filepath.Join(resenc, "apps~sql-ui", "store")
-	for _, d := range []string{dbDir, fsDir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		setMounted(t, d, true)
-	}
+	r := &Runner{Root: t.TempDir(), states: map[string]*state{}}
+	vs := giveVolumes(t, r)
+	resenc := filepath.Join(r.Root, ".xbin", "resenc")
+	dbDir, fsDir := vs.view("apps~sql-ui", "db"), vs.view("apps~sql-ui", "store")
 	dbPath := filepath.Join(dbDir, "db.sqlite") // fresh sqlite: the file does NOT exist yet
 
 	env := []string{
@@ -33,7 +29,8 @@ func TestResourceBinds(t *testing.T) {
 		"PATH=/usr/bin",                    // not a resource
 	}
 
-	binds, err := resourceBinds(env, root, "apps/sql-ui", "apps/sql-ui")
+	c := &registry.Component{Path: "apps/sql-ui", Scope: "apps/sql-ui"}
+	binds, err := r.dataBinds(c, env, had(r, c, env))
 	if err != nil || len(binds) != 2 {
 		t.Fatalf("%+v %v, want the two views", binds, err)
 	}

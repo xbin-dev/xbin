@@ -7,6 +7,7 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -50,6 +51,7 @@ type fakeEngine struct {
 	cur     map[string]*instance   // per tile: the last generation that passed health
 	clock   time.Time
 	sealed  map[string]bool // ShouldRun is false for these tiles
+	ends    func(*instance) // what goes with a generation's process (tileVolumes.sandboxes); nil: nothing
 	hold    chan struct{}   // armed: the next build parks until releaseBuild
 	release chan struct{}   // what the parked build waits on
 	parked  string          // the tile whose build is parked ("" = none)
@@ -117,6 +119,19 @@ func newSeamRunner(t *testing.T, comps ...*registry.Component) (*Runner, *fakeEn
 	ch, cancel := f.hub.Subscribe(nil)
 	t.Cleanup(cancel)
 	return f.runner(), f, &tape{ch: ch}
+}
+
+// saved has c's manifest in its xbin.json and in the registry, where a save has
+// it before the runner hears of it: a build takes it from there (asSaved).
+func saved(t testing.TB, r *Runner, c *registry.Component) {
+	t.Helper()
+	b, err := json.Marshal(c.Manifest)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(r.Root, filepath.FromSlash(c.Path), "xbin.json"), b, 0o644)
+	}
+	if err = errors.Join(err, r.Reg.Rescan()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // runner is a fresh Runner over the fake's workspace, hub and world: what
@@ -212,8 +227,16 @@ func (f *fakeEngine) stop(inst *instance, _ time.Duration) {
 	f.log = append(f.log, fmt.Sprintf("stop %s main g%d", g.tile, g.gen))
 	if !g.closed {
 		g.closed = true
-		close(inst.waitCh)
+		f.end(inst)
 	}
+}
+
+// end is the end of inst's process, as startDeployment's goroutine has it.
+func (f *fakeEngine) end(inst *instance) {
+	if f.ends != nil {
+		f.ends(inst)
+	}
+	inst.over()
 }
 
 // crash ends the tile's current generation without the runner asking: the
@@ -230,7 +253,7 @@ func (f *fakeEngine) crash(tile, dep string) {
 		f.t.Fatalf("crash %s: no running generation", tile)
 	}
 	g.closed = true
-	close(inst.waitCh)
+	f.end(inst)
 }
 
 // advance moves the fake clock.

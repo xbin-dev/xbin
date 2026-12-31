@@ -24,6 +24,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -286,19 +287,37 @@ func TestZeroStateKeys(t *testing.T) {
 		t.Errorf("plaintext vault file changed: %q", got)
 	}
 
-	// Bring the barrier up (the file resources get their password labels here).
+	// Bring the barrier up. A file resource gets its password label as it is
+	// first mounted: a start's, and a blob's at its first write.
+	var labelMu sync.Mutex
 	var fsLabels []string
 	errRecorded := errors.New("label recorded")
 	b.resenc = resenc.New(root, "/nonexistent/gocryptfs", func(label string) ([]byte, error) {
+		labelMu.Lock()
+		defer labelMu.Unlock()
 		fsLabels = append(fsLabels, label)
 		return nil, errRecorded // stop before anything runs
 	})
 	if err := b.UnsealOrInit("zero-state-pass"); err != nil {
 		t.Fatal(err)
 	}
+	if len(fsLabels) != 0 {
+		t.Errorf("the unseal asked for the passwords of %v", fsLabels)
+	}
+	calTile, _ := b.Reg.Component("apps/cal")
+	if _, err := b.HoldVolumes(calTile, "", "", "apps/cal", 0); !errors.Is(err, errRecorded) {
+		t.Fatalf("a start of apps/cal: %v", err)
+	}
+	if w := zeroDataCall(t, b.apiBlobPut, "PUT", "res:apps/cal/pics/a", "x", cal); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a blob write whose volume can't be mounted: %d %s", w.Code, w.Body)
+	}
 	sort.Strings(fsLabels)
-	eq("resenc password labels", strings.Join(fsLabels, " "),
-		"fs:apps~cal/db fs:apps~cal/files fs:apps~cal/pics fs:workspace/wsfiles")
+	eq("resenc password labels", strings.Join(fsLabels, " "), "fs:apps~cal/db fs:apps~cal/files fs:apps~cal/pics")
+	wsKeys, err := b.resKeys(resTarget{Name: "wsfiles"}, util.MainDeployment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq("the workspace's label", wsKeys.FSLabel, "workspace/wsfiles")
 	// …the vault was migrated in place: the old file's bytes, sealed with the
 	// DEK and no label; a write re-seals the compact map the same way.
 	openVault := func() string {
@@ -669,40 +688,36 @@ func newNSBroker(t *testing.T) (*Broker, *nsPlane) {
 	return b, f
 }
 
-// nsFakeVolumes stands gocryptfs in for b: a script that logs each run's
-// arguments, makes gocryptfs.conf on -init, claims the single-tenant patch,
-// and marks a "mount" by a file in the mount point, which volumeMounted
-// reads for the test's length. It unseals b's vault (initializing it) and
-// returns the log.
+// nsFakeVolumes stands gocryptfs and FUSE in for b (resenctest): a view is a
+// plain folder while its volume is mounted. It unseals b's vault
+// (initializing it) and returns what was done to volumes so far, a line each:
+// "init <ciphertext>", "mount [-single-tenant ]<ciphertext>", "unmount
+// <view>".
 func nsFakeVolumes(t *testing.T, b *Broker) (log func() string) {
 	t.Helper()
-	dir := t.TempDir()
-	logf := filepath.Join(dir, "runs.log")
-	script := `#!/bin/sh
-echo "$@" >> ` + logf + `
-for a; do last=$a; done
-case "$1" in
--hh) echo "  -xbin-single-tenant"; exit 0 ;;
--init) touch "$last/gocryptfs.conf" ;;
-*) touch "$last/.fake-mounted" ;;
-esac
-exit 0
-`
-	bin := filepath.Join(dir, "gocryptfs")
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	prev := volumeMounted
-	volumeMounted = func(m *resenc.Manager, k resKeys) bool {
-		_, err := os.Lstat(filepath.Join(m.MountDir(k.DirKey, k.Name), ".fake-mounted"))
-		return err == nil
-	}
-	t.Cleanup(func() { volumeMounted = prev })
+	k := fakeVolumes(t, b, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
 	if err := b.UnsealOrInit("namespace-pass"); err != nil {
 		t.Fatal(err)
 	}
-	return func() string { out, _ := os.ReadFile(logf); return string(out) }
+	return func() string {
+		if done := k.Log(); len(done) > 0 {
+			return strings.Join(done, "\n") + "\n"
+		}
+		return ""
+	}
+}
+
+// nsForget removes a volume, as if it had never been used.
+func nsForget(t *testing.T, b *Broker, dirKey, name string) {
+	t.Helper()
+	done, err := b.resenc.Exclude([]string{dirKey + "/" + name}, "the test", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if err := os.RemoveAll(b.resenc.CipherDir(dirKey, name)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // nsKV calls a kv handler as p on rest ("res:<scope>/<name>/<key>").
@@ -724,15 +739,15 @@ func nsEnv(env []string) map[string]string {
 }
 
 // covers D127c D127d D127j D127n D127o SC-DATA PO-11 — EnvFor per deployment: main's env,
-// with a record, is today's, and its remap nil (every path at itself);
+// with a record, is today's;
 // dev's view gets the same XBIN_RES_* value for every resource both declare
 // (the canonical path, main's mount, or the canonical id) and the same
 // XBIN_IFACE_*_URL, plus the variables of the resources only its own code
-// declares, and no XBIN_DEPLOYMENT (spawnSetup adds it). dev's remap binds its
-// own volumes at the canonical directories, each mounted on its first use and
-// none in main's data; a workspace-level filesystem of a workspace-scope tile
-// keeps its variable and binds nothing (block, D127o); a volume that can't be
-// mounted has no entry, so the runner fails the start closed.
+// declares, and no XBIN_DEPLOYMENT (spawnSetup adds it). It mounts nothing.
+// dev's start has its own volumes behind the canonical directories, none in
+// main's data, each made and mounted for it; a workspace-level filesystem of a
+// workspace-scope tile keeps its variable and binds nothing (block, D127o); and
+// it is refused where one can't be mounted.
 func TestEnvForPerDeployment(t *testing.T) {
 	b, f := newNSBroker(t)
 	root := b.Reg.Root
@@ -746,9 +761,8 @@ func TestEnvForPerDeployment(t *testing.T) {
 	f.set(t, b, fxChat, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": cpChat})
 	for tile, want := range today {
 		c, _ := b.Reg.Component(tile)
-		env, remap := b.DeploymentEnv(c, util.MainDeployment)
-		if !slices.Equal(env, want) || remap != nil {
-			t.Errorf("%s main: env %q remap %v, want today's %q and no remap", tile, env, remap, want)
+		if env := b.DeploymentEnv(c, util.MainDeployment); !slices.Equal(env, want) {
+			t.Errorf("%s main: env %q, want today's %q", tile, env, want)
 		}
 	}
 
@@ -760,7 +774,7 @@ func TestEnvForPerDeployment(t *testing.T) {
 		}
 		return v
 	}
-	env, remap := b.DeploymentEnv(view(cal, cpDev), "dev")
+	env := b.DeploymentEnv(view(cal, cpDev), "dev")
 	mainEnv, devEnv := nsEnv(today[fxCalendar]), nsEnv(env)
 	for k, v := range mainEnv {
 		if devEnv[k] != v {
@@ -784,35 +798,34 @@ func TestEnvForPerDeployment(t *testing.T) {
 	ns := func(name string) string {
 		return filepath.Join(root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs", name)
 	}
-	wantRemap := map[string]runner.ResBind{mount("files"): {Src: ns("files")}, mount("db"): {Src: ns("db")}, mount("devonly"): {Src: ns("devonly")}}
-	if !maps.Equal(remap, wantRemap) {
-		t.Errorf("dev's remap %v, want %v", remap, wantRemap)
+	if log() != "" {
+		t.Errorf("asking for the env mounted:\n%s", log())
 	}
-	for canon, rb := range remap {
-		if strings.Contains(rb.Src, filepath.Join(".xbin", "resenc", "apps~calendar")) ||
-			strings.Contains(rb.Src, filepath.Join("data", "resources-enc", "apps~calendar")) || rb.Src == canon {
-			t.Errorf("dev binds %s from main's data (%s)", canon, rb.Src)
-		}
+	h := startOf(t, b, fxCalendar, view(cal, cpDev), "dev", "")
+	if want := (map[string]runner.ResBind{mount("files"): {Src: ns("files")}, mount("db"): {Src: ns("db")}, mount("devonly"): {Src: ns("devonly")}}); !maps.Equal(h.Binds, want) || len(h.Held) != 3 {
+		t.Errorf("dev's start has %v (%d volumes), want %v", h.Binds, len(h.Held), want)
 	}
+	h.Release()
 	for _, name := range []string{"files", "db", "devonly"} {
 		cipher := filepath.Join(root, "data", "resources-enc", ".deployments", "apps~calendar", "dev", "fs", name)
-		if !strings.Contains(log(), "-init -q -passfile /dev/stdin -scryptn 10 "+cipher+"\n") || !strings.Contains(log(), cipher+" "+ns(name)+"\n") {
-			t.Errorf("dev's %s volume wasn't initialized and mounted on its first use:\n%s", name, log())
+		if n := strings.Count(log(), "init "+cipher+"\n") + strings.Count(log(), "mount "+cipher+"\n"); n != 2 {
+			t.Errorf("dev's %s volume wasn't initialized and mounted once at its first start:\n%s", name, log())
 		}
 	}
 
-	chatEnv, chatRemap := b.DeploymentEnv(view(chat, cpChat), "dev")
-	if !slices.Equal(chatEnv, today[fxChat]) {
+	if chatEnv := b.DeploymentEnv(view(chat, cpChat), "dev"); !slices.Equal(chatEnv, today[fxChat]) {
 		t.Errorf("apps/chat dev env %q, want main's %q: interface URLs and resource paths are the same", chatEnv, today[fxChat])
 	}
 	ws := filepath.Join(root, ".xbin", "resenc", "workspace", "wsfiles")
-	if want := (map[string]runner.ResBind{ws: {Src: ws, Omit: true}}); !maps.Equal(chatRemap, want) {
-		t.Errorf("apps/chat dev remap %v, want %v: a workspace-level filesystem is blocked, its variable kept", chatRemap, want)
+	h = startOf(t, b, fxChat, view(chat, cpChat), "dev", "")
+	defer h.Release()
+	if want := (map[string]runner.ResBind{ws: {Src: ws, Omit: true}}); !maps.Equal(h.Binds, want) {
+		t.Errorf("apps/chat dev has %v, want %v: a workspace-level filesystem is blocked, its variable kept", h.Binds, want)
 	}
 
 	b.resenc = resenc.New(root, "", nil) // encryption can't run: nothing mounts
-	if _, remap := b.DeploymentEnv(view(cal, cpDev), "dev"); len(remap) != 0 {
-		t.Errorf("remap %v while no volume can mount: want none, so the start fails closed", remap)
+	if h, err := b.HoldVolumes(view(cal, cpDev), "dev", "", fxCalendar, 0); err == nil || !strings.Contains(err.Error(), "gocryptfs isn't available") {
+		t.Errorf("a start while no volume can mount: %+v, %v; want it refused, with the reason", h, err)
 	}
 }
 
@@ -1163,11 +1176,12 @@ func TestDeclaredResourceCap(t *testing.T) {
 // covers D127n D119e — a save provisions only the namespace whose declarations
 // the work tree owns, the live reload target's: with main pinned and dev
 // following the work tree, a resource added in the work tree reaches dev's
-// declarations and none of main's (no mount, no kv); while live reload is
+// declarations and none of main's (no volume, no kv); while live reload is
 // paused, a save reaches neither; with dev the pinned primary and main the
 // live reload target, main's volumes come from the work tree and none from
 // dev's code. A tile without a record provisions main from the work tree,
-// as today.
+// as today. Which volumes main has is what its starts and its blob calls ask
+// for: no save mounts one.
 func TestLiveTargetSaveProvisionsOnlyItsNamespace(t *testing.T) {
 	b, f := newNSBroker(t)
 	root := b.Reg.Root
@@ -1183,7 +1197,16 @@ func TestLiveTargetSaveProvisionsOnlyItsNamespace(t *testing.T) {
 		}
 		b.Provision()
 	}
-	newfs := filepath.Join(root, "data", "resources-enc", "apps~calendar", "newfs")
+	mains := func() string { // the volumes of apps/calendar's data in main
+		var out []string
+		b.eachMainVolume(func(scope, _ string, k resKeys) {
+			if scope == fxCalendar {
+				out = append(out, k.Name)
+			}
+		})
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
 	withNew := strings.Replace(calScope, `"events"`, `"newfs":{"type":"filesystem"},"newkv":{"type":"kv"},"ticks":{"type":"cron"},"events"`, 1)
 	cronDir := func() bool {
 		_, err := os.Lstat(filepath.Join(root, "data", "resources", "apps~calendar"))
@@ -1191,8 +1214,8 @@ func TestLiveTargetSaveProvisionsOnlyItsNamespace(t *testing.T) {
 	}
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: nsCheckpoint(t, calScope), "dev": ""})
 	save(withNew)
-	if strings.Contains(log(), newfs) || cronDir() {
-		t.Errorf("a save while dev follows the work tree provisioned main's newfs or ticks (cron dir %v):\n%s", cronDir(), log())
+	if got := mains(); got != "db files pics" || cronDir() {
+		t.Errorf("after a save while dev follows the work tree main has the volumes %s, and its cron dir is made: %v", got, cronDir())
 	}
 	mainRes, _ := b.declaredIn(fxCalendar, util.MainDeployment)
 	devRes, _ := b.declaredIn(fxCalendar, "dev")
@@ -1221,19 +1244,17 @@ func TestLiveTargetSaveProvisionsOnlyItsNamespace(t *testing.T) {
 	// provisions main's namespace from the work tree, never from dev's code
 	f.set(t, b, fxCalendar, "dev", map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, `{"resources":{"devfs":{"type":"filesystem"}}}`)})
 	save(withNew)
-	devfs := filepath.Join(root, "data", "resources-enc", "apps~calendar", "devfs")
-	if !strings.Contains(log(), newfs) || strings.Contains(log(), devfs) || !cronDir() {
-		t.Errorf("main as the live reload target beside a pinned primary dev: want main provisioned from the work tree (cron dir %v):\n%s", cronDir(), log())
+	if got := mains(); got != "db files newfs pics" || !cronDir() {
+		t.Errorf("main as the live reload target beside a pinned primary dev: it has the volumes %s, want the work tree's (cron dir %v)", got, cronDir())
 	}
 
 	f.set(t, b, fxCalendar, "", nil) // no record: today's
-	if err := os.RemoveAll(newfs); err != nil {
-		t.Fatal(err)
-	}
-	before := len(log())
 	save(withNew)
-	if !strings.Contains(log()[before:], "-init -q -passfile /dev/stdin -scryptn 10 "+newfs+"\n") {
-		t.Errorf("without a record a save provisions main from the work tree:\n%s", log())
+	if got := mains(); got != "db files newfs pics" {
+		t.Errorf("without a record main has the volumes %s, want the work tree's", got)
+	}
+	if log() != "" {
+		t.Errorf("a save mounted:\n%s", log())
 	}
 }
 
@@ -1278,26 +1299,23 @@ func TestMultiTileScopeDeclarationSource(t *testing.T) {
 
 // covers D119h D127n SC-FAIL-CLOSED — the volumes of a namespace beyond main:
 // resenc takes exactly their directory key and no other below the
-// deployments level; the spawn hold mounts dev's on its first use and holds
-// dev when they can't mount, or while the vault is sealed, and the primary's
-// hold is today's; a blob request mounts on first use, and one nothing ever
-// wrote reads as empty and creates nothing; a cap:containers change remounts
-// dev's mounted filesystem volume in single-tenant mode; sealing stops a
-// tile whose dev alone uses a file-backed resource.
+// deployments level; whether dev may start mounts nothing, and dev is held
+// while the vault is sealed, as the primary is; dev's start makes and mounts
+// its files and databases, and no blob; a blob request mounts on first use, and
+// one nothing ever wrote reads as empty and creates nothing; after a
+// cap:containers change dev starts with its filesystem volumes mounted
+// single-tenant; sealing stops a tile whose dev alone uses a file-backed
+// resource.
 func TestNamespaceVolumes(t *testing.T) {
-	derive := func(string) ([]byte, error) { return make([]byte, 32), nil }
-	fake := t.TempDir()
-	bin := filepath.Join(fake, "gocryptfs")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
+	m, _ := resenctest.New(t, t.TempDir(), func(string) ([]byte, error) { return make([]byte, 32), nil })
+	files, err := m.Use(resenc.Volume{ScopeKey: ".deployments/apps~cal/dev/fs", Name: "files"}, "the test", 0, nil)
+	if err != nil {
+		t.Fatalf("resenc refuses a namespace's directory key: %v", err)
 	}
-	m := resenc.New(filepath.Join(fake, "ws"), bin, derive)
-	if _, err := m.Ensure(".deployments/apps~cal/dev/fs/files", ".deployments/apps~cal/dev/fs", "files", false); err != nil {
-		t.Errorf("resenc refuses a namespace's directory key: %v", err)
-	}
+	files.Release()
 	for _, key := range []string{".deployments/apps~cal/dev", ".deployments/apps~cal/dev/other", ".deployments/.x/dev/fs",
 		".deployments/apps~cal/.d/fs", ".deployments", ".hidden", ".deployments/a/b/c/fs", ".deployments/../dev/fs"} {
-		if _, err := m.Ensure(key+"/x", key, "x", false); err == nil {
+		if _, err := m.Use(resenc.Volume{ScopeKey: key, Name: "x"}, "the test", 0, nil); err == nil {
 			t.Errorf("resenc takes directory key %q", key)
 		}
 	}
@@ -1312,29 +1330,26 @@ func TestNamespaceVolumes(t *testing.T) {
 	ns := func(name string) string {
 		return filepath.Join(root, "data", "resources-enc", ".deployments", "apps~calendar", "dev", "fs", name)
 	}
-	if b.DeploymentEncryptionHold(fxCalendar, "dev") {
-		t.Error("dev is held with its volumes mountable")
+	if b.DeploymentHoldReason(fxCalendar, "dev") != "" || b.EncryptionHoldReason(fxCalendar) != "" {
+		t.Error("dev or the primary is held with volumes that can be mounted")
 	}
-	for _, name := range []string{"files", "db", "pics", "devonly", "devpics"} {
-		if !strings.Contains(log(), "-init -q -passfile /dev/stdin -scryptn 10 "+ns(name)+"\n") {
-			t.Errorf("the spawn hold didn't mount dev's %s on its first use", name)
+	if log() != "" {
+		t.Errorf("asking whether it may start mounted:\n%s", log())
+	}
+	cal, _ := b.Reg.Component(fxCalendar)
+	h := startOf(t, b, fxCalendar, cal, "dev", "")
+	for name, want := range map[string]bool{"files": true, "db": true, "pics": false, "devpics": false} {
+		if strings.Contains(log(), "init "+ns(name)+"\n") != want {
+			t.Errorf("dev's start made its volume %s: %v, want %v:\n%s", name, !want, want, log())
 		}
 	}
-	if b.EncryptionHold(fxCalendar) {
-		t.Error("the primary is held with main's volumes mounted")
-	}
+	h.Release()
 
 	// blob: dev's own blob, and a namespace volume nothing wrote to
 	blob := func(method, rest, body string, p auth.Principal) (int, string) {
 		h := map[string]func(http.ResponseWriter, *http.Request){"GET": b.apiBlobGet, "PUT": b.apiBlobPut, "DELETE": b.apiBlobDelete}[method]
 		w := zeroDataCall(t, h, method, rest, body, p)
 		return w.Code, w.Body.String()
-	}
-	mnt := filepath.Join(root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs")
-	for _, dir := range []string{ns("devpics"), filepath.Join(mnt, "devpics")} { // as if never used
-		if err := os.RemoveAll(dir); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if c, body := blob("GET", "res:apps/calendar/devpics", "", calDev); c != 200 || body != `{"entries":null}`+"\n" {
 		t.Errorf("listing a volume nothing wrote to: %d %s", c, body)
@@ -1364,16 +1379,15 @@ func TestNamespaceVolumes(t *testing.T) {
 	if err := b.Reg.Rescan(); err != nil {
 		t.Fatal(err)
 	}
-	b.OnGrantChange = func(string) {}
-	b.grantRestart(registry.Grant{From: fxCalendar, Target: ContainersCap, Role: "writer"})
-	if !strings.Contains(log(), "-xbin-single-tenant "+ns("files")+" "+filepath.Join(mnt, "files")+"\n") ||
-		strings.Contains(log(), "-xbin-single-tenant "+ns("db")) {
-		t.Errorf("cap:containers didn't remount dev's filesystem volume, alone, single-tenant:\n%s", log())
+	startOf(t, b, fxCalendar, cal, "dev", "").Release()
+	if !strings.Contains(log(), "mount -single-tenant "+ns("files")+"\n") || strings.Contains(log(), "mount -single-tenant "+ns("db")) {
+		t.Errorf("after cap:containers dev didn't start with its filesystem volume, alone, mounted single-tenant:\n%s", log())
 	}
 
 	// seal: a tile whose dev alone uses a file-backed resource stops
+	var mu sync.Mutex
 	var stopped []string
-	b.StopBackend = func(tile string) { stopped = append(stopped, tile) }
+	b.StopBackend = func(tile string) { mu.Lock(); defer mu.Unlock(); stopped = append(stopped, tile) }
 	nsWrite(t, root, map[string]string{"apps/shop/xbin.json": `{"runtime":"go","uses":[{"target":"res:apps/shop/shots","role":"writer"}]}`})
 	f.set(t, b, fxShop, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, `{"resources":{"shots":{"type":"blob"}}}`)})
 	b.SealResources()
@@ -1386,7 +1400,7 @@ func TestNamespaceVolumes(t *testing.T) {
 
 	// sealed: dev is held (its kv can't decode, its volumes can't mount)
 	b.barrier.Seal()
-	if !b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.DeploymentHoldReason(fxCalendar, "dev") == "" {
 		t.Error("dev isn't held while the vault is sealed")
 	}
 }
@@ -1397,20 +1411,9 @@ func TestNamespaceVolumes(t *testing.T) {
 // its own namespace's ciphertext, never in main's volume or in plaintext, and
 // sealing unmounts it.
 func TestNamespaceVolumeMounts(t *testing.T) {
-	bin := os.Getenv("XBIN_GOCRYPTFS")
-	if fi, err := os.Stat(bin); bin == "" || err != nil || fi.Mode()&0o111 == 0 {
-		t.Skip("XBIN_GOCRYPTFS names no gocryptfs binary: skipping the FUSE test")
-	}
-	if _, err := os.Stat("/dev/fuse"); err != nil {
-		t.Skip("/dev/fuse absent: skipping the FUSE test")
-	}
 	b, f := newNSBroker(t)
 	root := b.Reg.Root
-	b.resenc = resenc.New(root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	if err := b.UnsealOrInit("namespace-pass"); err != nil {
-		t.Fatal(err)
-	}
+	realGocryptfs(t, b)
 	cpDev := nsCheckpoint(t, calDevScope)
 	f.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": cpDev})
 	cal, _ := b.Reg.Component(fxCalendar)
@@ -1418,14 +1421,15 @@ func TestNamespaceVolumeMounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, remap := b.DeploymentEnv(v, "dev")
+	h := startOf(t, b, fxCalendar, v, "dev", "")
+	defer h.Release()
 	canon := filepath.Join(root, ".xbin", "resenc", "apps~calendar", "files")
-	src := remap[canon].Src
+	src := h.Binds[canon].Src
 	if want := filepath.Join(root, ".xbin", "resenc", ".deployments", "apps~calendar", "dev", "fs", "files"); src != want {
-		t.Skipf("dev's volume didn't mount (%q, want %q): no FUSE mount allowed here?", src, want)
+		t.Fatalf("dev's files are bound from %q, want %q", src, want)
 	}
 	if !b.resenc.Mounted(".deployments/apps~calendar/dev/fs", "files") {
-		t.Fatal("dev's volume is in the remap but not mounted")
+		t.Fatal("dev has its volume and it isn't mounted")
 	}
 	if err := os.WriteFile(filepath.Join(src, "secret.txt"), []byte("dev data"), 0o600); err != nil {
 		t.Fatal(err)

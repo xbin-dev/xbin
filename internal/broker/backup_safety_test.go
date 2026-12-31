@@ -13,7 +13,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/backup"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -42,16 +42,36 @@ func safetyArchive(t *testing.T, m backup.Manifest, entries ...archiveEntry) *by
 	return &buf
 }
 
-// fakeResEnc points the broker's resource mounts at plain directories: a
-// gocryptfs stand-in that "inits" and "mounts" by exiting 0, so Ensure hands
-// back the mount dir without FUSE.
+// fakeResEnc stands gocryptfs and FUSE in for b, whose views are plain folders
+// then (resenctest), with a vault that is always open.
 func fakeResEnc(t *testing.T, b *Broker) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "gocryptfs")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	fakeVolumes(t, b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+}
+
+// fakeVolumes is fakeResEnc with the keys of derive.
+func fakeVolumes(t *testing.T, b *Broker, derive func(label string) ([]byte, error)) *resenctest.Kernel {
+	t.Helper()
+	m, k := resenctest.New(t, b.Reg.Root, derive)
+	b.resenc = m
+	return k
+}
+
+// writePlain writes c's whole archive into bw, as a plaintext workspace's
+// backup does.
+func writePlain(t *testing.T, b *Broker, bw *backup.Writer, c *registry.Component) {
+	t.Helper()
+	var data *archiveData
+	if root, isRoot := b.Reg.Scope(c.Path); isRoot {
+		var err error
+		if data, err = b.holdData(nsOf(c.Path, util.MainDeployment), b.mainDeclared(c.Path, root).Resources); err != nil {
+			t.Fatal(err)
+		}
+		defer data.drop()
+	}
+	if err := b.writeBackup(bw, c, nil, nil, data); err != nil {
 		t.Fatal(err)
 	}
-	b.resenc = resenc.New(b.Reg.Root, bin, func(string) ([]byte, error) { return make([]byte, 32), nil })
 }
 
 // outsideUntouched fails if anything but want lives in dir.
@@ -155,9 +175,15 @@ func TestRestoreNeverFollowsPlantedSymlinks(t *testing.T) {
 		b := testBroker(t)
 		fakeResEnc(t, b)
 		outside := t.TempDir()
-		mdir := b.resenc.MountDir(util.ScopeKey(comp), "db")
+		k, err := b.resKeys(resTarget{Scope: comp, Name: "db"}, util.MainDeployment)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := has(t, b, "the test", k, comp, "sqlite")
+		h.Release()
+		mdir := h.Dir // (it stays up)
 		mustSymlink(t, outside, filepath.Join(mdir, "sub"))
-		_, err := b.restore(comp, safetyArchive(t, man, archiveEntry{"data/sqlite/db/sub/pwned", "x"}), nil)
+		_, err = b.restore(comp, safetyArchive(t, man, archiveEntry{"data/sqlite/db/sub/pwned", "x"}), nil)
 		outsideUntouched(t, outside, nil)
 		if err != nil {
 			t.Fatalf("restore: %v", err)
@@ -352,9 +378,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	c, _ := b.Reg.Component(comp)
 	var buf bytes.Buffer
 	bw := backup.NewWriter(&buf)
-	if err := b.writeBackup(bw, c, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	writePlain(t, b, bw, c)
 	if err := bw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +448,7 @@ func TestOffloadFullThenRestore(t *testing.T) {
 	holds := 0
 	b.HoldTermEnv = func(string) (func(), error) { holds++; return func() {}, nil }
 
-	if err := b.offload(comp, true); err != nil {
+	if err := b.offload(comp, true, func() error { return nil }); err != nil {
 		t.Fatalf("offload: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "main.go")); err == nil {
@@ -559,14 +583,14 @@ func TestFileRestoreReadsOnlyItsOwnArchive(t *testing.T) {
 	if _, err := b.doBackup(bkTile); err != nil {
 		t.Fatal(err)
 	}
-	if data, code, err := b.extractMember(bkTile, "latest", "source/index.html"); err != nil || code != 200 || !strings.Contains(string(data), sealMarker) {
+	if data, _, code, err := b.extractMember(bkTile, "latest", "source/index.html"); err != nil || code != 200 || !strings.Contains(string(data), sealMarker) {
 		t.Fatalf("a file of its own archive: %q %d %v", data, code, err)
 	}
 	other := safetyArchive(t, backup.Manifest{Component: "apps/other", Scope: "apps/other", Includes: []string{"source"}},
 		archiveEntry{"source/notes.txt", "another tile's file"})
 	f.arch.set(backupKey(bkTile), other.Bytes())
 	for _, name := range []string{"source/notes.txt", backup.ManifestName} {
-		data, code, err := b.extractMember(bkTile, "latest", name)
+		data, _, code, err := b.extractMember(bkTile, "latest", name)
 		if err == nil || code != http.StatusConflict || len(data) != 0 {
 			t.Errorf("%s out of an archive of apps/other, served as %s's: %q %d %v, want 409", name, bkTile, data, code, err)
 		}

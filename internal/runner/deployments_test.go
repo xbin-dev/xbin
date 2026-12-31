@@ -71,8 +71,9 @@ type depFake struct {
 	cur     map[string]*instance // "tile dep" → the last generation that passed health
 	views   map[string]*registry.Component
 	clock   time.Time
-	holdFor string        // "tile dep": its next build parks until release
-	hold    chan struct{} // what a parked build waits on
+	holdFor string          // "tile dep": its next build parks until release
+	hold    chan struct{}   // what a parked build waits on
+	ends    func(*instance) // what goes with a generation's process (tileVolumes.sandboxes); nil: nothing
 }
 
 type depGen struct {
@@ -255,8 +256,16 @@ func (f *depFake) stop(inst *instance, _ time.Duration) {
 	f.log = append(f.log, fmt.Sprintf("stop %s %s g%d", g.tile, g.dep, g.gen))
 	if !g.closed {
 		g.closed = true
-		close(inst.waitCh)
+		f.end(inst)
 	}
+}
+
+// end is the end of inst's process, as startDeployment's goroutine has it.
+func (f *depFake) end(inst *instance) {
+	if f.ends != nil {
+		f.ends(inst)
+	}
+	inst.over()
 }
 
 func (f *depFake) now() time.Time {
@@ -275,7 +284,7 @@ func (f *depFake) crash(tile, dep string) {
 		f.t.Fatalf("crash %s %s: no running generation", tile, dep)
 	}
 	g.closed = true
-	close(inst.waitCh)
+	f.end(inst)
 }
 
 // takeLog returns the effects since the last take; stops, which drains run
@@ -701,8 +710,8 @@ func spawnRunner(t *testing.T, iso bool, primary string) (*Runner, *registry.Com
 	r := &Runner{Root: root, RunDir: filepath.Join(t.TempDir(), "run"), Isolate: iso, Rootfs: "/nonexistent-rootfs",
 		states: map[string]*state{}}
 	r.Primary = func(string) string { return primary }
-	r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
-		return []string{"XBIN_RES_DB=" + c.Dir + "/data/" + dep}, nil
+	r.EnvFor = func(c *registry.Component, dep string) []string {
+		return []string{"XBIN_RES_DB=" + c.Dir + "/data/" + dep}
 	}
 	return r, c
 }

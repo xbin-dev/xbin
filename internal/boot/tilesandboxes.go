@@ -13,10 +13,12 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/tilesbx"
@@ -174,7 +176,11 @@ type sandboxMounts struct{ b *broker.Broker }
 
 func (s sandboxMounts) ResourceMount(tile, res string) (tilesbx.MountSource, error) {
 	m, err := s.b.ResourceMount(tile, res)
-	return tilesbx.MountSource{Src: m.Src, Role: m.Role, Kind: m.Kind, Encrypted: m.Encrypted, Ready: m.Ready}, err
+	return tilesbx.MountSource{Role: m.Role, Kind: m.Kind}, err
+}
+
+func (s sandboxMounts) HoldMount(tile, res, who string, wait time.Duration) (*resenc.Held, error) {
+	return s.b.HoldResourceMount(tile, res, who, wait)
 }
 
 type sandboxVault struct{ b *broker.Broker }

@@ -410,6 +410,31 @@ var endWait = 15 * time.Second
 // will not die).
 var killHold = func(p *os.Process) { _ = p.Kill() }
 
+// finishWait is how long End waits for a stack's gocryptfs to end by itself (a
+// var: tests change it).
+var finishWait = 2 * time.Second
+
+// finish asks a stack's gocryptfs to do what follows an unmount, which a home
+// never has: to sync what SQLite's files still need, take its undo log away
+// and exit; the hold ends with it. The next mount makes the same of what a
+// kill leaves, but the gocryptfs of an older release would not.
+func (hd *Hold) finish() {
+	if hd.spec.Volume == nil || !hd.spec.Volume.Finishes {
+		return
+	}
+	hd.killMu.Lock()
+	asked := hd.server >= 0 && unix.PidfdSendSignal(hd.server, unix.SIGUSR2, nil, 0) == nil
+	hd.killMu.Unlock()
+	if !asked {
+		return
+	}
+	select {
+	case <-hd.done:
+	case <-time.After(finishWait):
+		slog.Warn("the gocryptfs of a home doesn't end by itself, and is killed: the next mount puts right what it was writing", "after", finishWait)
+	}
+}
+
 // kill kills the hold: its init — pid 1 of its namespaces, with which the
 // kernel kills every other process there — AND its FUSE server itself.
 // The second is for the one case the first cannot reach: an init that is
@@ -442,7 +467,8 @@ func (hd *Hold) closeServer() {
 	hd.killMu.Unlock()
 }
 
-// End ends the hold and returns once it is REAPED: its init is pid 1 of
+// End ends the hold — a stack's gocryptfs is first asked to finish by itself,
+// for finishWait — and returns once it is REAPED: its init is pid 1 of
 // its pid namespace, so the kernel kills every process in that namespace
 // with it — fuse-overlayfs, a stack's gocryptfs and the key it holds —
 // and the init is not reaped before they are gone. The clones sandboxes
@@ -458,6 +484,7 @@ func (hd *Hold) closeServer() {
 // answers nil once the hold has gone after all.
 func (hd *Hold) End() error {
 	hd.end.Do(func() {
+		hd.finish()
 		for try := 0; try < 2; try++ {
 			hd.kill()
 			select {

@@ -68,6 +68,7 @@ type moves struct {
 
 type move struct {
 	home string        // whose
+	next string        // the id of the one that is to take its place
 	done chan struct{} // closed once it is known how it went
 	to   string        // read after done; "": it runs on, or the restart failed
 }
@@ -84,7 +85,7 @@ func (m *Manager) beginMoveLocked(s *Session) {
 	if v.by[s.ID] == nil {
 		v.order = append(v.order, s.ID)
 	}
-	v.by[s.ID] = &move{home: s.homeKey, done: make(chan struct{})}
+	v.by[s.ID] = &move{home: s.homeKey, next: s.agent.move.to, done: make(chan struct{})}
 	for len(v.order) > keptMove {
 		delete(v.by, v.order[0])
 		v.order = v.order[1:]
@@ -277,7 +278,14 @@ func (m *Manager) standsFor(ctx context.Context, id string, wait bool) string {
 		case <-mv.done:
 		default:
 			if !wait {
-				return id
+				m.mu.Lock()
+				there := m.sessions[mv.next] != nil // it is listed a moment before the restart is over
+				m.mu.Unlock()
+				if !there {
+					return id
+				}
+				id = mv.next
+				continue
 			}
 			select {
 			case <-mv.done:

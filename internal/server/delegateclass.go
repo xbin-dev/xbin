@@ -735,6 +735,7 @@ var delegateClasses = map[string]delegateRow{
 	"GET /go-build-versions":                 dNever(neverAdmin),
 	"POST /go-build-versions/check":          dNever(neverAdmin),
 	"POST /go-build-versions/dismiss":        dNever(neverAdmin),
+	"POST /unreadable-files/dismiss":         dNever(neverAdmin),
 	"PUT /vm/policy":                         dNever(neverAdmin),
 	"PUT /native-runtime":                    dNever(neverAdmin),
 	"PUT /chrome":                            dNever(neverAdmin),

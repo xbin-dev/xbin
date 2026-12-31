@@ -1,8 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -292,19 +295,140 @@ func TestEveryKindOfCut(t *testing.T) {
 	}
 }
 
+// TestAnsweredSyncs: which sync of a log counts for whoever goes on with the old
+// program after a cut. It isn't answered while the program still writes to a file
+// of its own.
+func TestAnsweredSyncs(t *testing.T) {
+	const log, own = 2, 3
+	c := &cutter{roles: map[int]role{log: {0, "log", ""}, own: {-1, "program", ""}}}
+	var ops []op
+	for range 2 {
+		ops = append(ops, op{kind: opWrite, file: log}, op{kind: opSync, file: log}, op{kind: opWrite, file: own}, op{kind: opSync, file: own})
+	}
+	ops = append(ops, op{kind: opWrite, file: log})
+	for at, want := range []int{-1, -1, -1, -1, 1, 1, 1, 1, 5, 5} {
+		if got := c.answered(&disk{ops: ops, at: at}, 0); got != want {
+			t.Errorf("before call %d the last answered sync is call %d, want %d", at, got, want)
+		}
+	}
+}
+
+// TestGoesOnFromACut: a session that begins with what a cut left may lose, as
+// long as nobody has seen anything, what the first cut could have taken. After
+// that what was found has to be there. With the old program in between that
+// never holds.
+func TestGoesOnFromACut(t *testing.T) {
+	d := &database{path: "t.db", set: walNormal,
+		said: []string{"CREATE TABLE a(v)", "INSERT INTO a VALUES(1)", "INSERT INTO a VALUES(2)"}, upTo: []int{0, 1, 2, 3},
+		bounds: []bound{{Content: "nothing"}, {Content: "a table"}, {Content: "one row"}, {Content: "two rows"}}}
+	for _, seen := range []bool{true, false} {
+		from, err := d.at(2, span{1, 3}, seen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer from.shadow.close()
+		if n, err := from.shadow.row("SELECT count(*) FROM a"); n != "1" || err != nil {
+			t.Errorf("its shadow has %q rows, %v", n, err)
+		}
+		var may []string
+		for _, b := range from.bounds {
+			may = append(may, b.Content)
+		}
+		if got := strings.Join(may, ", "); got != "a table, two rows, one row" {
+			t.Errorf("it may hold %s", got)
+		}
+		from.bounds[2].end = 5 // the volume is there after five calls (record)
+		r := &recording{dbs: []*database{from}}
+		for at, want := range map[int]span{3: {0, 2}, 5: {0, 2}, 9: {0, 2}} {
+			if seen && at >= 5 {
+				want.Lo = 2
+			}
+			if got := r.allowed(0, at, lack{names: -1, all: -1}, -1); got != want {
+				t.Errorf("seen %v: after a cut at call %d it may hold %v, want %v", seen, at, got, want)
+			}
+		}
+	}
+}
+
+// TestTimes: the time that a program gives to a file is in the journal like all
+// that is done to files, so whatever was changed after it is no newer after any cut.
+func TestTimes(t *testing.T) {
+	const own, db = 1, 2
+	base := []op{{kind: opCreate, file: own, name: "own"}, {kind: opCreate, file: db, name: "db"}, {kind: opWrite, file: db, data: []byte("old")}}
+	dated, written := op{kind: opTime, file: own}, op{kind: opWrite, file: db, data: []byte("new")}
+	for _, c := range []struct {
+		ops  []op
+		want string // what of the two may be newer than before
+	}{
+		{[]op{dated, written}, "none, own, own and db"},
+		{[]op{written, dated}, "db, none, own and db"},
+		{[]op{written}, "db, none"},
+	} {
+		r := &recording{base: base, ops: c.ops, plain: map[string]string{}, other: &others{}}
+		seen := map[string]bool{}
+		for _, s := range (&cutter{r: r, roles: r.rolesOf(), later: true}).make(1 << 20) {
+			var newer []string
+			for i := range s.files {
+				if s.files[i].later {
+					newer = append(newer, map[int]string{own: "own", db: "db"}[s.files[i].num])
+				}
+			}
+			slices.Sort(newer)
+			slices.Reverse(newer)
+			seen[cmp.Or(strings.Join(newer, " and "), "none")] = true
+		}
+		if got := strings.Join(slices.Sorted(maps.Keys(seen)), ", "); got != c.want {
+			t.Errorf("%v: newer is %s, want %s", c.ops, got, c.want)
+		}
+	}
+}
+
 // TestSyncsOfAStep: with two counts that are as common as each other the first
 // is shown, each time, and what is promised is asked of all together.
 func TestSyncsOfAStep(t *testing.T) {
 	step := func(what string, n int) stepSyncs { return stepSyncs{what, map[string]int{"log": n}} }
 	k := kindsOf([]stepSyncs{step("open", 4), step("small commit", 1), step("open", 0), step("small commit", 2), step("small commit", 2)})
-	if len(k) != 2 || k[0].what != "open" || k[0].usual["log"] != 4 || k[0].sum != 4 || k[1].usual["log"] != 2 || k[1].times != 3 || k[1].sum != 5 {
+	if len(k) != 2 || k[0].what != "open" || k[0].usual["log"] != 4 || k[0].sum["log"] != 4 || k[1].usual["log"] != 2 || k[1].times != 3 || k[1].sum["log"] != 5 {
 		t.Errorf("%+v %+v", *k[0], *k[1])
 	}
-	r := &result{task: task{workloads[0], walFull}, steps: []stepSyncs{step("small commit", 1), step("small commit", 2)}}
-	for old, want := range map[int]int{1: 0, 0: 1} { // one more for each commit into a log is promised
-		before := map[string][]stepSyncs{r.String(): {step("small commit", 0), step("small commit", old)}}
-		if got := bySyncs(io.Discard, []*result{r}, before); got != want {
-			t.Errorf("%d and %d before: %d kinds of steps have too many, want %d", 0, old, got, want)
+	small, large := workloads[0], workloads[1]
+	for _, c := range []struct {
+		w        *workload
+		set      setting
+		what     string
+		old, now []map[string]int
+		more     bool // than is promised
+	}{
+		{small, walFull, "small commit", []map[string]int{{"log": 1}, {"log": 1}}, []map[string]int{{"log": 1, "program": 1}, {"log": 1, "program": 3}}, false},
+		{small, walFull, "small commit", []map[string]int{{"log": 1}, {"log": 1}}, []map[string]int{{"log": 1, "program": 2}, {"log": 1, "program": 3}}, true},
+		{small, walFull, "small commit", []map[string]int{{"log": 2}}, []map[string]int{{"log": 2, "program": 5}}, false}, // the log begins again
+		{small, walFull, "small commit", []map[string]int{{"log": 2}}, []map[string]int{{"log": 2, "program": 6}}, true},
+		{small, walNormal, "small commit", []map[string]int{{}}, []map[string]int{{"program": 2}}, false},
+		{small, walNormal, "small commit", []map[string]int{{}}, []map[string]int{{"program": 3}}, true},
+		{small, walNormal, "checkpoint", []map[string]int{{"log": 1}}, []map[string]int{{"log": 1, "program": 4}}, false},
+		{small, deleteFull, "small commit", []map[string]int{{"journal": 2}}, []map[string]int{{"journal": 2}}, false},
+		{small, deleteFull, "small commit", []map[string]int{{"journal": 2}}, []map[string]int{{"journal": 3}}, true},
+		{small, deleteFull.normal(), "small commit", []map[string]int{{"journal": 1}}, []map[string]int{{"journal": 2}}, false},
+		{small, deleteFull.normal(), "small commit", []map[string]int{{"journal": 1}}, []map[string]int{{"journal": 3}}, true},
+		{large, deleteFull, "large commit", []map[string]int{{"journal": 6}}, []map[string]int{{"journal": 6, "program": 8}}, false},
+		{large, deleteFull, "large commit", []map[string]int{{"journal": 6}}, []map[string]int{{"journal": 6, "program": 9}}, true},
+		{large, deleteFull, "rollback of a large one", []map[string]int{{"journal": 6}}, []map[string]int{{"journal": 7, "program": 9}}, false},
+		{small, deleteFull, "unmount", []map[string]int{{}}, []map[string]int{{"folder": 1}}, true}, // there was no undo log
+	} {
+		steps := func(counts []map[string]int) (all []stepSyncs) {
+			for _, n := range counts {
+				all = append(all, stepSyncs{c.what, n})
+			}
+			return all
 		}
+		r := &result{task: task{c.w, c.set}, steps: steps(c.now)}
+		if got := bySyncs(io.Discard, []*result{r}, map[string][]stepSyncs{r.String(): steps(c.old)}); (got > 0) != c.more {
+			t.Errorf("%v, %s: %v, %v before: more than promised: %v", r.task, c.what, c.now, c.old, got > 0)
+		}
+	}
+	r := &result{task: task{large, deleteFull}, steps: []stepSyncs{{"large commit", map[string]int{"journal": 6, "program": 6}}, {"large commit", map[string]int{"journal": 6, "program": 6}}, {"unmount", map[string]int{"folder": 1}}}}
+	old := map[string][]stepSyncs{r.String(): {{"large commit", map[string]int{"journal": 5}}, {"large commit", map[string]int{"journal": 5}}, {"unmount", nil}}}
+	if got := bySyncs(io.Discard, []*result{r}, old); got != 1 { // 24 for 10 + 10 + 2
+		t.Errorf("the undo log is made once: %d kinds have too many, want 1", got)
 	}
 }

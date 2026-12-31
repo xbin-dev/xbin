@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -59,7 +58,7 @@ func newSeedFx(t *testing.T) *seedFx {
 	nsFakeVolumes(t, b)
 	f := &seedFx{nsFx: &nsFx{t: t, b: b, root: b.Reg.Root}, plane: plane}
 	plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
-	b.MountEncrypted()
+	useMain(t, b)
 	prevFree, prevRun := seedDiskFree, seedRun
 	seedDiskFree = func(string) (int64, int64) { return 900 << 30, 1000 << 30 }
 	seedRun = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
@@ -119,6 +118,11 @@ func (f *seedFx) mount(scope, dep, name string) string {
 func (f *seedFx) write(dir string, files map[string]string) {
 	f.t.Helper()
 	nsWrite(f.t, dir, files)
+}
+
+// copies reports whether c, a run of a seed's, writes into the view at to.
+func copies(c confine.Cmd, to string) bool {
+	return slices.ContainsFunc(c.Binds, func(b sandbox.Bind) bool { return b.Dst == to && !b.RO })
 }
 
 // needTools skips without the host tools a direct (unisolated) copy runs.
@@ -215,18 +219,6 @@ func (f *seedFx) rawPairs(scope, dep, name string) map[string]string {
 func (f *seedFx) kvWrites() int64 {
 	s := f.b.kv.db.Stats()
 	return s.TxStats.GetWrite()
-}
-
-// gatedPut stores a kv value as the kv API does, past scope's write gate in
-// dep: it waits while an act holds the gate.
-func (f *seedFx) gatedPut(scope, dep, name, key, val string) bool {
-	release, ok := f.b.nsWriting(httptest.NewRecorder(), scope, dep)
-	if !ok {
-		return false
-	}
-	defer release()
-	f.putKV(scope, dep, name, key, val)
-	return true
 }
 
 // covers D127i T8 T9 — seeding is a tile manager's act in a person's own
@@ -431,9 +423,16 @@ func TestSeedCopyConfinedNoFollow(t *testing.T) {
 	if m := f.meta(fxCalendar, "dev"); m.State != nsSeeded {
 		t.Fatalf("dev's ns.json: %+v", m)
 	}
+	view := func(dir string, ro bool) sandbox.Bind { // …and no other thing that is at its path by then
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sandbox.Bind{Src: dir, Dst: dir, RO: ro, Dev: fi.Sys().(*syscall.Stat_t).Dev}
+	}
 	var rsync, py *confine.Cmd
 	for i, c := range f.runs {
-		if c.Dir == to {
+		if copies(c, to) {
 			switch c.Argv[0] {
 			case "rsync":
 				rsync = &f.runs[i]
@@ -445,11 +444,11 @@ func TestSeedCopyConfinedNoFollow(t *testing.T) {
 	switch {
 	case rsync == nil || py == nil:
 		t.Fatalf("runs %+v: want rsync and python3 into %s", f.runs, to)
-	case !reflect.DeepEqual(rsync.Binds, []sandbox.Bind{{Src: from, Dst: from, RO: true}}) || rsync.ReadOnlyDir || rsync.Net != confine.NetNone:
-		t.Errorf("rsync binds %+v (read-only dir %v, net %v): want only the primary's volume, read-only", rsync.Binds, rsync.ReadOnlyDir, rsync.Net)
+	case !reflect.DeepEqual(rsync.Binds, []sandbox.Bind{view(from, true), view(to, false)}) || rsync.Dir != "" || rsync.Net != confine.NetNone:
+		t.Errorf("rsync binds %+v (dir %q, net %v): want the two volumes only, the primary's read-only", rsync.Binds, rsync.Dir, rsync.Net)
 	case !slices.Equal(rsync.Argv, []string{"rsync", "-aHX", "--no-D", "--numeric-ids", from + "/", to + "/"}):
 		t.Errorf("rsync argv %q", rsync.Argv)
-	case !reflect.DeepEqual(py.Binds, []sandbox.Bind{{Src: from, Dst: from}}) || py.Net != confine.NetNone:
+	case !reflect.DeepEqual(py.Binds, []sandbox.Bind{view(from, false), view(to, false)}) || py.Dir != "" || py.Net != confine.NetNone:
 		t.Errorf("python3 binds %+v: want the primary's volume read-write, for a WAL reader", py.Binds)
 	}
 	if l, err := os.Readlink(filepath.Join(to, "token-link")); err != nil || l != token {
@@ -604,17 +603,20 @@ func TestSeedWithDivergentDeclarations(t *testing.T) {
 	})
 }
 
-// covers D127i 08-data §8.2 §8.3 — kv is copied consistently under the
-// primary's write gate: with writers adding to two buckets in turn through
-// the gate while the seed runs (and read transactions of 7 keys), dev gets
+// covers D127i 08-data §8.2 §8.3 — kv is copied consistently while nothing is
+// written to it (kvGate): with writers adding to two buckets in turn through
+// the API while the seed runs (and read transactions of 7 keys), dev gets
 // both buckets at one moment — log's keys a prefix of events', at most one
-// behind — and the writers resume once the gate lifts.
+// behind — and the writers resume once it is through.
 func TestSeedKVConsistentUnderWrites(t *testing.T) {
 	f := newSeedFx(t)
 	b := f.b
 	two := `{"resources":{"events":{"type":"kv"},"log":{"type":"kv"}}}`
 	nsWrite(t, b.Reg.Root, map[string]string{"apps/calendar/scope.json": two})
 	f.plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, two)})
+	if err := b.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
 	prev := seedReadKeys
 	seedReadKeys = 7
 	t.Cleanup(func() { seedReadKeys = prev })
@@ -634,7 +636,10 @@ func TestSeedKVConsistentUnderWrites(t *testing.T) {
 			default:
 			}
 			key := fmt.Sprintf("k%05d", i)
-			if !f.gatedPut(fxCalendar, util.MainDeployment, "events", key, "x") || !f.gatedPut(fxCalendar, util.MainDeployment, "log", key, "x") {
+			put := func(res string) bool {
+				return codeOf(nsKV(t, b, "PUT", auth.Principal{Owner: true}, "res:apps/calendar/"+res+"/"+key, "x")) == http.StatusOK
+			}
+			if !put("events") || !put("log") {
 				done <- -1
 				return
 			}
@@ -743,7 +748,7 @@ func TestSeedFailureLeavesPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.fakeRuns(func(c confine.Cmd) (string, error) {
-		if c.Argv[0] == "rsync" && strings.Contains(strings.TrimPrefix(c.Dir, b.Reg.Root), "files") {
+		if c.Argv[0] == "rsync" && copies(c, f.mount(fxCalendar, "dev", "files")) {
 			return "", &confine.ExitError{Code: 23, Stderr: "rsync: some files could not be transferred"}
 		}
 		return "", nil
@@ -757,7 +762,7 @@ func TestSeedFailureLeavesPartial(t *testing.T) {
 		switch {
 		case c.Argv[0] == "rsync":
 			return "", &confine.ExitError{Code: 24, Stderr: "some files vanished"}
-		case strings.Contains(c.Dir, "/db"):
+		case copies(c, f.mount(fxCalendar, "dev", "db")):
 			return `{"rel":"db.sqlite","ok":false,"error":"integrity_check: row 3 missing","strict":true}` + "\n", nil
 		}
 		return `{"rel":"inner.db","ok":false,"error":"not a database","strict":false}` + "\n", nil
@@ -898,37 +903,6 @@ func TestSeedRefusals(t *testing.T) {
 	check(seedReq(fxCalendar, "dev"), 409, "the workspace disk is low")
 	if exists(f.nsRoot(fxCalendar, "dev")) || len(f.stops) > 0 || len(f.runs) > 0 {
 		t.Error("a refused seed made the namespace, stopped a deployment or ran a copy")
-	}
-}
-
-// covers 08-data §8.3 — the blob walk visits regular files and directories
-// only, parents first, each opened beneath its root: a symlink (to a file,
-// to a directory, out of the tree) and a FIFO are skipped, never opened.
-func TestSeedBlobWalkBeneath(t *testing.T) {
-	root, outside := t.TempDir(), t.TempDir()
-	nsWrite(t, root, map[string]string{"a": "1", "d/b": "22", "d/e/c": "333"})
-	nsWrite(t, outside, map[string]string{"secret": "no"})
-	for _, err := range []error{os.Symlink(filepath.Join(outside, "secret"), filepath.Join(root, "out")),
-		os.Symlink("d", filepath.Join(root, "dlink")), os.Symlink("a", filepath.Join(root, "alink")),
-		syscall.Mkfifo(filepath.Join(root, "d", "pipe"), 0o600)} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	var got []string
-	if err := walkBeneath(root, func(rel string, f *os.File, fi fs.FileInfo) error {
-		if f == nil {
-			got = append(got, rel+"/")
-			return nil
-		}
-		got = append(got, fmt.Sprintf("%s=%d", rel, fi.Size()))
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	sort.Strings(got)
-	if want := []string{"a=1", "d/", "d/b=2", "d/e/", "d/e/c=3"}; !slices.Equal(got, want) {
-		t.Errorf("walked %v, want %v", got, want)
 	}
 }
 

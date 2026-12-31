@@ -19,6 +19,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/layers"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
@@ -237,8 +238,9 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 }
 
 // binds resolves a definition's mounts against the tile's reach now (§5):
-// a res mount must still be a filesystem resource the tile holds, its view
-// up (the vault unsealed); a reader's mount is read-only whatever the
+// a res mount must still be a filesystem resource the tile holds, and its
+// volume is mounted for this sandbox until it lets vols go (an error leaves
+// it none); a reader's mount is read-only whatever the
 // definition says; {source:true} is the tile's code, read-only. The
 // sub-path is resolved by the init beneath the resource's root without
 // following a symlink (Bind.Sub), and every mount point is made without
@@ -247,13 +249,18 @@ func (m *Manager) nsSpec(d *Def, lower, cur string, binds []sandbox.Bind, agent,
 // every directory entry on its path owned by the outer tile's writers,
 // and bound by its path it was whatever a link there led to — xbind's
 // data/, for one.
-func (m *Manager) binds(k Key, d *Def) ([]sandbox.Bind, error) {
-	var out []sandbox.Bind
+func (m *Manager) binds(k Key, d *Def) (out []sandbox.Bind, vols heldVolumes, err error) {
+	defer func() {
+		if err != nil {
+			vols.release()
+			out, vols = nil, nil
+		}
+	}()
 	for _, mt := range d.Mounts {
 		if mt.Source {
 			root, err := m.CodeRoot(k)
 			if err != nil {
-				return nil, err
+				return out, vols, err
 			}
 			out = append(out, sandbox.Beneath(m.root, root, mt.At, true))
 			continue
@@ -261,19 +268,48 @@ func (m *Manager) binds(k Key, d *Def) ([]sandbox.Bind, error) {
 		ms, err := m.ResourceMount(k, mt.Res)
 		switch {
 		case err != nil:
-			return nil, refuse(RefInvalid, "the mount at %s: %v", mt.At, err)
+			return out, vols, refuse(RefInvalid, "the mount at %s: %v", mt.At, err)
 		case ms.Kind != "filesystem":
-			return nil, refuse(RefInvalid, "the mount at %s: %s is a %s resource: only filesystem resources mount", mt.At, mt.Res, ms.Kind)
-		case ms.Encrypted && !ms.Ready:
-			if m.deps.Vault != nil && m.deps.Vault.Sealed() {
-				return nil, &Error{Refusal: RefUnavailable, Msg: "the vault is sealed: " + mt.Res + " can't be mounted until it is unsealed", RetryAfter: 30 * time.Second}
-			}
-			return nil, &Error{Refusal: RefUnavailable, Msg: mt.Res + " isn't mounted yet", RetryAfter: 5 * time.Second}
+			return out, vols, refuse(RefInvalid, "the mount at %s: %s is a %s resource: only filesystem resources mount", mt.At, mt.Res, ms.Kind)
+		case m.deps.Vault != nil && m.deps.Vault.Sealed():
+			return out, vols, &Error{Refusal: RefUnavailable, Msg: "the vault is sealed: " + mt.Res + " can't be mounted until it is unsealed", RetryAfter: 30 * time.Second}
 		}
+		held, err := m.deps.Mounts.HoldMount(k.Tile, mt.Res, "sandbox "+d.Name+" of "+k.Tile, modeWait)
+		if err != nil {
+			return out, vols, &Error{Refusal: RefUnavailable, Msg: err.Error(), RetryAfter: 5 * time.Second}
+		}
+		vols = append(vols, held)
 		ro := mt.RO || (ms.Role != "writer" && ms.Role != "admin")
-		out = append(out, sandbox.Bind{Src: ms.Src, Sub: mt.Path, Dst: mt.At, RO: ro})
+		out = append(out, sandbox.Bind{Src: held.Dir, Sub: mt.Path, Dst: mt.At, RO: ro, Dev: held.Device()}) // (Dev: that view, not the bare folder if it is gone by then)
 	}
-	return out, nil
+	return out, vols, nil
+}
+
+// modeWait is how long a start waits for whoever has a volume mounted in the
+// mode that a sandbox can't use (Mounts.HoldMount). Those who do are being
+// stopped.
+const modeWait = 10 * time.Second
+
+// heldVolumes are the volumes a sandbox has mounted. Nobody can see from
+// outside that it uses them (internal/resenc), so they are had from before
+// its binds are made until its last process is gone.
+type heldVolumes []*resenc.Held
+
+// release lets them go; more than once does no harm.
+func (vs heldVolumes) release() {
+	for _, v := range vs {
+		v.Release()
+	}
+}
+
+// err says why one isn't there any more; nil while all are.
+func (vs heldVolumes) err() error {
+	for _, v := range vs {
+		if err := v.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // specInput is what a mode's spec builder gets from the start.

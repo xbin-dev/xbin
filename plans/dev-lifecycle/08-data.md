@@ -295,6 +295,13 @@ before this ships (§14.2). Non-`main` mounts must never be placed outside
 
 ### 3.6 Mounting and sealing
 
+> **Since 2026-12-30** a volume is mounted by whoever uses it, and only while he
+> does and for a while after, `main`'s as every other: `internal/resenc` counts,
+> `internal/broker/volumes.go` says who gets which. `MountEncrypted` is gone,
+> the spawn hold mounts nothing, and a `cap:containers` change stops whoever has
+> a volume in the old mode first (`volumemode.go`). The rest of this section is
+> as it was built.
+
 - **`main`'s volumes mount as today.** `MountEncrypted` mounts every
   file-backed resource of `D(S, main)` at provision, unseal and
   `cap:containers` changes (`resources.go:65`; `broker.go:219`, `:227`,
@@ -775,7 +782,9 @@ seed:
 The **write gate** of a namespace is an `RWMutex`:
 - API-mediated writes (`apiKVPut`/`apiKVDelete`, `resources.go:249-298`;
   `apiBlobPut`/`apiBlobDelete`, `:366-406`) take it shared.
-- A seed takes it exclusively, only while it reads that namespace.
+- An act that removes or copies the data takes it exclusively; an online seed
+  doesn't, for an upload would keep it waiting as long as its client sends.
+  It holds up the kv writes alone (`kvGate`), each of which takes a moment.
 - A write waiting more than 30 s gets 503 with `Retry-After`.
 - Only that namespace's writes wait; every other scope and tile is untouched.
 
@@ -785,11 +794,11 @@ route's body, so adding the field costs nothing.
 ### 8.3 Per kind
 
 - **kv (in-process, no tool).**
-  1. Under `(S, P(S))`'s write gate, copy the raw, still-encrypted pairs of
+  1. While nothing is written to `(S, P(S))`'s kv, copy the raw, still-encrypted pairs of
      every kv bucket to copy from the primary's store into a spool file in
      `(S, d)`'s root. Use bounded read transactions of at most 10,000 keys or
      4 MiB each, so no long read transaction holds up `kv.db`'s remaps.
-  2. Lift the gate.
+  2. Let the writes go on.
   3. Decode each value with the primary's label, encode it with `d`'s label,
      and write it into `(S, d)`'s store in bounded write transactions of at most
      1,000 keys or 8 MiB. Delete the spool.
@@ -835,6 +844,8 @@ route's body, so adding the field costs nothing.
     to reach `data/vault/` resolves inside the sandbox and finds nothing.
 - **filesystem in single-tenant mode** (scopes with a `cap:containers` tile,
   `resenc_wire.go:55-65`; D43): **stopped only.**
+  - Nobody has either volume meanwhile (`resenc.Manager.Exclude`): the
+    primary's gocryptfs has ended, and with it every write it held back.
   - Copy the primary's cipher directory into the target's, with `cp -a
     --reflink=auto` in confine. Cipher directories are xbind-only data
     (`resenc.go:283`).
@@ -884,6 +895,8 @@ route's body, so adding the field costs nothing.
   `seed of <S> for <d> failed at <step>: reset or seed again`.
 - **A crash mid-seed** (xbind dies) leaves state `seeding`. Boot turns it into
   `partial`.
+- **A backup of `partial` data** is made and is incomplete: retention keeps the
+  last whole one (`holdData`).
 - **The primary's namespace is only read.** Every copy binds it read-only,
   except the sqlite `mode=ro` connection, which writes only the WAL's
   shared-memory read marks.
@@ -901,14 +914,16 @@ is not primary is a tile manager's act in a human session. A dry run creates
 nothing (§3.7).
 
 1. Hold `(S, d)` (§8.2 step 2).
-2. For each file-backed resource:
-   - `resenc.Manager.Unmount` (`resenc.go:243-253`, which has no caller today);
-   - check that the mount is gone. If it is still mounted (for example
-     `EBUSY`), **abort** and report. Never `RemoveAll` a mounted directory:
-     that deletes through the FUSE mount, partially;
-   - `os.RemoveAll` the cipher directory and the mount directory. This is not a
-     tool run on sandbox data: cipher directories are xbind-only, and
-     `RemoveAll` doesn't follow symlinks.
+2. Stop who uses it, take its write gate, then have all of its file-backed
+   resources' volumes for the reset (`resenc.Manager.Exclude`;
+   `internal/broker/volumeacts.go`): nobody has one and none is mounted. Requests
+   and backups that are still at the data after ten seconds are cut off
+   (`internal/broker/cutoff.go`). While somebody has one all the same, **abort**,
+   name them, and touch nothing. Never
+   `RemoveAll` a mounted directory: that deletes through the FUSE mount,
+   partially. Then `os.RemoveAll` the cipher directories and the mount
+   directories. This is not a tool run on sandbox data: cipher directories are
+   xbind-only, and `RemoveAll` doesn't follow symlinks.
 3. **kv:** close and delete the namespace's `kv.db`. If the target is `main`'s
    (reset while `main` isn't primary), `DeleteBucket` each of `S`'s kv buckets
    in `data/kv.db` instead.
@@ -959,9 +974,9 @@ namespaces only.
   claimant set, reading each namespace's `ns.json`. People's partitions
   (plans/partitions) are swept with them: some files for each person.
 - **Orphans:**
-  - A non-`main` namespace with no claimant is unmounted and marked `orphaned`
-    (with the time) in `ns.json`. It is listed in the admin console and
-    `bx doctor`.
+  - A non-`main` namespace with no claimant is marked `orphaned` (with the
+    time) in `ns.json`; its volumes stay with who has them. It is listed in the
+    admin console and `bx doctor`.
   - It is deleted after **14 days**, unless a claimant reappears. The grace
     period covers `scope.json` vanishing for a while (§6.6).
   - Admins can delete an orphan at once.
@@ -1215,7 +1230,8 @@ The data of a tile that doesn't root its scope is in no archive, as today
   - Restoring into a non-`main` namespace **always** replaces, which is the
     reset-from-archive use. For each resource in the archive that isn't lossy,
     it empties the resource first, then writes: kv deletes the namespace file;
-    files unmount, `RemoveAll`, then take a fresh volume through
+    the file-backed ones go together, once nobody has a volume of them, and
+    each is made anew through
     `restoreFileDest` (`internal/broker/backup.go:311-320`). Lossy resources
     merge into their kept volume.
   - Restoring `main` through `POST /restore` keeps today's merge. Switching it
@@ -1407,7 +1423,7 @@ Input to `15-test-plan.md`:
 | single-tenant seed | refused online; after re-wrap the target opens only under its own label |
 | divergent declarations | `TestSeedWithDivergentDeclarations`: shared resources copied, target-only empty, primary-only and type-mismatched skipped and listed |
 | seed authority | `TestSeedManagerOnly` (terminal and agent tokens refused for a manager; an element holding `xbin:users` refused); `TestSharedScopeSeedNeedsEveryTile` |
-| reset | an unmount failure aborts; nothing is removed while mounted; `TestSharedScopeResetNeedsEveryTile` |
+| reset | somebody who has a volume aborts it and is named; nothing is removed while mounted; `TestSharedScopeResetNeedsEveryTile` |
 | multi-tile scopes | refcounted deletion; `TestJoinSeededNamespaceManagerOnly` (`seeded`, `restored` and `partial`); reassignment refused; member creation refused while `P(S) ≠ main` |
 | GC | a `scope.json` removed for a while deletes nothing inside the grace period |
 | offload, restore | non-`main` non-lossy ciphertext removed, lossy kept; `main`'s offload byte-identical to today's; nothing removed when any PUT fails; replace for non-`main`, today's merge for `main` |
@@ -1513,7 +1529,7 @@ Each with a `docs/changelog.md` entry:
     manager's act (§6.2).
 - **NP-08-5** — resolved by 05-model §10 (the human-session manager gate).
 - **NP-08-6: seeding modes.**
-  - `online` is the default: kv under a per-namespace write gate, sqlite through
+  - `online` is the default: kv while no kv write is under way, sqlite through
     the backup API in confine, `filesystem` via rsync in confine, blob
     in-process.
   - `stopped` is on request, and required for single-tenant volumes and for VM

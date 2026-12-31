@@ -43,19 +43,18 @@ type Code struct {
 // runs is the code a generation runs, without Identical.
 func (c Code) runs() Code { return Code{WorkTree: c.WorkTree, Tree: c.Tree} }
 
-// ResBind is one entry of a deployment's resource remap: what backs a
-// canonical resource path (the XBIN_RES_* value, main's mount) in this
-// deployment's sandbox. main's remap maps every path to itself, so its binds
-// stay today's (Src == Dst); a path-valued resource with no entry is never
-// bound for another deployment (it would bind main's data).
+// ResBind says what is behind a canonical resource folder (the one its
+// XBIN_RES_* value names: main's mount) in one version's sandbox
+// (VolumeHold.Binds). Behind main's it is that folder itself; a folder with no
+// entry is never bound (for anybody else it would be main's data).
 type ResBind struct {
-	Src  string // the host dir backing the canonical path for this deployment
+	Src  string // the host dir backing the canonical path: a view that the version holds
 	RO   bool   // read-only (a user partition's "shared": "read" resource)
 	Omit bool   // no bind at all: a blocked edge, so the path is absent in the sandbox
 	// Shared: a user partition's bind of a shared resource of its
 	// partitioned scope, at its canonical path (Src == the path): allowed
 	// only where the runner finds the resource shared in the registry
-	// (partitionBindsFor), never on the broker's word alone.
+	// (dataBinds), never on the broker's word alone.
 	Shared bool
 }
 
@@ -90,12 +89,12 @@ type DeploymentHooks struct {
 	// preparing it when missing. nil: no checkpoint can be materialized.
 	Materialize func(tile, tree string) (root string, err error)
 	// EnvFor is the resource and identity env of deployment dep's generation
-	// of c, with its resource remap. nil: EnvForComponent's env and no remap
-	// (every path bound at itself, which only main may use).
-	EnvFor func(c *registry.Component, dep string) (env []string, remap map[string]ResBind)
+	// of c: the same values in each, whatever is behind them (HoldVolumes).
+	// nil: EnvForComponent's.
+	EnvFor func(c *registry.Component, dep string) (env []string)
 	// Prepare makes ready what view v, a checkpoint a deploy is about to start
-	// as deployment dep, declares and uses of its own scope (its volumes made
-	// and mounted), before the generation that runs now is touched. Its error
+	// as deployment dep, declares and uses of its own scope, but for its volumes
+	// (HoldVolumes), before the generation that runs now is touched. Its error
 	// is why v can't start. ended, never nil, is told how the start ended:
 	// runs, the record names v's code now. nil: nothing is made ahead.
 	Prepare func(v *registry.Component, dep string) (ended func(runs bool), err error)
@@ -112,6 +111,9 @@ type DeploymentHooks struct {
 	// lifecycle and the encryption hold of the namespaces dep reaches (08-data
 	// §3.6). nil: ShouldRun, per tile (the primary's hold).
 	ShouldRunDeployment func(tile, dep string) bool
+	// HoldReasonDeployment is HoldReason of a deployment that isn't the
+	// primary: why ShouldRunDeployment refuses it.
+	HoldReasonDeployment func(tile, dep string) string
 }
 
 // primary names tile's primary deployment.
@@ -215,15 +217,15 @@ func (r *Runner) materialize(tile, tree string) (string, error) {
 	return "", fmt.Errorf("%s: checkpoint %s can't be materialized without the deployments plane", tile, tree)
 }
 
-// envFor is the env and resource remap of deployment dep's generation of c.
-func (r *Runner) envFor(c *registry.Component, dep string) ([]string, map[string]ResBind) {
+// envFor is the env of deployment dep's generation of c.
+func (r *Runner) envFor(c *registry.Component, dep string) []string {
 	if f := r.EnvFor; f != nil {
 		return f(c, dep)
 	}
 	if r.EnvForComponent != nil {
-		return r.EnvForComponent(c), nil
+		return r.EnvForComponent(c)
 	}
-	return nil, nil
+	return nil
 }
 
 // shouldRun gates a spawn of deployment dep of tile: the tile's lifecycle
@@ -358,13 +360,14 @@ func (r *Runner) ChangedDeployment(c *registry.Component, dep string) {
 func (r *Runner) changedState(c *registry.Component, s *state) {
 	s.mu.Lock()
 	r.markLocked(s) // together.go
-	hadProcess := s.cur != nil || s.building || s.lastErr != nil
+	hadProcess := s.wasWantedLocked()
+	follows := s.followLocked(context.Background()) // stopped.go
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {
 		ended := s.askedRebuild(true) // settling.go
 		r.background(func() {         // counted: activity.go
 			defer ended()
-			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(withCause(follows, tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: the one ChangedDeployment or ChangedTile named (07-runtime §1.3)
 		})

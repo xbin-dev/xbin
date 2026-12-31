@@ -74,9 +74,9 @@ func TestResourceNamesNeverSteerPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seen []string
-	b.forEachFileRes(func(scope, name, _ string) { seen = append(seen, scope+"|"+name) })
+	b.eachMainVolume(func(scope, _ string, k resKeys) { seen = append(seen, scope+"|"+k.Name) })
 	if len(seen) != 1 || seen[0] != "apps/calendar|db" {
-		t.Fatalf("file resources provisioning would see: %v", seen)
+		t.Fatalf("volumes main's namespaces declare: %v", seen)
 	}
 	for _, target := range []string{"res:apps/calendar/..", "res:apps/calendar/x/../..", "res:apps/calendar/../../../../escape"} {
 		if _, res, _ := b.parseRes(target); res != nil {

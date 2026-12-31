@@ -22,6 +22,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -320,7 +321,7 @@ type restoreDst struct {
 	b    *Broker
 	comp string
 	src  *destTree
-	res  map[string]*destTree
+	res  map[string]*restoredVolume // held until close
 	// The terminal layer is rebuilt here, then swapped in (finish).
 	staging string
 	stage   *destTree
@@ -343,14 +344,47 @@ func (d *restoreDst) source() (*destTree, error) {
 	return d.src, nil
 }
 
-// resource is a file-backed resource's decrypted mount, mounted first so the
-// restored data is re-encrypted under the current vault. The mount dir is
+// restoredVolume is a volume a restore writes into, held and mounted.
+type restoredVolume struct {
+	*destTree
+	held *resenc.Held
+}
+
+func (v *restoredVolume) close() {
+	v.r.Close()
+	v.held.Release()
+}
+
+// restoreVolume opens k's volume, a resource of scope declared as typ, for a
+// restore: made if it isn't there, and recorded as what the archive holds it
+// as too (volumetype.go). fresh as in actVolume.
+func (b *Broker) restoreVolume(k resKeys, scope, typ, archivedAs string, fresh bool) (*restoredVolume, error) {
+	held, err := b.actVolume("a restore", k, scope, typ, fresh)
+	if err != nil {
+		return nil, err
+	}
+	if err = b.noteVolumeType(k, scope, typ, fresh); err == nil {
+		err = b.noteVolumeType(k, scope, archivedAs, fresh)
+	}
+	var r *os.Root
+	if err == nil {
+		r, err = held.Root()
+	}
+	if err != nil {
+		held.Release()
+		return nil, err
+	}
+	return &restoredVolume{newDestTree(r), held}, nil
+}
+
+// resource is a file-backed resource's decrypted view, mounted first so the
+// restored data is re-encrypted under the current vault. The view is
 // xbind's (.xbin/resenc/…); what is inside it a sandbox wrote. typ is what
 // the archive holds it as: a filesystem or sqlite resource's files are a
-// backend's, and the volume is recorded so (volumetype.go).
+// backend's, and the volume is recorded so.
 func (d *restoreDst) resource(scope, name, typ string) (*destTree, error) {
-	if r := d.res[name]; r != nil {
-		return r, nil
+	if v := d.res[name]; v != nil {
+		return v.destTree, nil
 	}
 	if err := archivedScopeOK(scope); err != nil {
 		return nil, err
@@ -367,24 +401,16 @@ func (d *restoreDst) resource(scope, name, typ string) (*destTree, error) {
 		return nil, err
 	}
 	// the restore is an act for scope, which took its names (restoreClaim)
-	// and may come before any scan has registered it: only a delete's or a
-	// restore's hold refuses it (actVolumeGate)
-	mdir, err := d.b.restoreMountVolume(k, scope, d.b.resType(scope, name)) // mounted as declared, as before
-	if err != nil {
-		return nil, err
-	}
-	if err := d.b.restoreNoteVolumeType(k, scope, typ); err != nil { // and what the archive holds it as
-		return nil, err
-	}
-	r, err := os.OpenRoot(mdir)
+	// and may come before any scan has registered it
+	v, err := d.b.restoreVolume(k, scope, d.b.resType(scope, name), typ, true)
 	if err != nil {
 		return nil, err
 	}
 	if d.res == nil {
-		d.res = map[string]*destTree{}
+		d.res = map[string]*restoredVolume{}
 	}
-	d.res[name] = newDestTree(r)
-	return d.res[name], nil
+	d.res[name] = v
+	return v.destTree, nil
 }
 
 // term is the staging dir the terminal layer is rebuilt in: fresh, empty and
@@ -517,8 +543,8 @@ func (d *restoreDst) close() {
 	if d.src != nil {
 		d.src.r.Close()
 	}
-	for _, t := range d.res {
-		t.r.Close()
+	for _, v := range d.res {
+		v.close()
 	}
 	if d.stage != nil {
 		d.stage.r.Close()

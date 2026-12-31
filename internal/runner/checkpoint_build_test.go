@@ -182,7 +182,7 @@ func TestLaunchSpecBinds(t *testing.T) {
 		if _, err := r.nestedBinds(w.view(a, "go")); err == nil || !strings.Contains(err.Error(), a+"/pin") {
 			t.Fatalf("got %v, want an error naming %s", err, a+"/pin")
 		}
-		if _, _, err := r.sandboxCmd(w.view(a, "go"), bin, lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, ""); err == nil {
+		if _, _, err := r.sandboxCmd(w.view(a, "go"), bin, lsDir, lsDir+"/g1.sock", env, sandbox.EgressPolicy{}, "", nil); err == nil {
 			t.Fatal("sandboxCmd launched without the nested component's code")
 		}
 	})

@@ -520,9 +520,9 @@ whichever stands at its path.
 
 For ADMIN terminals the masks hide the secrets' *contents*; the mount table
 may still hint at their *existence*. The workspace's per-resource encrypted
-stores are each a gocryptfs mount under `.xbin/resenc/…` named after the
-owning tile. The admin view's read-only workspace bind is **recursive**, so
-those submounts are cloned into the terminal; the `.xbin` mask then shadows
+stores are each a gocryptfs mount under `.xbin/resenc/…`, while in use, named
+after the owning tile. The admin view's read-only workspace bind is
+**recursive**, so those submounts are cloned into the terminal; the `.xbin` mask then shadows
 them (their contents are unreadable), and on current kernels they drop out of
 the terminal's `/proc/self/mountinfo` as well — but that shadow-hiding isn't
 guaranteed across kernels, so treat the resource *names* as potentially
@@ -851,6 +851,15 @@ trust.
   cache, through that descriptor, until it closes it or dies (a new open
   or a listing fails). The seal ends the sessions first for this reason;
   the pages stay in the kernel's memory until they are evicted.
+- **After a power cut** what was `fsync`ed is there, as in a tile's volume;
+  [resources.md](resources.md) §Encryption at rest says what is left of a
+  file that was being written, and how SQLite databases are kept whole. When
+  the last of your sessions has ended, xbind has your home's gocryptfs finish
+  what it keeps for that (its undo log), and waits two seconds for it at most.
+  If that log is still there and can't be used when you start the next session,
+  the session doesn't start and says why; the next try may work.
+  A file that can't be read is an I/O error to the program that reads it.
+  Nothing else says so: the alert there is for tiles' volumes, not for homes.
 - **`make dev` / `--dev`:** the vault is unlocked with xbin's built-in
   development key, which anybody can read in xbin's source. Homes there are
   encrypted with it — which protects nothing — and they say so (the
@@ -1253,7 +1262,8 @@ are bridged, so the proxy, `XBIN_GATEWAY` and the SDK behave as usual.
 Differences to design around:
 - A first start takes about 0.4 s more (boot).
 - A tile with `sqlite`/`filesystem` resources stops its old generation
-  before the new one starts, so there is a short gap on reload.
+  before the new one starts, so there is a short gap on reload. So does the
+  reload that puts its backend into a VM, and the one that takes it out.
 - `setup` can't be combined with `vm` yet: install at start, you're root.
 - Host networking, provider links and GPUs are refused.
 - Without the admin's switch, or where VMs can't run at all, the backend

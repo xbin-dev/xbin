@@ -12,6 +12,7 @@ package broker
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -29,7 +30,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/xbin-dev/xbin/internal/confine"
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -70,20 +70,14 @@ func newConfinedSeedFx(t *testing.T) (f *seedFx, real bool) {
 		return f, false
 	}
 	b := f.b
-	prev := volumeMounted
-	volumeMounted = func(m *resenc.Manager, k resKeys) bool { return m.Mounted(k.DirKey, k.Name) }
-	t.Cleanup(func() { volumeMounted = prev })
+	b.resenc.Close() // the stand-in's volumes
 	for _, dir := range []string{filepath.Join(f.root, "data", "resources-enc"), filepath.Join(f.root, ".xbin", "resenc")} {
 		if err := os.RemoveAll(dir); err != nil { // the stand-ins' volumes
 			t.Fatal(err)
 		}
 	}
-	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(func() { b.resenc.UnmountAll() })
-	b.MountEncrypted()
-	if k := f.keys(fxCalendar, util.MainDeployment, "files"); !b.resenc.Mounted(k.DirKey, k.Name) {
-		t.Skip("gocryptfs didn't mount main's volumes here")
-	}
+	realGocryptfs(t, b)
+	useMain(t, b)
 	return f, true
 }
 
@@ -255,11 +249,42 @@ func TestSeedFilesystemConfined(t *testing.T) {
 	})
 }
 
+// The vault is sealed between the two runs of a copy, or the target's gocryptfs
+// dies: at its path is a bare folder then. The next run doesn't start, the seed
+// says so, and nothing of the primary's data lies in that folder in plain.
+func TestASeedWritesNothingBesideAView(t *testing.T) {
+	seedIsolated(t)
+	f, real := newConfinedSeedFx(t)
+	if !real {
+		t.Skip("the views are no mounts here")
+	}
+	f.write(f.mount(fxCalendar, util.MainDeployment, "files"), map[string]string{"diary.txt": "in plain"})
+	to, run := f.mount(fxCalendar, "dev", "files"), seedRun
+	t.Cleanup(func() { seedRun = run })
+	seedRun = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
+		if copies(c, to) && c.Argv[0] == "rsync" {
+			if out, err := exec.Command("fusermount3", "-uz", to).CombinedOutput(); err != nil { // (the folder stays)
+				t.Errorf("%v: %s", err, out)
+			}
+		}
+		return confine.Run(ctx, c)
+	}
+	if _, err := f.seed(deployPerson(t, f.b, fxAdmin), seedReq(fxCalendar, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.meta(fxCalendar, "dev"); m.State != nsPartial || !strings.Contains(m.Error, "the volume that was mounted there is gone") {
+		t.Errorf("the seed: %+v", m)
+	}
+	if plain, err := os.ReadDir(to); err == nil && len(plain) != 0 {
+		t.Errorf("in the bare folder, in plain: %v", plain)
+	}
+}
+
 // covers T8 08-data §8.3 §14.2 (single-tenant seed) — the ciphertext copy
 // of a single-tenant volume over real gocryptfs: the primary's cipher
 // directory is copied in confine and its config re-wrapped, so the copy
 // opens under dev's label with the primary's files, never under the
-// primary's label, and the primary's volume is mounted again, untouched.
+// primary's label, and the primary's volume opens again, untouched.
 // (It drives the copy directly: a single-tenant mount needs
 // user_allow_other, which the copy itself doesn't.)
 func TestSeedCipherRewrap(t *testing.T) {
@@ -269,14 +294,14 @@ func TestSeedCipherRewrap(t *testing.T) {
 		t.Skip("the re-wrap needs real gocryptfs volumes (XBIN_GOCRYPTFS)")
 	}
 	b := f.b
-	from := f.mount(fxCalendar, util.MainDeployment, "files")
-	nsWrite(t, from, map[string]string{"layer/a": "alpha", "b": "beta"})
+	nsWrite(t, f.mount(fxCalendar, util.MainDeployment, "files"), map[string]string{"layer/a": "alpha", "b": "beta"})
 	r := seedRes{name: "files", typ: "filesystem", single: true,
 		from: f.keys(fxCalendar, util.MainDeployment, "files"), to: f.keys(fxCalendar, "dev", "files")}
-	if _, err := b.seedCipher(fxCalendar, r); err != nil {
+	if _, err := b.seedCipher(context.Background(), fxCalendar, r); err != nil {
 		t.Fatal(err)
 	}
-	to := f.mount(fxCalendar, "dev", "files")
+	useMain(t, b) // (the copy had it for itself; who uses it next mounts it again)
+	from, to := f.mount(fxCalendar, util.MainDeployment, "files"), f.mount(fxCalendar, "dev", "files")
 	for rel, want := range map[string]string{"layer/a": "alpha", "b": "beta"} {
 		if got, err := os.ReadFile(filepath.Join(to, rel)); err != nil || string(got) != want {
 			t.Errorf("dev's %s: %q %v", rel, got, err)
@@ -284,9 +309,6 @@ func TestSeedCipherRewrap(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(from, rel)); err != nil || string(got) != want {
 			t.Errorf("main's %s after the copy: %q %v", rel, got, err)
 		}
-	}
-	if !b.resenc.Mounted(r.from.DirKey, r.from.Name) {
-		t.Error("the primary's volume wasn't mounted again")
 	}
 	// the copy's config opens under dev's label only
 	cipher, probe := b.resenc.CipherDir(r.to.DirKey, r.to.Name), t.TempDir()

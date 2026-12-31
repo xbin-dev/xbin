@@ -787,7 +787,7 @@ func TestOffloadCoversNamespaces(t *testing.T) {
 	mainKey, devKey, qaKey := backupKey(bkTile), archiveKey(bkTile, "dev"), archiveKey(bkTile, "qa")
 
 	f.arch.fail = qaKey
-	if err := b.offload(bkTile, false); err == nil || !strings.Contains(err.Error(), "nothing removed") {
+	if err := b.offload(bkTile, false, func() error { return nil }); err == nil || !strings.Contains(err.Error(), "nothing removed") {
 		t.Fatalf("offload with a failing PUT: %v", err)
 	}
 	if !exists(devKV) || f.kv(util.MainDeployment, "m") != "m=main-1" || len(f.arch.versions(mainKey)) != 0 {
@@ -795,7 +795,7 @@ func TestOffloadCoversNamespaces(t *testing.T) {
 	}
 
 	f.arch.fail, f.arch.puts = "", nil
-	if err := b.offload(bkTile, false); err != nil {
+	if err := b.offload(bkTile, false, func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(f.arch.puts, []string{devKey, qaKey, dataArchiveKey(bkTile), mainKey}) {
@@ -892,9 +892,7 @@ func TestDeploymentArchiveNoFollow(t *testing.T) {
 	f := newBkFx(t, true)
 	b := f.b
 	k := f.ns.keys(bkTile, "dev", "files")
-	if !b.ensureVolume(k, bkTile, "filesystem") {
-		t.Fatal("the fake volume didn't mount")
-	}
+	usedAs(t, b, k, bkTile, "filesystem")
 	mount := b.resMount(k, false)
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("s"), 0o644); err != nil {
@@ -936,7 +934,7 @@ func TestDeploymentArchiveNoFollow(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	if want := []string{".fake-mounted 644", "a.txt 640", "sub/run.sh 755"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"a.txt 640", "sub/run.sh 755"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("dev's volume archived %v, want %v", got, want)
 	}
 	if w.tripped.Load() {

@@ -1,14 +1,13 @@
 package broker
 
 import (
-	"encoding/base64"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/backup"
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
@@ -71,8 +71,10 @@ func (b *Broker) termDir(comp string) string {
 // deployment is the primary; archives lists the deployment archives written
 // before it, which a tile with a record names in its manifest. A split
 // archive (a sealed workspace's, schema 3; split non-nil) holds no data: it
-// names the data archive written before it, if any (backup_seal.go).
-func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives map[string]string, split *splitBackup) error {
+// names the data archive written before it, if any (backup_seal.go). data is
+// that of a plaintext workspace's archive, for a tile that roots its scope,
+// else nil.
+func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives map[string]string, split *splitBackup, data *archiveData) error {
 	scope, isRoot := b.Reg.Scope(c.Path)
 	includes := []string{"source"}
 	m := backup.Manifest{
@@ -87,14 +89,14 @@ func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives 
 		// and its data's format rides along for the restore (D227)
 		includes, m.SealedData = nil, b.sealedDataFormat(c.Path)
 	}
-	if isRoot {
-		scope = b.mainDeclared(c.Path, scope)
-		m.Resources = map[string]string{}
-		for name, res := range scope.Resources {
-			m.Resources[name] = res.Type
-		}
+	switch {
+	case data != nil:
+		m.Resources = data.resources()
 		includes = append(includes, "data")
-	} else {
+	case isRoot:
+		m.Resources = resourceTypes(b.mainDeclared(c.Path, scope).Resources)
+		includes = append(includes, "data")
+	default:
 		m.Scope = c.Scope // data belongs to an ancestor scope; not this component's to hold
 	}
 	if _, err := os.Stat(b.termDir(c.Path)); err == nil && !c.Sealed {
@@ -132,10 +134,8 @@ func (b *Broker) writeBackup(bw *backup.Writer, c *registry.Component, archives 
 			return err
 		}
 	}
-	// Resource data (only when this component roots its scope, and inline
-	// only in a plaintext workspace's archive).
-	if isRoot && split == nil {
-		if err := b.writeScopeData(bw, c.Path, scope); err != nil {
+	if data != nil {
+		if err := b.writeData(bw, data); err != nil {
 			return err
 		}
 	}
@@ -159,89 +159,6 @@ func skipSource(rel string) bool {
 	// the backup, so a restore is a full, re-pullable clone). Still drop
 	// node_modules (reproducible) and .xbin (runtime layers).
 	return top == "node_modules" || top == ".xbin"
-}
-
-func (b *Broker) writeScopeData(bw *backup.Writer, scopePath string, scope *registry.ScopeManifest) error {
-	// Data is read through the decrypted view (the archive is sealed under a
-	// backup key instead, backup_seal.go); that needs the vault unsealed.
-	if b.vaultSealed() {
-		return fmt.Errorf("vault sealed — unseal before backing up encrypted resources")
-	}
-	kv := map[string]map[string]string{} // resource -> {key: base64(value)}
-	for name, res := range scope.Resources {
-		k, err := b.resKeys(resTarget{Scope: scopePath, Name: name}, util.MainDeployment)
-		if err != nil {
-			return err
-		}
-		switch res.Type {
-		case "sqlite":
-			// sqlite is a gocryptfs mount dir like filesystem (it holds the db,
-			// but a tile may keep other files there too — e.g. use it as $HOME),
-			// so back up the whole decrypted dir, not just <name>.sqlite*.
-			if err := bw.Tree(backup.SQLitePrefix+name+"/", b.resMount(k, false), nil); err != nil {
-				return err
-			}
-		case "filesystem":
-			if err := bw.Tree(backup.FSPrefix+name+"/", b.resMount(k, false), nil); err != nil {
-				return err
-			}
-		case "blob":
-			if err := bw.Tree(backup.BlobPrefix+name+"/", b.resMount(k, false), nil); err != nil {
-				return err
-			}
-		case "kv":
-			kv[name] = b.dumpKV(k)
-		}
-	}
-	if len(kv) > 0 {
-		j, _ := json.Marshal(kv)
-		return bw.File(backup.KVName, 0o644, j)
-	}
-	return nil
-}
-
-// addFile tars an on-disk file if it exists (sidecars like -wal may be absent).
-func addFile(bw *backup.Writer, tarName, osPath string) error {
-	f, err := os.Open(osPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	return bw.Stream(tarName, 0o644, fi.Size(), f)
-}
-
-// dumpKV reads every key of one kv resource's bucket into {key:
-// base64(value)}.
-func (b *Broker) dumpKV(rk resKeys) map[string]string {
-	out := map[string]string{}
-	db, err := b.kvDB(rk, false)
-	if err != nil || db == nil {
-		return out
-	}
-	_ = db.View(func(tx *bolt.Tx) error {
-		bk := tx.Bucket([]byte(rk.Bucket))
-		if bk == nil {
-			return nil
-		}
-		return bk.ForEach(func(k, v []byte) error {
-			// Store decrypted values: the tar holds them plain, and the
-			// archive is sealed under a backup key (backup_seal.go).
-			pv, err := b.decodeKV(rk.KVLabel, append([]byte(nil), v...))
-			if err != nil {
-				return err // sealed / undecodable — abort the backup
-			}
-			out[string(k)] = base64.StdEncoding.EncodeToString(pv)
-			return nil
-		})
-	})
-	return out
 }
 
 func (b *Broker) cronJobsFor(comp string) []json.RawMessage {
@@ -268,14 +185,7 @@ func (b *Broker) cronJobsFor(comp string) []json.RawMessage {
 // body streams (backups aren't buffered); the response is small for PUT/list and
 // buffered for a version fetch (fine — restores are occasional).
 func (b *Broker) archiveDo(method, provider, apiPath string, body io.Reader) (int, []byte, error) {
-	if b.ProxyHandler == nil {
-		return 0, nil, fmt.Errorf("no proxy wired")
-	}
-	req := httptest.NewRequest(method, "/api/"+provider+apiPath, body)
-	req = req.WithContext(auth.WithPrincipal(req.Context(), auth.Principal{Owner: true}))
-	rec := httptest.NewRecorder()
-	b.ProxyHandler.ServeHTTP(rec, req)
-	return rec.Code, rec.Body.Bytes(), nil
+	return b.archiveCall(context.Background(), method, provider, apiPath, body, "")
 }
 
 // doBackup builds a component's tar and PUTs it to its archiver, returning the
@@ -316,6 +226,9 @@ func (b *Broker) backupTileWith(comp string, every bool) (string, map[string]str
 	if !ok {
 		return "", nil, parts, fmt.Errorf("no such component %q", comp)
 	}
+	if err := b.offloadedRefusal(comp); err != nil {
+		return "", nil, parts, err
+	}
 	provider := b.archiveProvider(comp)
 	if provider == "" {
 		return "", nil, parts, fmt.Errorf("no archiver bound — set one: bx bind %q %s=<archiver> (or bind '*' for a default)", comp, archiveSlot)
@@ -335,12 +248,18 @@ func (b *Broker) backupTileWith(comp string, every bool) (string, map[string]str
 		return "", nil, parts, err
 	}
 	var sp *splitBackup
-	if split {
-		if sp, err = b.putDataArchive(c, provider); err != nil {
-			return "", nil, parts, err
+	var data *archiveData
+	if root, isRoot := b.Reg.Scope(comp); split {
+		sp, err = b.putDataArchive(c, provider)
+	} else if isRoot {
+		if data, err = b.holdData(nsOf(comp, util.MainDeployment), b.mainDeclared(comp, root).Resources); err == nil {
+			defer data.drop()
 		}
 	}
-	v, err := b.putArchive(provider, backupKey(comp), mainSeal(comp), func(bw *backup.Writer) error { return b.writeBackup(bw, c, archives, sp) })
+	if err != nil {
+		return "", nil, parts, err
+	}
+	v, err := b.putArchive(provider, backupKey(comp), mainSeal(comp), func(bw *backup.Writer) error { return b.writeBackup(bw, c, archives, sp, data) })
 	if err == nil && sp != nil && archiveVersion.MatchString(v) {
 		b.noteDataRef(provider, comp, v, dataRefOf(sp.data))
 	}
@@ -350,6 +269,16 @@ func (b *Broker) backupTileWith(comp string, every bool) (string, map[string]str
 	return v, archives, parts, err
 }
 
+// offloadedRefusal is why an offloaded tile isn't backed up: its archives are
+// the tile. One of what is left of it here would be the newest, which its
+// restore takes, and retention would delete the others in time.
+func (b *Broker) offloadedRefusal(comp string) error {
+	if st := b.Reg.LifecycleState(comp); registry.IsOffloaded(st) {
+		return nsErr(http.StatusConflict, deployments.KindPolicy, comp+" is "+st+": its last backup is all there is of it, and nothing newer to back up. Enable it first")
+	}
+	return nil
+}
+
 // restored is what a restore brought back: the archive's manifest, and the
 // tile sandbox definitions it left out (by name and why).
 type restored struct {
@@ -357,6 +286,7 @@ type restored struct {
 	SandboxesSkipped []string
 	DataErased       string // why a split archive's data isn't restored: its key was erased
 	DataMissing      string // why it isn't: its data archive is gone, its key not erased
+	Unreadable       string // what couldn't be read when it was backed up, and is lost in what was restored
 }
 
 // doRestore fetches a version's tar from the archiver and unpacks it. version ""
@@ -384,7 +314,7 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 	if version == "" {
 		version = "latest"
 	}
-	body, err := b.fetchArchive(provider, backupKey(comp), version)
+	body, err := b.fetchArchive(context.Background(), provider, backupKey(comp), version)
 	if err != nil {
 		return restored{}, nil, err
 	}
@@ -416,7 +346,13 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 	if err != nil {
 		return restored{Manifest: m}, nil, err
 	}
-	r := restored{Manifest: m, SandboxesSkipped: b.restoreSandboxes(m)}
+	r := restored{Manifest: m, SandboxesSkipped: b.restoreSandboxes(m), Unreadable: lostWords(br.Lost, false)}
+	if data != nil {
+		r.Unreadable = lostWords(data.Lost, false)
+	}
+	if r.Unreadable != "" {
+		slog.Warn("restore: the backup lacks what couldn't be read when it was made", "component", comp, "what", r.Unreadable)
+	}
 	if b.ImportChecker != nil {
 		b.ImportChecker.Kick() // a record the restore put back may hold an import: its checks are scheduled now
 	}
@@ -433,7 +369,9 @@ func (b *Broker) restoreTileConfirmed(comp, version, confirm string) (restored, 
 	if m.Deployments == nil || len(m.Deployments.Archives) == 0 {
 		return r, nil, nil
 	}
-	return r, b.restoreListed(comp, m.Deployments.Archives), nil // judged with main (preSwitchRestore)
+	listed := b.restoreListed(comp, m.Deployments.Archives) // judged with main (preSwitchRestore)
+	r.Unreadable = strings.Join(slices.DeleteFunc(append([]string{r.Unreadable}, listed.unreadable...), func(s string) bool { return s == "" }), "; ")
+	return r, listed, nil
 }
 
 // restoreSandboxes merges a restored tile's sandbox definitions by uid
@@ -471,13 +409,22 @@ func (b *Broker) StopBackendSafe(comp string) {
 // session that won't let go fails the offload there, after the archive, with
 // nothing removed — then removes it in a confined run (removeTree, WP-9b). A
 // layer that removal leaves behind is replaced whole by the restore.
-func (b *Broker) offload(comp string, full bool) error {
+//
+// archived is called once everything is at the archiver, before the first byte
+// goes: the tile is marked as offloaded then. One that xbind was stopped in the
+// middle of is restored whole when it is enabled, and never backed up as what is
+// left of it.
+func (b *Broker) offload(comp string, full bool, archived func() error) error {
 	if err := cmpErr(b.partitionOffloadCheck(comp), b.sandboxOffloadCheck(comp)); err != nil { // partitioned tiles (partitionops.go)
 		return err // nothing archived, nothing stopped (tilesbx_hooks.go)
 	}
 	b.StopBackendSafe(comp)
-	defer b.gateNamespaces(comp)()
-	_, archived, err := b.backupTile(comp, true)
+	written, err := b.gateNamespaces(comp)
+	if err != nil {
+		return err
+	}
+	defer written()
+	_, versions, err := b.backupTile(comp, true)
 	if err != nil {
 		return fmt.Errorf("archive before offload failed (nothing removed): %w", err)
 	}
@@ -488,10 +435,13 @@ func (b *Broker) offload(comp string, full bool) error {
 		}
 		defer release()
 	}
+	if err := archived(); err != nil {
+		return err
+	}
 	if err := b.removeScopeData(comp); err != nil {
 		return err
 	}
-	if err := b.dropNamespaceKV(comp, archived); err != nil {
+	if err := b.dropNamespaceKV(comp, versions); err != nil {
 		return err
 	}
 	if full {
@@ -579,14 +529,21 @@ func (b *Broker) apiBackupNow(w http.ResponseWriter, r *http.Request) {
 	version, _, parts, err := b.backupTileWith(body.Component, false)
 	release()
 	if err != nil {
-		server.WriteError(w, http.StatusBadGateway, err.Error())
+		code := http.StatusBadGateway
+		if no := (*deployments.Error)(nil); errors.As(err, &no) {
+			code = no.Status // an act has the data: 409
+		}
+		server.WriteError(w, code, err.Error())
 		return
 	}
-	if !parts.any() {
-		server.WriteJSON(w, http.StatusOK, map[string]string{"ok": "true", "version": version}) // today's answer
-		return
+	out := map[string]any{"ok": "true", "version": version}
+	if parts.any() {
+		out["partitions"] = parts
 	}
-	server.WriteJSON(w, http.StatusOK, map[string]any{"ok": "true", "version": version, "partitions": parts})
+	if lacks := b.lacking(body.Component); len(lacks) > 0 {
+		out["unreadable"] = lacks
+	}
+	server.WriteJSON(w, http.StatusOK, out)
 }
 
 func (b *Broker) apiBackupList(w http.ResponseWriter, r *http.Request) {
@@ -608,6 +565,12 @@ func (b *Broker) apiBackupList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body = hideHeldVersions(body, b.heldBackupKeys()) // a deleted tile's archives are no one's to list (D351)
+	var doc map[string]json.RawMessage
+	var vs []json.RawMessage
+	if json.Unmarshal(body, &doc) == nil && json.Unmarshal(doc["versions"], &vs) == nil && b.markIncomplete(comp, backupKey(comp), vs) {
+		doc["versions"], _ = json.Marshal(vs)
+		body, _ = json.Marshal(doc)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(body) // pass the archiver's version list through
 }
@@ -683,7 +646,7 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 		if ver == "" {
 			ver = "latest"
 		}
-		data, code, err := b.extractMember(body.Component, ver, body.File)
+		data, lacks, code, err := b.extractMember(body.Component, ver, body.File)
 		if err != nil {
 			if !sealedRefused(w, err) {
 				server.WriteError(w, code, err.Error())
@@ -691,6 +654,9 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
+		if lacks != "" {
+			w.Header().Set("X-XBin-Unreadable", lacks)
+		}
 		_, _ = w.Write(data)
 		return
 	}
@@ -728,7 +694,8 @@ func (b *Broker) apiRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 // answer adds what a restore left out to its answer: sandboxesSkipped,
-// dataErased, dataMissing (POST /restore, POST /lifecycle's enable).
+// dataErased, dataMissing, unreadable (POST /restore, POST /lifecycle's
+// enable).
 func (r restored) answer(out map[string]any) {
 	if len(r.SandboxesSkipped) > 0 {
 		out["sandboxesSkipped"] = r.SandboxesSkipped
@@ -738,5 +705,8 @@ func (r restored) answer(out map[string]any) {
 	}
 	if r.DataMissing != "" {
 		out["dataMissing"] = r.DataMissing
+	}
+	if r.Unreadable != "" {
+		out["unreadable"] = r.Unreadable
 	}
 }

@@ -7,7 +7,7 @@
 //
 // Needs gocryptfs (XBIN_GOCRYPTFS, else bin/gocryptfs), FUSE, user namespaces
 // and seccomp, and skips without, saying what is missing. The full run, some
-// 260,000 states, is `make torn TORN=-full`.
+// 400,000 states, is `make torn TORN=-full`.
 package tornsuite
 
 import (
@@ -76,8 +76,8 @@ func torn(t *testing.T, tool string, args ...string) {
 }
 
 // TestDatabasesAfterAPowerCut judges the gocryptfs that is here. One that
-// says it has the cure (-xbin-event-fd) must bring every database with pages
-// of 4,096 bytes and more back; an older one refuses some, and none may ever
+// keeps an undo log (it has -xbin-no-undo) must bring every database with pages
+// of 4,096 bytes and more back; one without refuses some, and none may ever
 // open one with something else in it.
 func TestDatabasesAfterAPowerCut(t *testing.T) {
 	bin := gocryptfs(t)

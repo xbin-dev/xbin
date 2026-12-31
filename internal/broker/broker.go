@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,7 @@ type Broker struct {
 	// (signins/past.go, D245; boot installs it). nil: nothing is remembered.
 	SigninPast *signins.Past
 	resenc     *resenc.Manager       // per-resource gocryptfs mounts (filesystem/sqlite)
+	holders    volumeHolders         // the backends and tile sandboxes that have volumes now (volumes.go)
 	volTypeMu  sync.Mutex            // the volume type records' writes (volumetype.go)
 	creatingMu sync.Mutex            // creating's
 	creating   map[string]bool       // new tiles' paths a creation is under way at (claimCreation)
@@ -119,6 +121,8 @@ type Broker struct {
 	apartSlot                      // tiles nested in others, set apart from them (codeapart.go)
 	partRun       partitionRunSlot // the runner's side of people's partitions (partitionwire.go)
 	pbind         personalBindSlot // people's personal binds (personalbind.go, PD-54)
+
+	lostFiles unreadableFiles // files of encrypted volumes that can't be read (volumeevents.go)
 
 	// edgeTallies: (tile, deployment, edge) → *edgeTally, refused and clamped calls (edgepolicy.go).
 	edgeTallies sync.Map
@@ -222,6 +226,15 @@ type Broker struct {
 	// when the owner disables/offloads it; plans/lifecycle.md). Wired to
 	// runner.Stop by main.
 	StopBackend func(component string)
+	// PauseBackends, if set, stops every backend of tiles, of each deployment
+	// and each person, and waits until their processes have ended. resume,
+	// never nil, starts again in the background what ran of them. It is for a
+	// change that an old and a new version can't live through side by side
+	// (volumemode.go).
+	PauseBackends func(tiles []string) (resume func())
+	// ProbeMounts has each unseal say in the log whether this server lets
+	// xbind mount volumes at all, by a mount of its own (tryMount).
+	ProbeMounts bool
 	// WakeBackends, if set, starts the always-on backends that can run now
 	// (after an unseal or an enable; runner.WakeAlwaysOn).
 	WakeBackends func()
@@ -295,6 +308,7 @@ type Broker struct {
 	importAlerts       importAlerts     // imported tiles' alerts for their managers (importnotify.go)
 	DeploymentAnswers                   // the same, for deployments beyond main (deploydata.go)
 	starting           startingVersions // the versions deploys are starting (startregs.go)
+	backupAlerts       backupAlerts     // what went wrong with the last backups (backup_lost.go)
 }
 
 // Close releases what a boot holds open for the daemon's lifetime — the KV
@@ -308,7 +322,7 @@ func (b *Broker) Close() {
 	// first what still delivers — notices to delegation holders in flight
 	// (holdernotify.go), partition mail's doorbells and sweep
 	// (partitionmail_bell.go) — waited for: a delivery reaches a backend
-	// through the proxy, which mounts the tile's volumes for it. Closed
+	// through the proxy, which starts it, and that mounts its volumes. Closed
 	// after the resources, one in flight mounted them again, and that
 	// gocryptfs outlived xbind (a session that ended at shutdown — its
 	// encrypted home's hold had ended — sent one). Before the flushes, too,
@@ -316,7 +330,7 @@ func (b *Broker) Close() {
 	b.closeHolderNotes()
 	b.closeMail()
 	if b.resenc != nil {
-		b.resenc.Close() // and nothing mounts one again (resenc.ErrClosed)
+		b.resenc.Close() // the idle pass ends, and nothing mounts one again (resenc.ErrClosed)
 	}
 	if b.cron != nil && b.cron.sched != nil {
 		b.cron.sched.Stop()
@@ -399,29 +413,6 @@ func (b *Broker) scopeDiskUsage() map[string]int64 {
 	return out
 }
 
-// UnsealOrInit brings the vault barrier online with a passphrase: initializes
-// it on first use (migrating any legacy plaintext), or unseals an existing
-// one. Called at boot from XBIN_VAULT_PASSPHRASE, and by the unseal API.
-func (b *Broker) UnsealOrInit(passphrase string) error {
-	if b.barrier.Initialized() {
-		if err := b.barrier.Unseal(passphrase); err != nil {
-			return err
-		}
-		b.MountEncrypted()
-		b.resettleAfterUnseal() // a tile a sealed vault paused (partitionmode.go)
-		b.wakeBackends()
-		return nil
-	}
-	if err := b.barrier.Init(passphrase); err != nil {
-		return err
-	}
-	b.migrateVaults()
-	b.MountEncrypted() // default-on: encrypt file-backed resources from now on
-	b.resettleAfterUnseal()
-	b.wakeBackends()
-	return nil
-}
-
 func (b *Broker) wakeBackends() {
 	if b.WakeBackends != nil {
 		go b.WakeBackends()
@@ -500,6 +491,7 @@ func (b *Broker) Register(srv *server.Server) {
 	// …and the one that names the inbox's page, for a shell without its chip (D347; server.InboxPageDismissRoute)
 	b.inboxPage = srv
 	srv.RegisterAPI("POST /notifications/page/dismiss", b.apiInboxPageDismiss)
+	srv.RegisterAPI("POST /unreadable-files/dismiss", b.apiUnreadableDismiss)
 	b.registerAgentLevels(srv) // what a person's agent may do in each tile, as approved (agentlevel.go)
 	srv.AgentWorld, srv.HolderNotify, srv.PeopleChanged = b, b.NotifyHolder, b.usersEvent
 	b.obs = &obs.Plane{Root: b.Reg.Root, Hub: b.Hub, IsAdmin: b.IsAdmin, PrefsKey: b.Reg.PrefsKey,
@@ -873,6 +865,12 @@ func (b *Broker) apiGrantsRevoke(w http.ResponseWriter, r *http.Request) {
 func (b *Broker) grantRestart(g registry.Grant) {
 	b.capChanged(g.From, g.Target)
 	b.sandboxGrantChanged(g) // a res: grant: the tile's running sandbox mounts are re-checked
+	// cap:containers changes how the scope's filesystem resources are mounted,
+	// which no two versions can have side by side: whoever has them stops
+	// first, this tile among them, and starts again with it (volumemode.go).
+	if g.Target == ContainersCap && slices.Contains(b.modesChanged(), g.From) {
+		return
+	}
 	if b.OnGrantChange == nil {
 		return
 	}
@@ -886,13 +884,6 @@ func (b *Broker) grantRestart(g registry.Grant) {
 	if strings.HasPrefix(g.Target, "res:") || strings.HasPrefix(g.Target, "gpu:") ||
 		g.Target == NetAdminCap || g.Target == ContainersCap {
 		b.OnGrantChange(g.From)
-	}
-	// cap:containers flips the tile's filesystem resources to (or from)
-	// single-tenant mounts — remount now that the backend is stopped, so the
-	// mode change doesn't wait for the next unseal/provision (resenc_wire.go).
-	if g.Target == ContainersCap {
-		b.stopScopeMounts(g.From) // tile sandboxes' binds hold the old view (tilesbx_hooks.go)
-		b.MountEncrypted()
 	}
 }
 

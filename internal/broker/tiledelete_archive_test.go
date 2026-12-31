@@ -8,17 +8,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	bolt "go.etcd.io/bbolt"
+
 	"github.com/xbin-dev/xbin/internal/agefile"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/confine"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -215,6 +221,62 @@ func TestArchiveRoundTrip(t *testing.T) {
 	}
 	if code, _ := f.archiveLink(adm, id, `{}`); code != 409 {
 		t.Errorf("a link once the wipe began: %d", code)
+	}
+}
+
+// What tar says when it couldn't do everything: that something can't be read
+// doesn't end an archive, anything else does.
+func TestReadErrors(t *testing.T) {
+	const end = "tar: Exiting with failure status due to previous errors"
+	for said, want := range map[string]bool{
+		"tar: ./a: Read error at byte 0, while reading 10240 bytes: Input/output error\n" + end:                 true,
+		"tar: ./a: File shrank by 20480 bytes; padding with zeros":                                              true,
+		"tar: ./d: Cannot open: Input/output error\n" + end:                                                     true,
+		"tar: ./s: socket ignored\ntar: ./a: File shrank by 1 byte; padding with zeros":                         true,
+		"tar: ./d: Cannot open: Permission denied\n" + end:                                                      false,
+		"tar: ./a: File shrank by 1 byte; padding with zeros\ntar: ./d: Cannot open: Permission denied\n" + end: false,
+		"tar: -: Cannot write: Broken pipe\ntar: Error is not recoverable: exiting now":                         false,
+		"tar: ./s: socket ignored": false,
+		"":                         false,
+		"Killed":                   false,
+	} {
+		if got := readErrors(fmt.Errorf("data/files/db/: %w", &confine.ExitError{Code: 2, Stderr: said})); got != want {
+			t.Errorf("%q: %v", said, got)
+		}
+	}
+	if readErrors(errors.New("tar: ./d: Cannot open: Input/output error")) || readErrors(nil) {
+		t.Error("an error that isn't tar's end")
+	}
+}
+
+// A kv value that doesn't decrypt is left out of a deleted tile's archive, and
+// the last entry names it.
+func TestTheArchiveLeavesOutWhatDoesNotDecrypt(t *testing.T) {
+	f := newWipeFx(t)
+	must(t, f.b.barrier.Init("pass"))
+	db, err := f.b.scopeKV(delTile, "main", true)
+	must(t, err)
+	must(t, db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte("res:"+delTile+"/db")).Put([]byte("a/b"), append([]byte{kvTagEnc}, "not a ciphertext"...))
+	}))
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	id := out["id"].(string)
+	f.heldOnly(id)
+	adm := session(f.admin(), "s.admin")
+	_, link := f.archiveLink(adm, id, `{}`)
+	w := f.fetch(adm, link["url"].(string))
+	if w.Code != http.StatusOK {
+		t.Fatalf("the download: %d %s", w.Code, w.Body)
+	}
+	names, files := untar(t, w.Body)
+	if last := names[len(names)-1]; last != unreadableEntry || !strings.Contains(files[last], "  data/kv/db/a%2Fb\n") {
+		t.Errorf("the last entry, %s: %s", last, files[last])
+	}
+	if _, there := files["data/kv/db/a%2Fb"]; there || files["data/kv/db/k"] != "sealed value of res:"+delTile+"/db" {
+		t.Errorf("the archive has %v", names)
 	}
 }
 
@@ -430,5 +492,47 @@ func TestDeletedTileAt(t *testing.T) {
 	f.b.runWipe(context.Background(), id)
 	if _, _, ok := f.b.DeletedTileAt(delTile); ok {
 		t.Error("a wiped tile's page stays")
+	}
+}
+
+// A volume of a deleted tile that nothing opens doesn't keep an admin from the
+// rest of its archive, which may be the last that is made: it is named there.
+// Where no volume can be mounted now, the download says so before it starts.
+func TestTheArchiveGoesWithoutAVolumeThatNothingOpens(t *testing.T) {
+	quickActs(t)
+	f := newWipeFx(t)
+	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	key, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
+	must(t, err)
+	h := has(t, f.b, "the test", key, delTile, "filesystem")
+	nsWrite(t, h.Dir, map[string]string{"report.pdf": "a report"})
+	h.Release()
+	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	id := out["id"].(string)
+	adm := session(f.admin(), "s.admin")
+	download := func(fails string) *httptest.ResponseRecorder {
+		k.Fail = func(v resenc.View) error {
+			if strings.Contains(v.Cipher, fails) {
+				return errors.New("Password incorrect")
+			}
+			return nil
+		}
+		_, link := f.archiveLink(adm, id, `{}`)
+		return f.fetch(adm, link["url"].(string))
+	}
+	w := download("/dev/fs/files")
+	if w.Code != http.StatusOK {
+		t.Fatalf("a download without dev's: %d %s", w.Code, w.Body)
+	}
+	_, files := untar(t, w.Body)
+	if files["data/files/files/report.pdf"] != "a report" || !strings.Contains(files["UNREADABLE.txt"], "  deployments/dev/kv/\n") || // (the fixture's is no bbolt)
+		!strings.Contains(files["README.txt"], "  - deployments/dev/files/files/: it can't be opened: ") || !strings.Contains(files["UNREADABLE.txt"], "  deployments/dev/files/files/\n") {
+		t.Errorf("the archive holds %v\n%s\n%s", slices.Sorted(maps.Keys(files)), files["README.txt"], files["UNREADABLE.txt"])
+	}
+	if w := download(""); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "can't be mounted to be archived: ") {
+		t.Errorf("where nothing can be mounted: %d %s", w.Code, w.Body)
 	}
 }

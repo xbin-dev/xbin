@@ -140,7 +140,7 @@ func exited(fd int, within time.Duration) bool {
 // its mountpoint, its cipher directory and its one gocryptfs's pid.
 func pinnedView(t *testing.T, m *Manager) (mnt, cipher string, pid int) {
 	t.Helper()
-	mnt, err := m.Ensure("res:apps/x/db", pinnedKey, "db", false)
+	mnt, err := had(m, pinnedKey, "db")
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)
 	}
@@ -159,7 +159,7 @@ func pinnedView(t *testing.T, m *Manager) (mnt, cipher string, pid int) {
 // serves its ciphertext, not old's, and the file is there.
 func remountOnce(t *testing.T, m *Manager, cipher string, old int) {
 	t.Helper()
-	mnt, err := m.Ensure("res:apps/x/db", pinnedKey, "db", false)
+	mnt, err := had(m, pinnedKey, "db")
 	if err != nil {
 		t.Fatalf("remount: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestIdleUnmountEndsPinnedDaemon(t *testing.T) {
 	fd := pidfd(t, pid)
 
 	m.Expire(pinnedKey, "db")
-	if got := m.UnmountIdle(time.Now(), time.Hour, nil); len(got) != 1 {
+	if got := m.CloseIdle(time.Now()); len(got) != 1 {
 		t.Fatalf("the idle unmount took down %v, want alice's view", got)
 	}
 	if !exited(fd, 30*time.Second) {
@@ -209,17 +209,16 @@ func TestRemountEndsStaleDaemon(t *testing.T) {
 	sandboxNS(t, `cd "$1" && echo ready && exec cat`, mnt) // its working directory inside its copy of the view
 	fd := pidfd(t, pid)
 
-	// an unmount as xbind made them before: its own mount only
-	if err := fusermountU(mnt, false); err != nil {
-		t.Fatal(err)
+	defer SetGraces(0, busyGrace)() // what is open there keeps it past any wait
+	if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 {
+		t.Fatalf("the idle unmount took down %v, want alice's view", got)
 	}
-	m.forget(mkey(pinnedKey, "db"))
 	if exited(fd, 0) {
 		t.Fatal("the gocryptfs exited: nothing pins it, so this tests nothing")
 	}
-	prev := daemonExitGrace
-	daemonExitGrace = 0 // the held file pins it past any wait: straight to SIGTERM (the outcome is the same)
-	t.Cleanup(func() { daemonExitGrace = prev })
+	if left := m.volumes[pinnedKey+"/db"].left; len(left) != 1 || !strings.HasPrefix(strings.Join(left[0].server.Users(), ", "), "cat (") {
+		t.Errorf("who keeps it, by his working folder alone: %v", left[0].server.Users())
+	}
 
 	remountOnce(t, m, cipher, pid)
 	if !exited(fd, 0) {
@@ -241,12 +240,10 @@ func TestUnmountKeepsSandboxBind(t *testing.T) {
 	}
 	ask := sandboxNS(t, `mount --bind "$1" "$2" && echo ready && while read -r f; do cat "$2/$f" && echo; done`, mnt, bind)
 	fd := pidfd(t, pid)
-	prev := daemonExitGrace
-	daemonExitGrace = 0 // the bind keeps it: don't wait for an exit that won't come
-	t.Cleanup(func() { daemonExitGrace = prev })
+	defer SetGraces(0, busyGrace)() // the bind keeps it: don't wait for an exit that won't come
 
-	if err := m.Unmount(pinnedKey, "db"); err != nil {
-		t.Fatal(err)
+	if got := m.CloseIdle(time.Now().Add(time.Hour)); len(got) != 1 {
+		t.Fatalf("the idle unmount took down %v, want alice's view", got)
 	}
 	if _, err := os.Stat(mnt); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the mountpoint stays: %v", err)
