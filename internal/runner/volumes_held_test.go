@@ -217,6 +217,20 @@ func TestWaitingForAVolumeEnds(t *testing.T) {
 			g.end()
 		})
 	}
+	t.Run("a stop, and then a save", func(t *testing.T) { // which starts nothing that was stopped, as ever
+		g := newVolRig(t, goMan, "db")
+		g.up()
+		can := g.cant()
+		g.r.Changed(g.c)
+		g.settle()
+		g.r.Stop("apps/x")
+		can()
+		g.takeAll()
+		g.r.Changed(g.c)
+		g.settle()
+		g.expectLog(nil, false)
+		g.end()
+	})
 	t.Run("what served ended, and it can be had", func(t *testing.T) {
 		g := newVolRig(t, goMan, "db")
 		timers := &fakeTimers{}
@@ -287,17 +301,19 @@ func TestWaitingGoesOnAfterAChange(t *testing.T) {
 	for name, tc := range map[string]struct {
 		man  registry.Manifest
 		up   bool // an older version serves
+		new  bool // …and nothing newer waits yet
 		do   func(g *volRig, can func()) error
 		can  bool // …after which the volumes can be had
 		fail bool
 		row  string // the status then
 		runs string // what serves once they can be had
 	}{
-		"one that stays up, a grant":                              {stays, false, func(g *volRig, can func()) error { g.r.ChangedTile(g.c); return nil }, false, false, "idle g0 · " + heldWord, "healthy g1 work-tree"},
-		"one that stays up, a deploy":                             {stays, false, func(g *volRig, can func()) error { can(); return g.deployPinned("c1") }, true, false, "healthy g1", "healthy g1 c1"},
-		"one that stays up, a deploy that can't have them either": {stays, false, func(g *volRig, _ func()) error { return g.deployPinned("c1") }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
-		"one that stays up, a restart":                            {stays, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
-		"an older version serves, a restart":                      {goMan, true, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
+		"one that stays up, a grant":                              {stays, false, false, func(g *volRig, can func()) error { g.r.ChangedTile(g.c); return nil }, false, false, "idle g0 · " + heldWord, "healthy g1 work-tree"},
+		"one that stays up, a deploy":                             {stays, false, false, func(g *volRig, can func()) error { can(); return g.deployPinned("c1") }, true, false, "healthy g1", "healthy g1 c1"},
+		"one that stays up, a deploy that can't have them either": {stays, false, false, func(g *volRig, _ func()) error { return g.deployPinned("c1") }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
+		"one that stays up, a restart":                            {stays, false, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "idle g0 · " + heldWord, "healthy g1 work-tree"},
+		"an older version serves, a restart":                      {goMan, true, false, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
+		"an older version serves, a restart finds it out":         {stays, true, true, func(g *volRig, _ func()) error { return g.r.Restart(g.t.Context(), g.c, "main", nil) }, false, true, "healthy g1 · " + heldWord, "healthy g2 work-tree"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newVolRig(t, tc.man, "db")
@@ -307,12 +323,14 @@ func TestWaitingGoesOnAfterAChange(t *testing.T) {
 				g.up()
 			}
 			can := g.cant()
-			if tc.up {
+			if tc.up && !tc.new {
 				g.r.Changed(g.c)
 			} else {
-				g.r.WakeAlwaysOn()
+				g.r.WakeAlwaysOn() // (it runs: nothing)
 			}
-			waitFor(t, "a try to be set", func() bool { return len(timers.live()) == 1 })
+			if !tc.new {
+				waitFor(t, "a try to be set", func() bool { return len(timers.live()) == 1 })
+			}
 			g.settle()
 			if err := tc.do(g, can); (err != nil) != tc.fail {
 				t.Errorf("answered %v", err)
@@ -453,6 +471,16 @@ func TestABackendWhoseGocryptfsDied(t *testing.T) {
 	if s := g.r.state("apps/x"); g.served() != "healthy g2 work-tree" || s.cur.hold.Err() != nil {
 		t.Errorf("served by %s, whose volumes are gone: %v", g.served(), s.cur.hold.Err())
 	}
+	g.takeAll()
+	g.vs.k.Die(g.dir("db"))
+	g.f.failNext("health", "apps/x", "main", 1)
+	for range 3 { // the next one doesn't start, and that is no try for each round
+		g.r.reapOnce()
+		g.settle()
+	}
+	g.expectLog([]string{bld, asks, st(3), sp(3)}, false)
+	g.r.Changed(g.c)
+	g.settle()
 	g.vs.k.Die(g.dir("db"))
 	g.f.seal("apps/x", true)
 	g.r.reapOnce() // it may not run: who sees to that stops it
@@ -461,7 +489,7 @@ func TestABackendWhoseGocryptfsDied(t *testing.T) {
 	g.takeAll()
 	g.r.reapOnce()
 	g.settle()
-	g.expectLog([]string{bld, asks, st(3), sp(2)}, false)
+	g.expectLog([]string{bld, asks, st(5), sp(4)}, false)
 	g.end()
 
 	w := newPartWorld(t, userOnly, goMan)
