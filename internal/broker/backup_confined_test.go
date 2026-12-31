@@ -112,7 +112,7 @@ func TestOffloadFullHoldsThenRemovesConfined(t *testing.T) {
 			*log = append(*log, "hold")
 			return func() { *log = append(*log, "release") }, nil
 		}
-		if err := b.offload(comp, true); err != nil {
+		if err := b.offload(comp, true, func() error { return nil }); err != nil {
 			t.Fatalf("offload: %v", err)
 		}
 		if want := []string{"hold", "remove " + b.termDir(comp), "release"}; strings.Join(*log, "|") != strings.Join(want, "|") {
@@ -129,7 +129,7 @@ func TestOffloadFullHoldsThenRemovesConfined(t *testing.T) {
 	t.Run("a session that won't let go: archived, nothing removed", func(t *testing.T) {
 		b, comp, log := offloadRig(t)
 		b.HoldTermEnv = func(string) (func(), error) { return nil, os.ErrDeadlineExceeded }
-		err := b.offload(comp, true)
+		err := b.offload(comp, true, func() error { return nil })
 		if err == nil || !strings.Contains(err.Error(), "nothing removed") {
 			t.Fatalf("offload = %v, want a failure that removed nothing", err)
 		}
@@ -150,7 +150,7 @@ func TestOffloadFullHoldsThenRemovesConfined(t *testing.T) {
 	t.Run("not full", func(t *testing.T) {
 		b, comp, log := offloadRig(t)
 		b.HoldTermEnv = func(string) (func(), error) { t.Error("a plain offload held the layer"); return func() {}, nil }
-		if err := b.offload(comp, false); err != nil {
+		if err := b.offload(comp, false, func() error { return nil }); err != nil {
 			t.Fatalf("offload: %v", err)
 		}
 		if len(*log) != 0 {

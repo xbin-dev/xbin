@@ -449,7 +449,7 @@ func TestOffloadFullThenRestore(t *testing.T) {
 	holds := 0
 	b.HoldTermEnv = func(string) (func(), error) { holds++; return func() {}, nil }
 
-	if err := b.offload(comp, true); err != nil {
+	if err := b.offload(comp, true, func() error { return nil }); err != nil {
 		t.Fatalf("offload: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "main.go")); err == nil {

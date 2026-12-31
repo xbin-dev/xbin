@@ -152,6 +152,9 @@ func (at once) Next(now time.Time) time.Time {
 // sealed workspace's data archives go with the main archives that name
 // them (pruneData). All of it under the tile's backup lock.
 func (b *Broker) runScheduledBackup(s backupSchedule) {
+	if b.offloadedRefusal(s.Component) != nil {
+		return
+	}
 	b.scheduled(s.Component, s.Component, func() error { return b.scheduledBackup(s) })
 }
 
@@ -437,8 +440,10 @@ func (b *Broker) BackupDeploymentData(tile, dep string, dryRun bool) (deployment
 	if err != nil {
 		return deployments.BackupAnswer{}, err
 	}
-	provider := b.archiveProvider(tile)
+	provider, off := b.archiveProvider(tile), b.offloadedRefusal(tile)
 	switch act := b.busyAct(nsOf(c.Scope, dep)); {
+	case off != nil:
+		return deployments.BackupAnswer{}, off
 	case provider == "":
 		return deployments.BackupAnswer{}, noArchiver(tile)
 	case act != "" && dep != util.MainDeployment:

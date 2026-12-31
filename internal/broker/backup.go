@@ -226,6 +226,9 @@ func (b *Broker) backupTileWith(comp string, every bool) (string, map[string]str
 	if !ok {
 		return "", nil, parts, fmt.Errorf("no such component %q", comp)
 	}
+	if err := b.offloadedRefusal(comp); err != nil {
+		return "", nil, parts, err
+	}
 	provider := b.archiveProvider(comp)
 	if provider == "" {
 		return "", nil, parts, fmt.Errorf("no archiver bound — set one: bx bind %q %s=<archiver> (or bind '*' for a default)", comp, archiveSlot)
@@ -264,6 +267,16 @@ func (b *Broker) backupTileWith(comp string, every bool) (string, map[string]str
 		parts = b.backupPartitions(c, provider, split)
 	}
 	return v, archives, parts, err
+}
+
+// offloadedRefusal is why an offloaded tile isn't backed up: its archives are
+// the tile. One of what is left of it here would be the newest, which its
+// restore takes, and retention would delete the others in time.
+func (b *Broker) offloadedRefusal(comp string) error {
+	if st := b.Reg.LifecycleState(comp); registry.IsOffloaded(st) {
+		return nsErr(http.StatusConflict, deployments.KindPolicy, comp+" is "+st+": its last backup is all there is of it, and nothing newer to back up. Enable it first")
+	}
+	return nil
 }
 
 // restored is what a restore brought back: the archive's manifest, and the
@@ -394,7 +407,12 @@ func (b *Broker) StopBackendSafe(comp string) {
 // session that won't let go fails the offload there, after the archive, with
 // nothing removed — then removes it in a confined run (removeTree, WP-9b). A
 // layer that removal leaves behind is replaced whole by the restore.
-func (b *Broker) offload(comp string, full bool) error {
+//
+// archived is called once everything is at the archiver, before the first byte
+// goes: the tile is marked as offloaded then. One that xbind was stopped in the
+// middle of is restored whole when it is enabled, and never backed up as what is
+// left of it.
+func (b *Broker) offload(comp string, full bool, archived func() error) error {
 	if err := cmpErr(b.partitionOffloadCheck(comp), b.sandboxOffloadCheck(comp)); err != nil { // partitioned tiles (partitionops.go)
 		return err // nothing archived, nothing stopped (tilesbx_hooks.go)
 	}
@@ -404,7 +422,7 @@ func (b *Broker) offload(comp string, full bool) error {
 		return err
 	}
 	defer written()
-	_, archived, err := b.backupTile(comp, true)
+	_, versions, err := b.backupTile(comp, true)
 	if err != nil {
 		return fmt.Errorf("archive before offload failed (nothing removed): %w", err)
 	}
@@ -415,10 +433,13 @@ func (b *Broker) offload(comp string, full bool) error {
 		}
 		defer release()
 	}
+	if err := archived(); err != nil {
+		return err
+	}
 	if err := b.removeScopeData(comp); err != nil {
 		return err
 	}
-	if err := b.dropNamespaceKV(comp, archived); err != nil {
+	if err := b.dropNamespaceKV(comp, versions); err != nil {
 		return err
 	}
 	if full {

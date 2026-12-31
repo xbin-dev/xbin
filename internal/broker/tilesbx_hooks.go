@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/registry"
 )
 
@@ -190,7 +191,7 @@ func (b *Broker) sandboxOffloadCheck(tile string) error {
 func offloadStatus(err error) int {
 	var e *errSandboxState
 	var pe *errPartitionedOffload // partitionops.go
-	if errors.As(err, &e) || errors.As(err, &pe) {
+	if errors.As(err, &e) || errors.As(err, &pe) || errors.As(err, new(*deployments.Error)) {
 		return 409
 	}
 	return 502
