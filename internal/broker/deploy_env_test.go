@@ -1355,8 +1355,9 @@ func TestNamespaceVolumes(t *testing.T) {
 	}
 
 	// seal: a tile whose dev alone uses a file-backed resource stops
+	var mu sync.Mutex
 	var stopped []string
-	b.StopBackend = func(tile string) { stopped = append(stopped, tile) }
+	b.StopBackend = func(tile string) { mu.Lock(); defer mu.Unlock(); stopped = append(stopped, tile) }
 	nsWrite(t, root, map[string]string{"apps/shop/xbin.json": `{"runtime":"go","uses":[{"target":"res:apps/shop/shots","role":"writer"}]}`})
 	f.set(t, b, fxShop, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, `{"resources":{"shots":{"type":"blob"}}}`)})
 	b.SealResources()
