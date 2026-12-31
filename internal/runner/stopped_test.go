@@ -272,4 +272,18 @@ func TestAStopEndsAnOldFailure(t *testing.T) {
 	if got := answer(r.Ensure(t.Context(), c)); got != "g3" {
 		t.Errorf("the next request is answered %s", got)
 	}
+
+	// One that is to stay up has no next request: an unseal wakes it.
+	c.Manifest.AlwaysOn = true
+	saved(t, r, c)
+	f.failNext("health", "apps/x", "main", 1)
+	r.Changed(c)
+	settle(t, r, f)
+	r.Stop("apps/x")
+	r.WakeAlwaysOn()
+	for end := time.Now().Add(time.Minute); statusOf(r, "apps/x") != "healthy g5"; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("nobody starts it: %s", statusOf(r, "apps/x"))
+		}
+	}
 }

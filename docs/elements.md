@@ -2530,8 +2530,10 @@ Lifecycle facts that matter when writing backends:
   retrying in 48s (2 of 3)*; the window's title bar: *failed, retrying*),
   one line per retry in the log, and a request gets the failure without
   shortening the wait. A save, a deploy, a restart or a healthy start
-  resets the count; a stop, a hold or xbind's shutdown cancels a pending
-  retry. People's partitions retry on their person's next request instead;
+  resets the count; a stop or a hold (disabled, sealed, its data being
+  restored) cancels a pending retry, and once the tile may run again its next
+  request starts it, or xbind does with `alwaysOn`. People's partitions retry
+  on their person's next request instead;
   a failed deploy or restart is the deploy's answer (the previous
   generation keeps serving).
 

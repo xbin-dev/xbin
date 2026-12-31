@@ -524,7 +524,7 @@ func (r *Runner) takeDown(s *state) (insts []*instance) {
 	}
 	s.tog.at = nil      // together.go: one that waits to take over stops with it
 	s.stops.n++         // stopped.go: what is being built of it isn't started
-	resetRetryLocked(s) // retry.go: a stopped backend isn't started by a timer
+	leaveRetryLocked(s) // retry.go: a stopped backend isn't started by a timer
 	s.notHad = nil      // …nor does it wait for its volumes
 	cur := s.setCurLocked(nil)
 	if cur != nil && !s.building {
