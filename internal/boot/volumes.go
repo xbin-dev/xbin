@@ -47,6 +47,7 @@ func (st *State) pauseBackends(tiles []string) (resume func()) {
 	}
 	stopped.Wait()
 	return func() {
+		defer run.WakeAlwaysOn() // and one that is to stay up and waited to be tried again: the stop ended that
 		for o := range ran {
 			if c, ok := st.Reg.Component(o.tile); ok && o.part == "" {
 				run.ChangedDeployment(c, o.dep) // an error from before doesn't stand in its way
