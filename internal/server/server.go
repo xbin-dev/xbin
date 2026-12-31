@@ -380,8 +380,7 @@ func (s *Server) Handler() http.Handler {
 // streamable-HTTP client) sends the protocol's own headers after its
 // initialize — Mcp-Session-Id, MCP-Protocol-Version, and Last-Event-ID to
 // resume a stream — and reads the session id the server answers with: the
-// preflight allows them and the answer exposes that one. (X-XBin-Unreadable is
-// POST /restore's, of a single file: the admin console says it.)
+// preflight allows them, and the answer exposes that one and what a restore says.
 func nullOriginCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "null" {
