@@ -446,7 +446,9 @@ func (r *Runner) makeOne(ctx context.Context, name string, mem int64, fill func(
 		if s.failed == nil {
 			s.failed = map[string]time.Time{}
 		}
-		s.failed[name] = time.Now()
+		if ctx.Err() == nil { // (one that was ended didn't fail)
+			s.failed[name] = time.Now()
+		}
 		return err
 	}
 	for _, d := range []string{"tmp", "src"} { // what it was made with

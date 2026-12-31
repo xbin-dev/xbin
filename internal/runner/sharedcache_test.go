@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -480,6 +481,18 @@ func TestSharedCacheNeedsRoom(t *testing.T) {
 	if ents, _ := os.ReadDir(r.sharedDir()); len(ents) != 0 {
 		t.Errorf("it left %v", ents)
 	}
+	ctx, end := context.WithCancel(t.Context())
+	defer end()
+	for _, c := range []struct {
+		ctx    context.Context
+		failed int
+	}{{t.Context(), 1}, {ctx, 0}} { // one that was ended didn't fail: who wants it next makes it
+		r.builds.shared.failed = nil
+		if err := r.makeOne(c.ctx, "library-1", 0, func(string) error { end(); return os.ErrInvalid }); err == nil || len(r.builds.shared.failed) != c.failed {
+			t.Errorf("%v, and %d are said to have failed, want %d", err, len(r.builds.shared.failed), c.failed)
+		}
+	}
+	r.sweepShared("", func(string) bool { return false })
 	if err := r.makeOne(t.Context(), "library-1", 0, func(temp string) error {
 		putIn(t, filepath.Join(r.sharedDir(), temp), "00/x-a", "")
 		putIn(t, filepath.Join(r.sharedDir(), temp), "tmp/what it was made with", "")
