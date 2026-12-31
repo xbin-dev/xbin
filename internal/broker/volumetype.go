@@ -35,11 +35,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 )
@@ -141,9 +143,16 @@ func (b *Broker) volumeType(k resKeys) string {
 // resource of type typ: a backend's type is kept for good, a blob only when
 // there is no record of this volume. Nothing is recorded where scopeRefuses
 // says no (fresh as there): the record would stand at a deleted tile's place.
+//
+// Every start and every blob request comes by here for each of its volumes, and
+// reads two files. So they go side by side, each with its own volume's lock: on a
+// slow drive the whole workspace stood in one line.
 func (b *Broker) noteVolumeType(k resKeys, scope, typ string, fresh bool) error {
-	b.volTypeMu.Lock() // (holdScopeForDelete sets its flag under it)
-	defer b.volTypeMu.Unlock()
+	b.volTypeMu.RLock() // (holdScopeForDelete sets its flag while nobody has it)
+	defer b.volTypeMu.RUnlock()
+	one := b.typeLock(k)
+	one.Lock()
+	defer one.Unlock()
 	if err := b.scopeRefuses(scope, fresh); err != nil || !fileBackedType(typ) {
 		return err
 	}
@@ -158,6 +167,13 @@ func (b *Broker) noteVolumeType(k resKeys, scope, typ string, fresh bool) error 
 		return err
 	}
 	return fsutil.WriteFileAtomicIn(b.volumeTypePath(k), raw, 0o600)
+}
+
+// typeLock is the lock of the record of k's volume; a few volumes share one.
+func (b *Broker) typeLock(k resKeys) *sync.Mutex {
+	h := fnv.New32a()
+	h.Write([]byte(k.volume()))
+	return &b.volTypeOne[h.Sum32()%uint32(len(b.volTypeOne))]
 }
 
 // The invariant: a volume's type is recorded before any backend can bind it.

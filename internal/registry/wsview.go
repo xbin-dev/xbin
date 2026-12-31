@@ -14,8 +14,7 @@ package registry
 //     returned: nobody is given a view made before it;
 //   - which builtin providers a sealed component's defaults may bind to
 //     (SealedProvider): the registry isn't told when that changes, so it asks
-//     at every question, as it did when each question made its own view, and
-//     makes the view again when an answer differs.
+//     at every question, and makes the view again when an answer differs.
 //
 // A view is never written once it is made: what Workspace answers is shared
 // by all its readers, and they change nothing in it.

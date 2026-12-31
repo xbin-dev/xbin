@@ -32,6 +32,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -50,12 +51,12 @@ import (
 // held file of xbind's own, an encrypted volume (decrypted view), or a kv
 // file (decrypted values), under its archive path.
 type archiveSource struct {
-	kind   string // tree | file | volume | kv | shut (a volume that nothing opens)
-	prefix string // its path in the archive ("x/" a directory, else a file)
-	rel    string // workspace-relative, in the holding area
-	label  string // volume: its key's label; kv: the label prefix of its buckets
-	view   string // volume: where its view is mounted, absolute (mountHeld)
-	why    string // shut: why
+	kind   string       // tree | file | volume | kv | shut (a volume that nothing opens)
+	prefix string       // its path in the archive ("x/" a directory, else a file)
+	rel    string       // workspace-relative, in the holding area
+	label  string       // volume: its key's label; kv: the label prefix of its buckets
+	view   *resenc.Held // volume: its view (mountHeld)
+	why    string       // shut: why
 }
 
 // heldDirs lists the directories in the held workspace-relative directory
@@ -224,9 +225,9 @@ func archiveReadme(rec *tiledelete.Record, part string, src []archiveSource, by 
 	return w.String()
 }
 
-// streamArchive writes rec's archive of src, whose views are mounted (there:
-// mountHeld), to w: through age to password when one is given.
-func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete.Record, part string, src []archiveSource, there func() error, password []byte, by interface{ Name() string }) error {
+// streamArchive writes rec's archive of src, whose views are mounted
+// (mountHeld), to w: through age to password when one is given.
+func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete.Record, part string, src []archiveSource, password []byte, by interface{ Name() string }) error {
 	var out io.Writer = w
 	var enc io.WriteCloser
 	if len(password) > 0 {
@@ -269,7 +270,7 @@ func (b *Broker) streamArchive(ctx context.Context, w io.Writer, rec *tiledelete
 		case "file":
 			err = b.fileHeld(tw, s.prefix, s.rel, now)
 		case "volume":
-			err = b.tarVolume(ctx, tw, s, there, &lost)
+			err = tarVolume(tw, s, &lost)
 		case "kv":
 			err = b.kvHeld(tw, s, rec.Tile, now, &lost)
 		case "shut":
@@ -311,17 +312,12 @@ func unreadableText(lost backup.Unreadable) string {
 
 var ageSem = make(chan struct{}, 1)
 
-// tarHeld re-emits a confined tar of the held directory rel under prefix.
-func (b *Broker) tarHeld(ctx context.Context, tw *tar.Writer, prefix, rel string) error {
-	return b.confinedTar(ctx, tw, prefix, filepath.Join(b.Reg.Root, filepath.FromSlash(rel)))
-}
-
-// confinedTar runs tar over dir (reached from the workspace root with no
-// link on the way, bound read-only, the run's only view of the workspace)
-// and re-emits its members under prefix: names made relative and clean, a
-// member naming ".." or an absolute path dropped, a hard link's target
+// tarHeld runs tar over the held directory rel (reached from the workspace
+// root with no link on the way, bound read-only, the run's only view of the
+// workspace) and re-emits its members under prefix: names made relative and
+// clean, a member naming ".." or an absolute path dropped, a hard link's target
 // prefixed too. One member is in flight at a time.
-func (b *Broker) confinedTar(ctx context.Context, tw *tar.Writer, prefix, dir string) error {
+func (b *Broker) tarHeld(ctx context.Context, tw *tar.Writer, prefix, rel string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pr, pw := io.Pipe()
@@ -331,7 +327,7 @@ func (b *Broker) confinedTar(ctx context.Context, tw *tar.Writer, prefix, dir st
 	go func() {
 		defer wg.Done()
 		_, err := confine.Run(ctx, confine.Cmd{Argv: []string{"tar", "--create", "--file=-", "--numeric-owner", "--one-file-system", "--format=pax", "."},
-			Dir: dir, Root: b.Reg.Root, ReadOnlyDir: true, FSCaps: true, Env: []string{"LC_ALL=C"}, Timeout: 12 * time.Hour, Stdout: pw})
+			Dir: filepath.Join(b.Reg.Root, filepath.FromSlash(rel)), Root: b.Reg.Root, ReadOnlyDir: true, FSCaps: true, Env: []string{"LC_ALL=C"}, Timeout: 12 * time.Hour, Stdout: pw})
 		runErr = err
 		pw.CloseWithError(err)
 	}()
@@ -420,24 +416,14 @@ var heldViews atomic.Int64
 // record's views/ (in data/deleted/<id>, where no sandbox looks), until done.
 // That is before the first byte is sent. Where nothing can be mounted now, that
 // is an answer in words then, and no download that ends short. Where it is this
-// volume alone, it will never be: the archive goes without it, and says so. there
-// says whether a seal took them since: a read that it cuts short fails as at a
-// damaged block.
-func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done func(), there func() error, err error) {
-	var ends []func() error
-	var seals uint64
-	if b.resenc != nil {
-		seals = b.resenc.Seals()
-	}
-	there = func() error {
-		if b.resenc != nil && b.resenc.Seals() != seals {
-			return resenc.ErrMeanwhile
-		}
-		return nil
-	}
+// volume alone, it will never be: the archive goes without it, and says so.
+func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done func(), err error) {
 	done = func() {
-		for _, end := range ends {
-			if err := end(); err != nil {
+		for _, s := range src {
+			if s.view == nil {
+				continue
+			}
+			if err := s.view.Unmount(); err != nil {
 				slog.Warn("tile archive: a volume's view couldn't be taken down; the wipe takes it down first", "tile", rec.Tile, "id", rec.ID, "err", err)
 			}
 		}
@@ -449,25 +435,22 @@ func (b *Broker) mountHeld(rec *tiledelete.Record, src []archiveSource) (done fu
 			continue
 		}
 		view := tiledelete.HoldRel(tiledelete.Dir, rec.ID) + "/views/" + strconv.FormatInt(heldViews.Add(1), 10)
-		var end func() error
 		if b.resenc == nil {
 			err = resenc.ErrNoGocryptfs
 		} else if err = fsutil.MkdirAllIn(b.Reg.Root, view, 0o700); err == nil {
-			s.view = at(view)
-			end, err = b.resenc.MountView(s.label, at(s.rel), s.view)
+			s.view, err = b.resenc.MountView(s.label, at(s.rel), at(view))
 		}
-		if err != nil && b.canMount() && there() == nil {
+		if err != nil && !errors.Is(err, resenc.ErrMeanwhile) && b.canMount() {
 			slog.Warn("tile archive: a volume of its data can't be opened; the archive says so and goes on", "tile", rec.Tile, "id", rec.ID, "volume", s.prefix, "err", err)
 			s.kind, s.why = "shut", "it can't be opened: "+b.hostErr(err).Error()
 			continue
 		}
 		if err != nil {
 			done()
-			return nil, nil, fmt.Errorf("%s can't be mounted to be archived: %w", strings.TrimSuffix(s.prefix, "/"), b.hostErr(err))
+			return nil, fmt.Errorf("%s can't be mounted to be archived: %w", strings.TrimSuffix(s.prefix, "/"), b.hostErr(err))
 		}
-		ends = append(ends, end)
 	}
-	return done, there, nil
+	return done, nil
 }
 
 // canMount reports whether a volume can be mounted now, whichever.
@@ -477,67 +460,53 @@ func (b *Broker) canMount() bool {
 	}
 	probing.Lock() // (they all mount at one place)
 	defer probing.Unlock()
-	return b.resenc.Probe(false) == nil
+	return b.resenc.Probe() == nil
 }
 
 var probing sync.Mutex
 
-// tarVolume puts the files of the held volume s, read through its view. From a
-// block on that can't be read, tar fills a file with zeros. Such a file comes
-// a second time, with everything that can be read of it: of two entries with
-// one name an unpacked tar has the last. What it lacks is noted in lost.
-func (b *Broker) tarVolume(ctx context.Context, tw *tar.Writer, s archiveSource, there func() error, lost *backup.Unreadable) error {
-	err := b.confinedTar(ctx, tw, s.prefix, s.view)
-	if readErrors(err) {
-		err = damagedAgain(ctx, tw, s, there, lost)
-	}
-	return cmp.Or(err, there())
-}
-
-// readErrors reports whether all that kept tar from ending well is that
-// something can't be read. Where that is in the middle of what tar read at once
-// it takes it for the file's end, and says that the file shrank: nothing changes
-// a held one. (It says other things, too, that are no failure: a socket is
-// passed over.)
-func readErrors(err error) bool {
-	ee := (*confine.ExitError)(nil)
-	if !errors.As(err, &ee) {
-		return false
-	}
-	found := false
-	for _, line := range strings.Split(ee.Stderr, "\n") {
-		switch {
-		case strings.HasSuffix(line, ": Input/output error"), strings.HasSuffix(line, "; padding with zeros"):
-			found = true
-		case strings.Contains(line, ": Cannot "): // anything else that it couldn't do
-			return false
-		}
-	}
-	return found
-}
-
-func damagedAgain(ctx context.Context, tw *tar.Writer, s archiveSource, there func() error, lost *backup.Unreadable) error {
-	top, err := os.Open(s.view) // under data/deleted, xbind's own
+// tarVolume puts what is in the held volume s, read through its view as a
+// backup reads one, but with its folders and links: a block that can't be read is
+// zeros, and noted in lost. A view that is gone (a seal took it) looks like a
+// damaged block, too: it is asked.
+func tarVolume(tw *tar.Writer, s archiveSource, lost *backup.Unreadable) error {
+	top, err := os.Open(s.view.Dir) // under data/deleted, where nothing changes it
 	if err != nil {
 		return err
 	}
 	defer top.Close()
-	return lost.Damaged(ctx, s.prefix, top, there, func(rel string, f *os.File, r io.Reader) error {
-		fi, err := f.Stat()
-		if err != nil {
-			return err
-		}
-		h, err := tar.FileInfoHeader(fi, "")
+	first := map[uint64]string{} // of a file with more than one name, by its inode
+	put := func(rel string, fi os.FileInfo, r io.Reader, target string) error {
+		h, err := tar.FileInfoHeader(fi, target)
 		if err != nil {
 			return err
 		}
 		h.Name, h.Uname, h.Gname, h.Format = s.prefix+rel, "", "", tar.FormatPAX
-		if err := tw.WriteHeader(h); err != nil {
+		st, _ := fi.Sys().(*syscall.Stat_t)
+		switch {
+		case fi.IsDir():
+			h.Name = strings.TrimSuffix(h.Name, "/") + "/"
+		case fi.Mode().IsRegular() && st != nil && st.Nlink > 1:
+			if at := first[st.Ino]; at != "" {
+				h.Typeflag, h.Linkname, h.Size = tar.TypeLink, at, 0
+			} else {
+				first[st.Ino] = h.Name
+			}
+		}
+		if err := tw.WriteHeader(h); err != nil || h.Size == 0 {
 			return err
 		}
 		_, err = io.Copy(tw, r)
 		return err
-	})
+	}
+	fi, err := top.Stat()
+	if err == nil {
+		err = put("", fi, nil, "")
+	}
+	if err == nil {
+		err = lost.Tree(s.prefix, top, s.view.Err, put)
+	}
+	return cmp.Or(err, s.view.Err())
 }
 
 // kvHeld puts each value of a held kv file (xbind's own bbolt, its values

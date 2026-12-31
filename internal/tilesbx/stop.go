@@ -53,13 +53,31 @@ func (m *Manager) stopRun(r *run, why string) error {
 	} else {
 		m.syncThenEnd(r, why)
 	}
+	return m.ended(r)
+}
+
+// ended waits for r's teardown, once it was asked to end, at most endWait: a
+// process that waits in the kernel, for a disk or for a volume whose gocryptfs
+// doesn't answer, can't be killed. Whoever waited for good with its sandbox's
+// flight kept every stop of that waiting, a seal's too, though what the seal does
+// next is what lets the process go.
+func (m *Manager) ended(r *run) error {
 	select {
 	case <-r.done:
 		return nil
 	case <-time.After(m.endWait):
+		m.mu.Lock()
+		if r.b.run == r {
+			r.b.state = StateStopping
+		}
+		m.mu.Unlock()
 		reportStuck(m, r) // what its processes wait on, in xbind's log (stuck.go)
-		return &Error{Refusal: RefUnavailable, Msg: fmt.Sprintf("sandbox %q didn't end within %s: it is still stopping", r.def.Name, m.endWait), RetryAfter: 5 * time.Second}
+		return stillThere(r.def.Name, m.endWait)
 	}
+}
+
+func stillThere(name string, waited time.Duration) error {
+	return &Error{Refusal: RefUnavailable, Msg: fmt.Sprintf("sandbox %q didn't end within %s: it is still stopping", name, waited), RetryAfter: 5 * time.Second}
 }
 
 // syncThenEnd is namespace mode's stop: a sync the agent answers (at most
@@ -100,7 +118,8 @@ func (m *Manager) running(pred func(Key, *Def) bool) []*run {
 // its gates: the tile's reach, admission, the disk, the mounts): it is
 // marked (box.stopAsk) and ends before it can come up — at once when its
 // process runs — so a revoke, a disable, a removal, a seal or a low disk
-// never misses one that passed its checks just before. Each stop is
+// never misses one that passed its checks just before. One that doesn't end is
+// waited for as long as stopSoon says, and named in the log. Each stop is
 // idempotent; why is the stateDetail they are left with.
 func (m *Manager) StopWhere(pred func(Key, *Def) bool, why string) {
 	type target struct {
@@ -142,12 +161,38 @@ func (m *Manager) StopWhere(pred func(Key, *Def) bool, why string) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := m.Stop(t.k, t.name, why); err != nil {
+			if err := m.stopSoon(t.k, t.name, why); err != nil {
 				slog.Warn("tile sandbox: stop", "tile", t.k.Tile, "sandbox", t.name, "err", err)
 			}
 		}()
 	}
 	wg.Wait()
+}
+
+// stopSoon is Stop for who can't wait long: a seal, an act on the data. What has
+// the sandbox's flight, a start or a copy, gets endWait to be through with it. A
+// start that isn't finds that it was picked (box.stopAsk), and ends before it
+// comes up; its run is ended here, if it has one.
+func (m *Manager) stopSoon(k Key, name, why string) error {
+	m.mu.Lock()
+	b := m.live[k][name]
+	m.mu.Unlock()
+	if b == nil {
+		return nil
+	}
+	for late := time.Now().Add(m.endWait); !b.flight.TryLock(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(late) {
+			m.mu.Lock()
+			r := b.run
+			m.mu.Unlock()
+			if r != nil {
+				m.end(r, why)
+			}
+			return stillThere(name, m.endWait)
+		}
+	}
+	defer b.flight.Unlock()
+	return m.stopLocked(b, why)
 }
 
 // stopRuns stops the sandboxes of runs in parallel, and returns once they
@@ -158,7 +203,7 @@ func (m *Manager) stopRuns(runs []*run, why string) {
 		wg.Add(1)
 		go func(r *run) {
 			defer wg.Done()
-			if err := m.Stop(r.k, r.def.Name, why); err != nil {
+			if err := m.stopSoon(r.k, r.def.Name, why); err != nil {
 				slog.Warn("tile sandbox: stop", "tile", r.k.Tile, "sandbox", r.def.Name, "err", err)
 			}
 		}(r)

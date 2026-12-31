@@ -31,6 +31,7 @@ package runner
 // themselves (relieveMemory).
 
 import (
+	"cmp"
 	"log/slog"
 	"math"
 	"runtime"
@@ -59,7 +60,6 @@ const (
 
 	partitionTakeStands = 5 * time.Second  // how long a look at what an instance takes stands
 	partitionSettles    = 10 * time.Second // until then a new instance hasn't taken what it will
-	partitionLargeFades = 10 * time.Minute // for how long a large one is remembered (estimate)
 	partitionLookEvery  = 10 * time.Second // how often memory is looked at, and how long those that were stopped may take to give theirs back
 )
 
@@ -211,46 +211,24 @@ func (s *state) leavePlace() {
 	}
 }
 
-// tileTakes is what a tile's instances were last seen to take.
-type tileTakes struct {
-	each  int64     // what one more was reckoned at then
-	large int64     // what nine of ten took at most
-	at    time.Time // and when
-}
-
 // estimate is what one more instance of tile is reckoned at. takes is what
-// those there take: their average counts, or a recent large one if that is
-// more. Large is what nine of ten stay under, and not the largest: one
-// person's long conversation would turn everybody else away. Callers hold a.mu.
-func (a *partAdmission) estimate(tile string, takes []int64, now time.Time) int64 {
-	t := a.takes[tile]
+// those there take: their average counts, or what nine of ten stay under if that
+// is more. Not the largest: one person's long conversation would turn everybody
+// else away. With none there it is what it was last. Callers hold a.mu.
+func (a *partAdmission) estimate(tile string, takes []int64) int64 {
 	if len(takes) == 0 {
-		if t == nil {
-			return PartitionInstanceEstimate
-		}
-		return t.each
-	}
-	if t == nil {
-		t = &tileTakes{}
-		if a.takes == nil {
-			a.takes = map[string]*tileTakes{}
-		}
-		a.takes[tile] = t
+		return cmp.Or(a.takes[tile], PartitionInstanceEstimate)
 	}
 	slices.Sort(takes)
 	var sum int64
 	for _, n := range takes {
 		sum += n
 	}
-	large := takes[(len(takes)*9-1)/10]
-	faded := int64(float64(t.large) * max(0, 1-now.Sub(t.at).Seconds()/partitionLargeFades.Seconds()))
-	if large >= faded {
-		t.large, t.at = large, now
-	} else {
-		large = faded
+	if a.takes == nil {
+		a.takes = map[string]int64{}
 	}
-	t.each = max(sum/int64(len(takes)), large, partitionOutside)
-	return t.each
+	a.takes[tile] = max(sum/int64(len(takes)), takes[(len(takes)*9-1)/10], partitionOutside)
+	return a.takes[tile]
 }
 
 // readTakes brings what people's instances take up to date: of those that
@@ -273,7 +251,7 @@ func (r *Runner) readTakes() {
 	if len(due) == 0 {
 		return
 	}
-	held := r.takesReader()
+	held := r.heldReader()
 	for i, s := range due {
 		n, ok := held(insts[i])
 		if !ok {
@@ -293,28 +271,11 @@ func (p *partInfo) takes() int64 {
 	return p.held + partitionOutside + int64(p.volumes)*partitionVolume
 }
 
-// takesReader is how what an instance's processes hold is read, bytes: from
-// its leaf, else from /proc, whose process tree is read once for all.
-func (r *Runner) takesReader() func(*instance) (int64, bool) {
-	if f := r.parts.adm.read; f != nil {
-		return f
-	}
-	if cg := r.cgroups(); cg != nil && cg.Enabled() {
-		return func(inst *instance) (int64, bool) { return cg.Held(inst.leaf) }
-	}
-	children := procChildren()
-	return func(inst *instance) (int64, bool) {
-		n := privateMemIn(children, inst)
-		return n, n > 0
-	}
-}
-
 // PartitionRoom is how many people's instances run, and how many could at
 // once as things are now: of one tile and in all. The partitions API, bx and
 // the admin console show it.
 type PartitionRoom struct {
 	Tile, All PartitionRoomOf
-	Each      int64 // what one more of the tile is reckoned to take, bytes
 }
 
 // PartitionRoomOf is one half of a PartitionRoom.
@@ -341,7 +302,6 @@ func (r *Runner) PartitionRoom(tile string) PartitionRoom {
 	return PartitionRoom{
 		Tile: PartitionRoomOf{Running: l.tile.n, Fits: l.tile.n + min(inAll, c.tile.more(l.tile, l.est, l.spare)), Takes: l.tile.takes, Budget: c.tile.budget},
 		All:  PartitionRoomOf{Running: l.all.n, Fits: l.all.n + c.all.more(l.all, each, l.spare), Takes: l.all.takes, Budget: c.all.budget},
-		Each: l.est,
 	}
 }
 

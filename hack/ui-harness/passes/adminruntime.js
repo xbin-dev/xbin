@@ -148,18 +148,18 @@ async function adminRuntime(browser) {
   await p.mouse.move(2, 2);
   check(await until(async () => (await tabCharts()).every((c) => c.cursor === null && !c.on), 5000), 'resources: leaving clears the cursor on every chart');
   // resources: how near the server is to its ends (GET /capacity) — a gauge a
-  // figure, each saying the route's own number, its limit and its highs
+  // figure, each saying the route's own number, its limit and its high
   const num = (n) => n.toLocaleString('en-US');
   let gauges = [], cap = {};
   const told = await until(async () => {
     cap = await api('/capacity');
     gauges = await p.locator('[data-cap-block] [data-cap]').evaluateAll((els) => els.map((e) => ({ id: e.dataset.cap, now: e.querySelector('.v b').textContent, says: e.getAttribute('aria-valuetext') })));
     const g = Object.fromEntries(gauges.map((x) => [x.id, x]));
-    return gauges.length === 4 && g.people.says.startsWith(`${num(cap.people.now)}, ${num(cap.people.today.high)} today`) && g.requests.now === num(cap.requests.now)
+    return gauges.length === 4 && g.people.says.startsWith(`${num(cap.people.now)}, ${num(cap.people.days30.high)} in 30 d`) && g.requests.now === num(cap.requests.now)
       && (!cap.fuseMounts.limit || g.volumes.says.startsWith(`${num(cap.volumes.now)} of ${num(cap.fuseMounts.limit)}, `));
   }, 25000);
   check(told, `resources: the gauges say GET /capacity's numbers (${JSON.stringify(gauges)}; ${JSON.stringify(cap)})`);
-  check(cap.backends?.now >= 1 && cap.backends?.today?.high >= cap.backends?.now && cap.memory?.limit > 0 && cap.memory?.inUse > 0, 'the highs are never below what is now; the server\'s memory is known');
+  check(cap.memory?.now > 0 && cap.memory?.days30?.high >= cap.memory?.now && cap.memory?.limit > 0 && cap.memory?.inUse > 0, 'the high is never below what is now; the server\'s memory is known');
   // resources: a figure opens the sandboxes tab filtered by its class
   await p.locator('bx-admin-active [data-active-fig="terminals"]').click();
   check(await until(async () => /^#sandboxes\/cls=terminals$/.test(await p.evaluate(() => location.hash))), 'resources: a class figure opens runtime → sandboxes filtered by it');

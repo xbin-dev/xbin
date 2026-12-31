@@ -226,3 +226,23 @@ func TestAVersionThatCantBeEnded(t *testing.T) {
 	}
 	g.end()
 }
+
+// A setup script that hangs is ended: its tile couldn't be built any more, and at a
+// turn of the build limiter no other tile's deployments either.
+func TestASetupScriptHasAnEnd(t *testing.T) {
+	cmd := exec.Command("sleep", "60")
+	if err := cmd.Start(); err != nil {
+		t.Skip("no sleep:", err)
+	}
+	if err := endsBy(cmd, time.Millisecond); err == nil || err.Error() != "it didn't end within 1ms and was ended" {
+		t.Errorf("one that hangs: %v", err)
+	}
+	if cmd.ProcessState == nil {
+		t.Error("it still runs")
+	}
+	cmd = exec.Command("false")
+	must := cmd.Start()
+	if err := endsBy(cmd, time.Minute); must != nil || err == nil || !strings.Contains(err.Error(), "exit status 1") {
+		t.Errorf("one that fails: %v, %v", must, err)
+	}
+}

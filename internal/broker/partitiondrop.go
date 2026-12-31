@@ -185,14 +185,11 @@ func (b *Broker) dropOnePartition(tile, dep, pkey, reason, by string) (dropSumma
 		}
 		defer release()
 	}
-	gates, err := b.gates(act, ids...)
+	done, err := b.haveData(act, ids, folders...)
 	if err != nil {
 		return sum, err
 	}
-	gates()
-	if err := b.waitForVolumes(act, folders...); err != nil {
-		return sum, err
-	}
+	done()
 	if tm := b.partitionTerminals(); tm != nil {
 		defer tm.HoldPartition(tile, pkey)() // no session of it opens between the terminals' wipe and the drop
 	}

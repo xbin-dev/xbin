@@ -3,6 +3,7 @@ package broker
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -27,6 +28,9 @@ type sweepFx struct {
 
 func newSweepFx(t *testing.T) *sweepFx {
 	t.Helper()
+	beside := sweepBeside
+	t.Cleanup(func() { sweepBeside = beside })
+	sweepBeside = time.Hour // on a busy machine, too, a save's sweep is over when SweepMoved returns
 	f := &sweepFx{partWS: partFx(t)}
 	for _, user := range []string{"alice", "carol"} {
 		uid := "uid-" + user
@@ -519,8 +523,8 @@ func TestAPausedTilesMarksWaitForTheDecision(t *testing.T) {
 	}
 }
 
-// What could not be read is read again soon: what it says, a mark perhaps, is
-// not known until then.
+// What could not be read is read again: what it says, a mark perhaps, is not
+// known until then.
 func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
 	f := newSweepFx(t)
 	ns, err := f.b.nsDir(f.ids[0])
@@ -540,8 +544,8 @@ func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.b.SweepNamespaces()
-		if n := f.after(nsSweepAgain); n != 1 || f.b.sweeps.over != 2 {
-			t.Errorf("%s can't be read: %d sweeps after a minute, %d in a row left something; want 1 and 2", p, n, f.b.sweeps.over)
+		if n := f.after(nsSweepRest); n != 1 || !f.b.sweeps.over {
+			t.Errorf("%s can't be read: %d sweeps after a day, want 1; something is left: %v", p, n, f.b.sweeps.over)
 		}
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)
@@ -551,15 +555,14 @@ func TestWhatASweepCouldNotReadIsReadAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if n, rest := f.after(2*nsSweepAgain), f.after(year); n != 1 || rest != 0 || f.marks() != each("-") {
-			t.Errorf("%s is there again: %d sweeps two minutes later and %d after that; want 1 and 0; %s", p, n, rest, f.marks())
+		if n, rest := f.after(nsSweepRest), f.after(year); n != 1 || rest != 0 || f.marks() != each("-") {
+			t.Errorf("%s is there again: %d sweeps a day later and %d after that; want 1 and 0; %s", p, n, rest, f.marks())
 		}
 	}
 }
 
-// What a sweep had to leave, because an act held it, is tried again: soon at
-// first, then less and less often, never less than once a day. No save tries
-// it.
+// What a sweep had to leave, because an act held it, is tried again once a day.
+// No save tries it.
 func TestWhatASweepLeavesIsTriedAgain(t *testing.T) {
 	f := newSweepFx(t)
 	b, id := f.b, f.ids[0]
@@ -577,21 +580,14 @@ func TestWhatASweepLeavesIsTriedAgain(t *testing.T) {
 	if orphan() != "" {
 		t.Fatal("a namespace was marked under an act's hold")
 	}
-	wait := nsSweepAgain << (b.sweeps.over - 1)
-	for range 4 {
-		if a, z := f.after(wait-time.Second), f.after(wait); a != 0 || z != 1 {
-			t.Errorf("%d sweeps before %v, %d after; want 0 and 1", a, wait, z)
+	for range 2 {
+		if a, z := f.after(nsSweepRest-time.Second), f.after(nsSweepRest); a != 0 || z != 1 {
+			t.Errorf("%d sweeps before a day is over, %d after; want 0 and 1", a, z)
 		}
-		wait *= 2
 	}
 	release()
-	if n := f.after(wait); n != 1 || orphan() != orphanTileRemoved || b.sweeps.over != 0 {
-		t.Errorf("once the act was over: %d sweeps, %q, %d tries more", n, orphan(), b.sweeps.over)
-	}
-	b.SweepNamespaces()
-	b.sweeps.over = 200
-	if a, z := f.after(nsSweepRest-time.Second), f.after(nsSweepRest); a != 0 || z != 1 {
-		t.Errorf("after two hundred tries: %d sweeps before a day is over, %d after", a, z)
+	if n := f.after(nsSweepRest); n != 1 || orphan() != orphanTileRemoved || b.sweeps.over {
+		t.Errorf("once the act was over: %d sweeps, %q, something is left: %v", n, orphan(), b.sweeps.over)
 	}
 }
 
@@ -612,6 +608,53 @@ func TestASaveWaitsForNoSweep(t *testing.T) {
 	f.b.lookAtNamespaces(time.Now())
 	if m := f.marks(); m != each(orphanTileRemoved) {
 		t.Errorf("at the next look: %q", m)
+	}
+}
+
+// Nor for the sweep that a save caused, where that takes long: it goes on beside
+// them, alone, and the end of xbind waits for it.
+func TestALongSweepGoesOnBesideTheSaves(t *testing.T) {
+	f := newSweepFx(t)
+	b := f.b
+	sweepBeside = time.Millisecond
+	dir, _ := b.nsDir(f.ids[0])
+	slow := filepath.Join(dir, nsMetaFile)
+	was, pipe := slow+".was", filepath.Join(f.root, "pipe")
+	err := errors.Join(syscall.Mkfifo(pipe, 0o600), os.Rename(slow, was), os.Link(pipe, slow)) // whoever reads it waits, as for a drive that doesn't answer
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(f.root, "apps", "docs")); err != nil {
+		t.Fatal(err)
+	}
+	b.StartNamespaceSweeps()
+	runs := b.sweeps.runs
+	f.rescan()
+	for range 3 { // three batches of saves
+		done := make(chan struct{})
+		go func() { b.SweepMoved(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(time.Minute):
+			t.Fatal("the saves wait for it")
+		}
+	}
+	w, err := os.OpenFile(pipe, os.O_WRONLY, 0) // (once it reads there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { b.StopNamespaceSweeps(); close(ended) }()
+	for !b.sweeps.ending.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	if err := os.Rename(was, slow); err != nil {
+		t.Fatal(err)
+	}
+	w.Close() // the drive answers
+	<-ended
+	if n := b.sweeps.runs - runs; n != 1 {
+		t.Errorf("%d sweeps were at it, want one", n)
 	}
 }
 
@@ -713,5 +756,21 @@ func TestAPurgeEndsWhereTheTileComesBack(t *testing.T) {
 	w := call(t, f.b.apiPartitionPurge, auth.Principal{Owner: true}, http.MethodPost, "/partitions/purge", `{"tile":"apps/docs"}`, nil)
 	if m, want := f.marks(), "gone gone "+orphanTileRemoved+" "+orphanTileRemoved; m != want || !strings.Contains(w.Body.String(), "apps/docs is there again") {
 		t.Errorf("after the purge: %q, want %q; it answered %s", m, want, w.Body)
+	}
+}
+
+// The end of xbind doesn't wait for good for a sweep that removes a namespace on a
+// slow drive: what comes after it would be cut short.
+func TestTheEndWaitsForNoLongSweep(t *testing.T) {
+	defer func(d time.Duration) { sweepEnds = d }(sweepEnds)
+	sweepEnds = time.Millisecond
+	b := &Broker{}
+	b.sweeps.stop, b.sweeps.done = make(chan struct{}), make(chan struct{}) // (the sweep doesn't come back)
+	ended := make(chan struct{})
+	go func() { b.StopNamespaceSweeps(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(time.Minute):
+		t.Fatal("it waits for the sweep")
 	}
 }

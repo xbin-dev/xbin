@@ -24,11 +24,11 @@ func capacityAgrees(t *testing.T, d *xbindtest.Daemon) {
 	t.Helper()
 	type figure struct {
 		Now     int64
-		Today   struct{ High int64 }
+		Days30  struct{ High int64 }
 		Limit   int64
-		CapsHit struct{ Today int64 }
+		CapsHit struct{ Days30 int64 }
 	}
-	var a struct{ People, Backends, Volumes, FuseMounts, Memory figure }
+	var a struct{ People, Volumes, FuseMounts, Memory figure }
 	var pids []string // the backends'
 	xbindtest.Eventually(t, 30*time.Second, "GET /capacity says what runs and what is mounted", func() (bool, string) {
 		var sb struct {
@@ -38,14 +38,14 @@ func capacityAgrees(t *testing.T, d *xbindtest.Daemon) {
 			}
 		}
 		d.Must(t, "GET", "/api/xbin/sandboxes?sealed=1", nil, 200).Decode(t, &sb)
-		var backends, people, volumes int64
+		var people, volumes int64
 		pids = nil
 		for _, s := range sb.Sandboxes {
 			if s.Kind != "backend" {
 				continue
 			}
 			pids = append(pids, strconv.Itoa(s.PID))
-			if backends++; s.Partition != "" {
+			if s.Partition != "" {
 				people++
 			}
 		}
@@ -56,19 +56,19 @@ func capacityAgrees(t *testing.T, d *xbindtest.Daemon) {
 		}
 		r := d.Must(t, "GET", "/api/xbin/capacity", nil, 200)
 		r.Decode(t, &a)
-		return people >= 5 && volumes >= 5 && a.People.Now == people && a.Backends.Now == backends && a.Volumes.Now == volumes && a.Memory.Now > 0, strings.TrimSpace(string(r.Body))
+		return people >= 5 && volumes >= 5 && a.People.Now == people && a.Volumes.Now == volumes && a.Memory.Now > 0, strings.TrimSpace(string(r.Body))
 	})
-	if a.People.CapsHit.Today < 1 || a.People.Limit != 0 {
+	if a.People.CapsHit.Days30 < 1 || a.People.Limit != 0 {
 		t.Errorf("a start was turned away, and no number is set for the workspace: %+v", a.People)
 	}
-	if a.People.Today.High < a.People.Now || a.Volumes.Today.High < a.Volumes.Now || a.Memory.Today.High < a.Memory.Now || a.FuseMounts.Now < a.Volumes.Now {
+	if a.People.Days30.High < a.People.Now || a.Volumes.Days30.High < a.Volumes.Now || a.Memory.Days30.High < a.Memory.Now || a.FuseMounts.Now < a.Volumes.Now {
 		t.Errorf("the highs: %+v", a)
 	}
 	if a.Memory.Limit != runner.HostMemory() || a.FuseMounts.Limit != int64(resenc.MountMax()) {
 		t.Errorf("the limits: %+v", a)
 	}
 	// small Go backends: megabytes each, not their programs' pages
-	if mb := a.Memory.Now >> 20 / a.Backends.Now; mb > 200 {
+	if mb := a.Memory.Now >> 20 / int64(len(pids)); mb > 200 {
 		t.Errorf("a small backend holds %d MiB: %+v", mb, a.Memory)
 	}
 	// a sandbox's root is a FUSE mount in the sandbox's own namespaces: it

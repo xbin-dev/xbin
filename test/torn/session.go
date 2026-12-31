@@ -145,7 +145,6 @@ const foundFirst = "as it was found after the first cut"
 type session struct {
 	set   setting
 	prog  *program // nil: no encryption, the files lie in the recorded folder itself
-	kind  helperKind
 	rec   *recorder
 	seen  string // the recorded folder
 	view  string
@@ -172,7 +171,7 @@ func check(err error) {
 // proc is the helper process number n, started at its first use.
 func (s *session) proc(n int) *helper {
 	if s.procs[n] == nil {
-		h, err := startHelper(s.kind)
+		h, err := startHelper()
 		if err != nil {
 			panic(ours{err})
 		}
@@ -357,8 +356,8 @@ type start struct {
 // record runs the workload w in the empty folder dir, on a new volume or on
 // from. With fromInit the making of the volume is part of the recording,
 // otherwise it is on the disk before it begins.
-func record(p *program, kind helperKind, w *workload, set setting, dir string, from *start) (r *recording, err error) {
-	s := &session{set: set, prog: p, kind: kind, procs: map[int]*helper{}, other: &others{Names: map[string][]naming{}}}
+func record(p *program, w *workload, set setting, dir string, from *start) (r *recording, err error) {
+	s := &session{set: set, prog: p, procs: map[int]*helper{}, other: &others{Names: map[string][]naming{}}}
 	store, seen, view := filepath.Join(dir, "store"), filepath.Join(dir, "seen"), filepath.Join(dir, "view")
 	for _, d := range []string{seen, view} {
 		if err := os.Mkdir(d, 0o700); err != nil {

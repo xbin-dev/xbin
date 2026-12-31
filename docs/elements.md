@@ -188,7 +188,8 @@ JSONC (comments and trailing commas allowed). Everything is optional.
   // rootfs (go/node/python + tools) — a freeform shell script run once at build
   // time to populate a cached environment layer (under isolation, with
   // fuse-overlayfs). Rebuilt only when this changes; the running backend stacks
-  // the result read-only. Runs with net:internet in a sandbox. Update the system
+  // the result read-only. Runs with net:internet in a sandbox, and is ended after
+  // two hours. Update the system
   // and pin/verify what you install (see AGENTS.md). E.g. give the backend Ruby:
   "setup": "apt-get update && apt-get install -y --no-install-recommends ruby && gem install --no-document sinatra",
 
@@ -2545,8 +2546,10 @@ Lifecycle facts that matter when writing backends:
   retrying in 48s (2 of 3)*; the window's title bar: *failed, retrying*),
   one line per retry in the log, and a request gets the failure without
   shortening the wait. A save, a deploy, a restart or a healthy start
-  resets the count; a stop, a hold or xbind's shutdown cancels a pending
-  retry. People's partitions retry on their person's next request instead;
+  resets the count; a stop or a hold (disabled, sealed, its data being
+  restored) cancels a pending retry, and once the tile may run again its next
+  request starts it, or xbind does with `alwaysOn`. People's partitions retry
+  on their person's next request instead;
   a failed deploy or restart is the deploy's answer (the previous
   generation keeps serving).
 

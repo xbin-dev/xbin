@@ -43,11 +43,11 @@ func TestViewOfAVolumeWithAnUndoLog(t *testing.T) {
 		}
 		k := &modes{Kernel: r.k}
 		m := resenc.NewOn(t.TempDir(), k, derive)
-		done, err := m.MountView(db.Label, cipher, filepath.Join(t.TempDir(), "view"))
+		h, err = m.MountView(db.Label, cipher, filepath.Join(t.TempDir(), "view"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := done(); err != nil {
+		if err := h.Unmount(); err != nil {
 			t.Error(err)
 		}
 		if want := map[bool]string{false: "read alone", true: "write alone read alone"}[left]; strings.Join(k.seen, " ") != want {

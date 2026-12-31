@@ -836,7 +836,10 @@ that have a deployment of the same name.
   start, and another data act answers 409 `<name>'s data is being
   <seeded|reset|restored>`. An act cut short (a failure, a crash) leaves the
   data `partial`, and its deployments refuse to start (`<act> of <scope> for
-  <name> failed at <step>: reset or seed again`) until a reset or a new seed.
+  <name> failed at <step>: reset or seed again`; after a restore: `restore it
+  again, or reset or seed it`) until one of those is done. `main` of a tile that
+  has no other deployment starts all the same: there an alert says it
+  (`partial-data`).
   Completion is a `deployments` event, op `data`.
 - **Seed** copies the scope primary's data over the deployment's. Online by
   default: kv consistent at one moment, each SQLite database at one point in

@@ -329,7 +329,7 @@ func unsettled(r *Runner, f *fakeEngine) string {
 	var snaps []snap
 	for comp, s := range r.states {
 		s.mu.Lock()
-		snaps = append(snaps, snap{comp: comp, cur: s.cur, building: s.building, dirty: s.dirty, hasErr: s.lastErr != nil})
+		snaps = append(snaps, snap{comp: comp, cur: s.cur, building: s.building, dirty: s.dirty && !s.stoppedLocked(), hasErr: s.lastErr != nil}) // (what a stop left is its next request's)
 		s.mu.Unlock()
 	}
 	r.mu.Unlock()

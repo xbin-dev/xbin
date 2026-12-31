@@ -21,7 +21,6 @@ package broker
 // its way that doesn't end it is refused, and the download beside it goes on.
 
 import (
-	"cmp"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -33,7 +32,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/server"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // cutWait is how long an act waits for who was cut off: his handler has to come
@@ -99,9 +97,8 @@ func (b *Broker) cutUsers(act string, used *resenc.InUseError, folders []string)
 		}
 	}
 	b.cutOff(act, func(id nsID, _ string) bool {
-		k, err := nsKeysFor(id.scope, id.dep, id.pkey)
-		at := cmp.Or(k.NS, k.DirKey) + "/"
-		return err == nil && slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(at, f+"/") || strings.HasPrefix(f+"/", at) })
+		at := nsFolder(id) + "/"
+		return at != "/" && slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(at, f+"/") || strings.HasPrefix(f+"/", at) })
 	})
 	return true
 }
@@ -131,17 +128,6 @@ func writeCutOff(w http.ResponseWriter, err error) bool {
 	w.Header().Set("Retry-After", nsRetryAfter)
 	server.WriteError(w, http.StatusServiceUnavailable, "cut off, and nothing was written: the data is being reset, restored, copied or deleted", "/docs/protocol.md")
 	return true
-}
-
-// whoseData names id for people.
-func (b *Broker) whoseData(id nsID) string {
-	switch {
-	case id.pkey != "":
-		return b.partitionNSLabel(id)
-	case id.dep != util.MainDeployment:
-		return deploymentOf(id.scope, id.dep)
-	}
-	return id.scope
 }
 
 // endSeeds cuts off the seeds of scope's data for act, which can't be done

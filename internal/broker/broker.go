@@ -59,7 +59,8 @@ type Broker struct {
 	SigninPast *signins.Past
 	resenc     *resenc.Manager       // per-resource gocryptfs mounts (filesystem/sqlite)
 	holders    volumeHolders         // the backends and tile sandboxes that have volumes now (volumes.go)
-	volTypeMu  sync.Mutex            // the volume type records' writes (volumetype.go)
+	volTypeMu  sync.RWMutex          // the volume type records: shared by who notes one, alone for who removes some (volumetype.go)
+	volTypeOne [64]sync.Mutex        // … and one volume's, by its name
 	creatingMu sync.Mutex            // creating's
 	creating   map[string]bool       // new tiles' paths a creation is under way at (claimCreation)
 	tiles      *builtins.Set         // embedded optional tile catalog (nil = none)
@@ -232,9 +233,6 @@ type Broker struct {
 	// change that an old and a new version can't live through side by side
 	// (volumemode.go).
 	PauseBackends func(tiles []string) (resume func())
-	// ProbeMounts has each unseal say in the log whether this server lets
-	// xbind mount volumes at all, by a mount of its own (tryMount).
-	ProbeMounts bool
 	// WakeBackends, if set, starts the always-on backends that can run now
 	// (after an unseal or an enable; runner.WakeAlwaysOn).
 	WakeBackends func()
@@ -308,7 +306,7 @@ type Broker struct {
 	importAlerts       importAlerts     // imported tiles' alerts for their managers (importnotify.go)
 	DeploymentAnswers                   // the same, for deployments beyond main (deploydata.go)
 	starting           startingVersions // the versions deploys are starting (startregs.go)
-	backupAlerts       backupAlerts     // what went wrong with the last backups (backup_lost.go)
+	lastBackups        lastBackups      // what is wrong with the last backups (backup_lost.go)
 }
 
 // Close releases what a boot holds open for the daemon's lifetime — the KV

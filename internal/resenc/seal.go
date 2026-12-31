@@ -36,16 +36,6 @@ func (m *Manager) Close() {
 	}
 }
 
-// Seals counts how often every view was taken at once, by a seal or as xbind
-// stops. Who reads a view that he has no hold of (MountView) asks before he
-// mounts it and again when a read fails, and when he is through: the same
-// number, and it wasn't that.
-func (m *Manager) Seals() uint64 {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.epoch
-}
-
 func (m *Manager) endAll(closing bool) error {
 	m.mu.Lock()
 	m.epoch++ // from here on nobody is told a view that is up, and a mount under way ends what it makes

@@ -107,10 +107,9 @@ What can't be read doesn't end the archive. A block of a file that doesn't
 decrypt (4,096 bytes, typically cut short by a power failure) is zeros in
 it, and the last entry, `UNREADABLE.txt`, says which: the file, the block. A
 folder that can't be listed is named there too, and what was in it is
-missing. Such a file is in the tar twice; unpacking leaves the second one,
-which has everything that can be read. A kv value that doesn't decrypt is
-named there and isn't in the archive; nor is a kv file that can't be opened,
-or a volume that nothing opens any more. `README.txt` says of that one why.
+missing. A kv value that doesn't decrypt is named there and isn't in the
+archive; nor is a kv file that can't be opened, or a volume that nothing opens
+any more. `README.txt` says of that one why.
 
 Decrypted data needs the vault unsealed (409 otherwise). The tar is made
 by confined tools from the held tree (a throwaway sandbox that sees only

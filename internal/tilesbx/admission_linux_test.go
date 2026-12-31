@@ -8,10 +8,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/cgroup"
+	"github.com/xbin-dev/xbin/internal/sandbox/agentcore"
+	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
 )
 
 // startAll starts every name at once and reports which ran and which were
@@ -336,4 +339,70 @@ func TestSecondStopKillsAgain(t *testing.T) {
 		t.Fatalf("after the second stop: %+v", in)
 	}
 	fe.assertBookEmpty()
+}
+
+// A start whose process can't be killed, for it waits in the kernel for a disk or
+// for a volume's gocryptfs that hangs, gives the sandbox's flight back. It had that
+// for good, and every stop waited for it: a reset's, and a seal's, whose next step
+// frees such a process.
+func TestAStuckStartKeepsNoStopWaiting(t *testing.T) {
+	fe := newFakeEnv(t)
+	fe.m.endWait = 100 * time.Millisecond
+	fe.create(ns("sb-1"))
+	fe.l.mod = func(o *agentcore.Options) { o.Configure = func(proto.Config) error { return nil } } // it is never ready
+	fe.m.readyWait = func(*run) time.Duration {
+		fe.l.last().ignoreKills.Store(1 << 30)
+		return time.Millisecond
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w := fe.do(mgr, "POST", "/sandboxes/sb-1/start", nil)
+		if w.Code != http.StatusServiceUnavailable || fe.get("sb-1").State != StateStopping {
+			t.Errorf("a start whose process doesn't end: %d %s, and it is %s", w.Code, w.Body, fe.get("sb-1").State)
+		}
+		fe.m.StopWhere(nil, "the vault was sealed")
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Minute):
+		t.Fatal("a stop waits for a start that waits for its process")
+	}
+	p := fe.l.last()
+	p.die(ExitStatus{Code: -1, Signal: syscall.SIGKILL}) // the kernel lets it go
+	fe.stopped("sb-1")
+	fe.assertBookEmpty()
+}
+
+// A stop over a set waits no longer for whatever else has a sandbox's flight: the
+// copy of a snapshot can take minutes. (It stops the sandbox first, and a stop that
+// had picked it before that then waited for all of the copy.)
+func TestAStopOverASetWaitsForNoCopy(t *testing.T) {
+	fe := newFakeEnv(t)
+	fe.m.endWait = 100 * time.Millisecond
+	fe.create(ns("sb-1"))
+	fe.want(fe.do(mgr, "POST", "/sandboxes/sb-1/start", nil), http.StatusOK, "")
+	fe.m.mu.Lock()
+	b := fe.m.live[fe.k]["sb-1"]
+	fe.m.mu.Unlock()
+	b.flight.Lock() // the copy
+	done := make(chan struct{})
+	go func() { fe.m.StopWhere(nil, "the vault was sealed"); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Minute):
+		t.Fatal("a stop over a set waits for a copy")
+	}
+	b.flight.Unlock()
+	fe.stopped("sb-1")
+}
+
+// stopped waits until name is.
+func (fe *fakeEnv) stopped(name string) {
+	fe.t.Helper()
+	for end := time.Now().Add(time.Minute); fe.get(name).State != StateStopped; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			fe.t.Fatalf("%s: %+v", name, fe.get(name))
+		}
+	}
 }

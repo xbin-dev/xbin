@@ -21,7 +21,7 @@ func TestPartitionLimitsAPI(t *testing.T) {
 	b, st := orgFixture(t) // apps/email is owned by org sales: carol is its admin
 	b.SetPartitionRoom(func(string) runner.PartitionRoom {
 		b.PartitionCaps("apps/email") // as the runner's does: none of the broker's locks is held
-		return runner.PartitionRoom{Tile: runner.PartitionRoomOf{Running: 2, Fits: 6, Takes: 40 << 20, Budget: 1 << 30}, All: runner.PartitionRoomOf{Running: 5, Fits: 12, Takes: 90 << 20, Budget: 2 << 30}, Each: 20 << 20}
+		return runner.PartitionRoom{Tile: runner.PartitionRoomOf{Running: 2, Fits: 6, Takes: 40 << 20, Budget: 1 << 30}, All: runner.PartitionRoomOf{Running: 5, Fits: 12, Takes: 90 << 20, Budget: 2 << 30}}
 	})
 	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
 		ws.Grants = append(ws.Grants, registry.Grant{From: "apps/calendar", Target: "xbin", Role: "admin"})

@@ -60,7 +60,6 @@ func (m *Manager) Exclude(folders []string, act string, wait time.Duration) (don
 		for _, vol := range m.in(folders) {
 			vol.failed = nil // what couldn't be mounted before may be another volume now
 		}
-		m.turn.Broadcast()
 	}
 	m.turn.Broadcast() // whoever waits for one of them gives up
 

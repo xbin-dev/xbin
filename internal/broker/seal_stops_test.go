@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // A seal stops the backends that have files all at once. One may take five
@@ -49,5 +50,30 @@ func closedNow(c chan struct{}) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// One that doesn't end, for its start waits for a drive that hangs, doesn't keep
+// everybody's files readable: they are taken from it.
+func TestASealWaitsForNoStuckStop(t *testing.T) {
+	defer func(d time.Duration) { sealStops = d }(sealStops)
+	sealStops = 20 * time.Millisecond
+	f := newActFx(t)
+	h := f.has("a backend that doesn't end", util.MainDeployment, "files")
+	defer h.Release()
+	never := make(chan struct{})
+	defer close(never)
+	f.b.StopBackend = func(string) { <-never }
+	f.b.SetTileSandboxes(&fakeTileSbx{})
+	f.b.barrier.Seal()
+	sealed := make(chan error, 1)
+	go func() { sealed <- f.b.SealResources() }()
+	select {
+	case err := <-sealed:
+		if err != nil || f.b.OpenVolumes() != 0 {
+			t.Errorf("the seal: %v, and %d volumes are mounted", err, f.b.OpenVolumes())
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the seal waits for it")
 	}
 }

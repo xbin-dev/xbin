@@ -323,6 +323,48 @@ func TestStartRetryStopHoldShutdownCancel(t *testing.T) {
 	}
 }
 
+// What a stop or a hold leaves of the tries is the next request's, and whoever
+// wakes what is to stay up. A start that was slow once kept the tile down for good
+// if its vault was sealed, or its data restored, within the ten seconds before
+// the next try: each request got the old error, and nobody tried again.
+func TestTheTriesThatAStopLeaves(t *testing.T) {
+	for _, how := range []string{"a stop", "a hold"} {
+		for _, who := range []string{"a request", "whoever wakes it"} {
+			t.Run(how+", "+who, func(t *testing.T) {
+				rg := newRetryRig(t, errNeverListened)
+				rg.c.Manifest.AlwaysOn = who != "a request"
+				saved(t, rg.r, rg.c)
+				_ = rg.ensure()
+				tm := rg.pending(10 * time.Second)
+				if how == "a stop" {
+					rg.r.Stop(rg.c.Path)
+				} else {
+					rg.f.seal(rg.c.Path, true)
+					rg.timers.fire(rg.f, tm)
+					rg.f.seal(rg.c.Path, false)
+				}
+				rg.noPending()
+				if who == "a request" {
+					if err := rg.ensure(); err != nil {
+						t.Errorf("it is answered %v", err)
+					}
+				} else {
+					rg.r.WakeAlwaysOn()
+					for end := time.Now().Add(time.Minute); rg.startCount() < 2; time.Sleep(time.Millisecond) {
+						if time.Now().After(end) {
+							t.Fatal("nobody starts it")
+						}
+					}
+				}
+				settle(t, rg.r, rg.f)
+				if row := rg.row(); row["state"] != "healthy" || rg.startCount() != 2 {
+					t.Errorf("%d starts, then %v", rg.startCount(), row)
+				}
+			})
+		}
+	}
+}
+
 // A compile error is never retried.
 func TestStartRetryNeverForABuildError(t *testing.T) {
 	rg := newRetryRig(t)

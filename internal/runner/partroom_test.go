@@ -47,15 +47,15 @@ func newRoomWorld(t *testing.T, total, free, each int64) *roomWorld {
 		defer w.rm.Unlock()
 		return w.free, true
 	}
-	w.r.parts.adm.read = func(inst *instance) (int64, bool) {
+	w.r.room.held = func(inst *instance) int64 {
 		w.rm.Lock()
 		defer w.rm.Unlock()
 		w.reads++
 		who := strings.TrimPrefix(path.Dir(inst.sock), "fake-run/")
 		if n, ok := w.of[who]; ok {
-			return n, true
+			return n
 		}
-		return w.each, true
+		return w.each
 	}
 	w.r.PartitionTurnedAway = func(tile, dep, part string) {
 		w.rm.Lock()
@@ -173,8 +173,8 @@ func TestPartitionRoomTakesAsManyPlacesAsItNeeds(t *testing.T) {
 	for more := -1; more != 0; n += more { // each is reckoned at 35 until it has settled
 		more = w.fill(n, 50)
 		w.f.advance(partitionSettles)
-		if n+more >= 4 && w.r.PartitionRoom("apps/x").Each != 35*mb {
-			t.Fatalf("one more is reckoned at %d MB (%d run), want 35", w.r.PartitionRoom("apps/x").Each/mb, n+more)
+		if w.r.PartitionRoom("apps/x"); n+more >= 4 && w.r.parts.adm.takes["apps/x"] != 35*mb {
+			t.Fatalf("one more is reckoned at %d MB (%d run), want 35", w.r.parts.adm.takes["apps/x"]/mb, n+more)
 		}
 	}
 	if n != 13 { // 4 of 35 and 8 of 10 leave room for one more of 35
@@ -345,7 +345,7 @@ func TestPartitionCrowdStartsAFewAtATime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newRoomWorld(t, 4<<30, 3<<30, 4*mb)
 		setMode(w.r, "apps/y", userOnly)
-		w.r.parts.adm.takes = map[string]*tileTakes{"apps/x": {each: 5 * mb}, "apps/y": {each: 5 * mb}} // both are known
+		w.r.parts.adm.takes = map[string]int64{"apps/x": 5 * mb, "apps/y": 5 * mb} // both are known
 		most, start := startsAtOnce(4<<30, runtime.GOMAXPROCS(0))*3/4, w.r.engine.start
 		var x, y atomic.Int32 // starts that were made
 		hang := make(chan struct{})
@@ -405,7 +405,7 @@ func TestPartitionCrowdWaitsForTheSetupFirst(t *testing.T) {
 	w := newRoomWorld(t, 4<<30, 3<<30, 4*mb)
 	w.c.Manifest.Setup, w.r.Rootfs = "true", t.TempDir()
 	saved(t, w.r, w.c)
-	w.r.parts.adm.takes = map[string]*tileTakes{"apps/x": {each: 5 * mb}}
+	w.r.parts.adm.takes = map[string]int64{"apps/x": 5 * mb}
 	dir := w.r.envLayerDirIn(w.c, w.r.envLayers("apps/x"))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -435,11 +435,10 @@ func TestPartitionCrowdWaitsForTheSetupFirst(t *testing.T) {
 }
 
 // What one more is reckoned at: the average, or what nine of ten stay under
-// if that is more, and a large one is forgotten slowly.
+// if that is more.
 func TestPartitionEstimate(t *testing.T) {
 	var a partAdmission
-	at := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
-	if got := a.estimate("x", nil, at); got != 96*mb {
+	if got := a.estimate("x", nil); got != 96*mb {
 		t.Errorf("nothing known: %d", got)
 	}
 	takes := func(n int, of int64, more ...int64) (out []int64) {
@@ -464,25 +463,14 @@ func TestPartitionEstimate(t *testing.T) {
 		{"forty and a large one", takes(40, 20, 102), 220},
 	} {
 		var a partAdmission
-		if got := (a.estimate("x", tc.takes, at)*10 + mb/2) / mb; got != tc.want {
+		if got := (a.estimate("x", tc.takes)*10 + mb/2) / mb; got != tc.want {
 			t.Errorf("%s: %.1f MB, want %.1f", tc.name, float64(got)/10, float64(tc.want)/10)
 		}
-		if last := a.takes["x"].each; a.estimate("x", nil, at.Add(time.Hour)) != last {
+		if last := a.takes["x"]; last == 0 || a.estimate("x", nil) != last {
 			t.Errorf("%s: with none left it isn't what it was", tc.name)
 		}
 	}
-	a = partAdmission{}
-	a.estimate("x", takes(1, 100), at)
-	for _, tc := range []struct {
-		after time.Duration
-		want  int64
-	}{{0, 100}, {5 * time.Minute, 50}, {8 * time.Minute, 20}, {9 * time.Minute, 10}, {time.Hour, 10}} {
-		b := partAdmission{takes: map[string]*tileTakes{"x": {large: 100 * mb, at: at}}}
-		if got := (b.estimate("x", takes(3, 10), at.Add(tc.after)) + mb/2) / mb; got != tc.want {
-			t.Errorf("%s after a large one: %d MB, want %d", tc.after, got, tc.want)
-		}
-	}
-	if got := a.estimate("x", []int64{0}, at.Add(time.Hour)); got < 1 {
+	if got := a.estimate("x", []int64{0}); got < 1 {
 		t.Errorf("one that takes nothing: %d", got)
 	}
 }
@@ -525,7 +513,7 @@ func TestPartitionTakesAreRemembered(t *testing.T) {
 // could as things are.
 func TestPartitionRoomNow(t *testing.T) {
 	w := newRoomWorld(t, 4<<30, 3<<30, 9*mb)
-	if r := w.r.PartitionRoom("apps/x"); r.Tile.Running != 0 || r.Tile.Fits != 10 || r.All.Fits != 21 || r.Each != 96*mb || r.Tile.Budget != 1<<30 || r.All.Budget != 2<<30 {
+	if r := w.r.PartitionRoom("apps/x"); r.Tile.Running != 0 || r.Tile.Fits != 10 || r.All.Fits != 21 || r.Tile.Budget != 1<<30 || r.All.Budget != 2<<30 {
 		t.Errorf("nothing runs: %+v", r)
 	}
 	var asked atomic.Int32
@@ -538,13 +526,13 @@ func TestPartitionRoomNow(t *testing.T) {
 	w.f.advance(partitionSettles)
 	// 9 + 1 + two volumes of 8: 26 MB each
 	r := w.r.PartitionRoom("apps/x")
-	if r.Each != 26*mb || r.Tile.Running != 5 || r.Tile.Takes != 5*26*mb || r.Tile.Fits != 1024/26 || r.All.Fits != 2048/26 {
+	if r.Tile.Running != 5 || r.Tile.Takes != 5*26*mb || r.Tile.Fits != 1024/26 || r.All.Fits != 2048/26 {
 		t.Errorf("five run: %+v", r)
 	}
-	if o := w.r.PartitionRoom("apps/new"); o.Tile.Running != 0 || o.All.Running != 5 || o.Each != 96*mb || o.Tile.Fits != 10 {
+	if o := w.r.PartitionRoom("apps/new"); o.Tile.Running != 0 || o.All.Running != 5 || o.Tile.Fits != 10 {
 		t.Errorf("a tile nothing is known of: %+v", o)
 	}
-	if o := w.r.PartitionRoom(""); o.Tile.Fits != 10 || o.All.Fits != 2048/26 || o.Each != 96*mb {
+	if o := w.r.PartitionRoom(""); o.Tile.Fits != 10 || o.All.Fits != 2048/26 {
 		t.Errorf("no tile in particular: %+v; in all there is room for as many as those that run", o)
 	}
 	w.r.PartitionCapsFor = func(string) (int, int) { return 2, 7 }

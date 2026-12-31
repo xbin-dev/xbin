@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -179,5 +180,41 @@ func TestVolumeIdentityAfterReinit(t *testing.T) {
 	}
 	if got := b.volumeType(k); got != "" {
 		t.Errorf("the old volume's record reads %q for the volume made again, want none", got)
+	}
+}
+
+// Every start and every blob request comes by the note of its volume's type. One
+// that takes long, for its drive is slow, keeps nobody else's volume waiting, new
+// ones neither.
+func TestTypesAreNotedSideBySide(t *testing.T) {
+	f := newActFx(t)
+	b := f.b
+	b.volTypeMu.RLock() // somebody notes the calendar's files
+	defer b.volTypeMu.RUnlock()
+	busy := b.typeLock(f.key(util.MainDeployment, "files"))
+	busy.Lock()
+	defer busy.Unlock()
+	others := 0
+	for name, typ := range calVolumes {
+		k := f.key(util.MainDeployment, name)
+		if b.typeLock(k) == busy {
+			continue
+		}
+		others++
+		for range 2 { // new, then noted
+			done := make(chan bool, 1)
+			go func() { done <- b.recordHanded(k, fxCalendar, typ) }()
+			select {
+			case ok := <-done:
+				if !ok || b.volumeType(k) != typ {
+					t.Errorf("%s is noted as %q", name, b.volumeType(k))
+				}
+			case <-time.After(time.Minute):
+				t.Fatalf("%s waits for somebody else's", name)
+			}
+		}
+	}
+	if others == 0 {
+		t.Error("no other volume was looked at")
 	}
 }

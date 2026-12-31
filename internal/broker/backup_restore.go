@@ -324,6 +324,9 @@ func (n *nsRestorer) restore(id nsID, br *backup.Reader) (string, error) {
 		return "", err
 	}
 	defer release()
+	if err := n.b.waitForVolumes("a restore", nsFolder(id)); err != nil { // (of all its volumes: a backup that is under way reads those, too, that keep what they have)
+		return "", err
+	}
 	if err := n.empty(br.M.Resources); errors.As(err, new(*deployments.Error)) {
 		return "", err
 	} else if err != nil {

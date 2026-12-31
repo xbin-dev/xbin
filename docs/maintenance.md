@@ -856,33 +856,17 @@ these together.
 
 A tile's Go backend is built in a sandbox (`internal/runner/build.go`,
 [isolation.md](/docs/isolation.md) → Confined tool runs). Two things keep that
-from costing more than it must.
+from costing more than it must; the files named here say how each works.
 
 **No build where nothing has changed** (`uptodate.go`, `buildreads.go`). After
 a build that went well xbind writes down what it read, in
-`.xbin/cache/tile/<key>/built.json`: each file with its size, times and inode,
-each directory with its times and a hash of its names, the go.work, the
-toolchain, the settings and the binary. The list is the go command's own
-(`go list -deps`, run beside the build in its sandbox). A start looks at all of
-it again, about 1 ms for a small tile and 5 for one of a thousand files, and
-builds only when something isn't as it was. Rules for whoever touches it:
-
-- *In doubt, build.* What can't be read, listed or parsed, a link in a tile, an
-  operator's own settings for Go (`goSettings`): such a tile builds at each
-  start, as all did. A file that changed during the build, or in the 50 ms
-  before it (three seconds where its time has no fraction: a file system that
-  counts in seconds), isn't written down: the build may have read it before.
-- *Whatever else a build comes to read has to be added* to `readsOf`, with a
-  case in `TestNoBuildWhereNothingChanged`: what is missing there is a tile
-  that goes on with its old code, and nothing says so.
-- *A change is told by the times of a file.* One that the kernel gives no new
-  time isn't seen: a program that keeps a file mapped and writes to it again
-  within some seconds. Editors don't work so.
-- A version that doesn't start drops what is written down (`doubtBuild`), so the
-  next start asks the go command again.
-
-xbind's log says for each build what had changed (`go build … changed=…`), and
-for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
+`.xbin/cache/tile/<key>/built.json`. A start looks at all of it again, about 1 ms
+for a small tile and 5 for one of a thousand files, and builds only when
+something isn't as it was, or can't be told. Whatever else a build comes to read
+has to be added to `readsOf`, with a case in `TestNoBuildWhereNothingChanged`:
+what is missing there is a tile that goes on with its old code, and nothing says
+so. xbind's log says for each build what had changed (`go build … changed=…`),
+and for one that isn't written down why. `XBIN_GO_BUILD=always` has every start
 build.
 
 **Shared caches** (`sharedcache.go`, `gocaches.go`, `internal/gocache`). What
@@ -895,72 +879,46 @@ programs use of Go's library, and SQLite's packages in the version
 | `sqlite-<version>/` | one version of SQLite: the `go.mod` and `go.sum` it is made from, whose hash is its name, and its sources (`mod/`, a module cache) | 290 MB |
 | `sqlite-<version>/go-build-<go>/` | what those compile to: a build cache beside the library's | 60 MB |
 
-- **Made by xbind itself**: the library 20 s after a start that finds it missing,
-  SQLite's part after a build of a tile whose go.mod files name that version,
-  and either at once for a build that waits for it (below). `<go>` stands for the
-  Go that builds, by its programs' paths, sizes and times (`goID`): after an
-  update of the host's Go the next build has the new one's made, without a
-  network, and what the old one compiled is removed. Each part is a confined run
-  that is given nothing of the workspace. In the background it goes behind
-  everything else (nice 19, first to go when memory runs out, in a cgroup leaf of
-  the least weight where cgroups are delegated).
-  SQLite's sources come from the host's module cache, or from the operator's
-  `GOPROXY` (Go's own where none is set) where they aren't in it. Compiling the
-  library takes 22 s of processor time on a fast machine and SQLite 15 s, and the
-  largest compiler holds 290 MB of memory for the one and 620 for the other: the
-  background waits until 600 MB and 1 GB are free, and 3 GB on the drive. A part
-  that can't be made, for instance without a network for SQLite's sources, is
-  tried again after ten minutes, then ever more rarely. Builds go on without it
-  meanwhile.
+- **xbind makes them itself**, for Go 1.26 and later: the library 20 s after a
+  start that finds it missing, SQLite's part after a build of a tile whose go.mod
+  files name that version, and either at once for a build that waits for it
+  (below). `<go>` is the Go that builds, by its programs' paths, sizes and times
+  (`goID`); what another one compiled is removed. Each part is a confined run
+  behind everything else. The library takes 22 s of processor time on a fast
+  machine and SQLite 15 s, and the largest compiler holds 290 MB of memory for the
+  one and 620 for the other: the background waits until 600 MB and 1 GB are free,
+  and 3 GB on the drive. SQLite's sources come from the host's module cache, or
+  from the operator's `GOPROXY` (Go's own where none is set). A part that can't be
+  made is tried again after ten minutes, then ever more rarely, and builds go on
+  without it. With settings of the operator's for Go (`goSettings`) each tile
+  compiles for itself, and so does one whose go.mod asks for a newer Go than the
+  server's own: the base image's builds it (`goBuild.toolchain`).
 - **A build that begins with an empty cache waits for them** (`awaitShared`): a new
-  tile's, and after an update of Go every tile's, until one of the tile's builds
-  has gone well (`full` in `modules.json`). The first of them has made what it
-  lacks, with all processors, and the others wait for that, 20 minutes at most: a
-  busy server with one processor needs more than five for Go's library, and who
-  gives up has the same to compile. What has to be downloaded gets five, and so
-  does what the background is at, behind everything else.
-  Without it each tile compiles Go's library for itself. A server with four
-  processors and 4 GB ended 14 compilers for want of memory at such a start with
-  25 tiles, and half of the tiles stayed down; one with two and 2 GB answered for
-  none of them in 25 minutes. A part that couldn't be made isn't waited for in the
-  next ten minutes.
+  tile's, and after an update of Go every tile's, until one of its builds has gone
+  well (`full` in `modules.json`). The first makes what it lacks, with all
+  processors, and the others wait for that, 20 minutes at most; for what has to be
+  downloaded, and for what the background is at, five. Otherwise each tile
+  compiles Go's library for itself: a server with two processors and 2 GB answered
+  for none of its 25 tiles in 25 minutes.
 - **A tile whose code hasn't changed isn't built at the price of the server**
-  (`forWantOfMemory`). To compile Go's library takes 400 MB of memory, and modules
-  that no cache has up to 700. Where less is free, a tile that has a program of
-  the Go before goes on with that, and is built at a start that finds enough; its
-  log and xbind's say so. One that has none is built whatever is free. A server
-  with 1 GB whose tiles use SQLite stood still for ten minutes and more at its
-  first start with another Go, too busy for an ssh session; now all are there
-  after two to five, the small ones built with that Go and those with SQLite not.
+  (`forWantOfMemory`): Go's library takes 400 MB to compile, and modules that no
+  cache has up to 700. Where less is free, a tile goes on with its program of the Go
+  before until a start finds enough; its log and xbind's say so. One that has none
+  is built whatever is free.
 - **As many builds run at once as the memory holds** (`buildRoom`): one for each
-  512 MB and two for each processor at most; one that has modules to compile that
-  no cache has takes the room of three. A build that takes longer than three
-  minutes gives its room back: it most likely waits for a download.
-- **Builds end with xbind** (`StopBuilds`), those that wait and those that run,
-  and it waits for their processes to be gone. One that is left in the unit's
-  cgroup makes systemd's next start of xbind fail, and the one after that comes
-  15 s later.
-- **For Go 1.26 and later, without settings of the operator's** (`goSettings`):
-  otherwise each tile compiles for itself, as before. So does a tile whose go.mod
-  asks for a newer Go than the server's own: the base image's builds it, the
-  newest further down xbind's PATH (`goBuild.toolchain`).
-- **Used through `bx __go-cache`**, which the go command runs in place of its
-  cache (`GOCACHEPROG`): it answers from the shared caches, then from the tile's
-  own, and writes into the tile's own alone, in the go command's own layout. It
-  drops there what wasn't used for five days, as the go command does by itself.
-  A build whose helper fails is run again without it, and the log says so.
-- **The modules' path is part of what is compiled.** SQLite's packages are
-  shared because every build sees its modules at `/run/gomod`. A tile that has a
-  cache from before is built as before, with its own caches at their own paths
-  (`modules.json` beside them), or an upgrade would compile the modules of every
-  tile again; it moves when another Go builds.
-  `TestSharedGoKeepsAnOldTilesCache` watches over that. An xbind before this wrote
-  nothing down about the Go it built with: the tile's last program says it
-  (`anothergo.go`).
-- **A tile whose go.mod files require SQLite's modules and nothing else** reads
-  them from here and has no copies of its own. So a version of SQLite is never
-  removed: when a later xbind names another one, tiles with the one before go on
-  being built from it, on a server without a network too
+  512 MB and two for each processor at most; one with modules to compile takes the
+  room of three. One that takes longer than three minutes gives its room back: it
+  most likely waits for a download.
+- **Builds end with xbind** (`StopBuilds`), and it waits for their processes to be
+  gone: one that is left in the unit's cgroup makes systemd's next start fail.
+- **A build asks the shared caches through `bx __go-cache`** (`GOCACHEPROG`) and
+  writes into the tile's own cache alone. One whose helper fails is run again
+  without it, and the log says so.
+- **A tile that has a cache from before is built as before**, with its own caches at
+  their own paths (`modules.json` beside them), until another Go builds: the
+  modules' path is part of what is compiled (`TestSharedGoKeepsAnOldTilesCache`).
+- **A version of SQLite is never removed.** A tile whose go.mod files require
+  SQLite's modules and nothing else has no copies of its own
   (`TestSharedGoOutlivesAVersion`).
 - **Never beside a tile's own build where less than 1.5 GB are free**
   (`sharedaside.go`): a large tile's compiler takes 750 MB by itself. What is
@@ -1123,11 +1081,9 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
 ## Encrypted volumes (`internal/resenc`)
 
 Each filesystem, sqlite and blob resource is a gocryptfs volume, and its
-decrypted view is mounted while somebody has it and for a while after.
-Nothing can ask the kernel whether a view is in use: a sandbox has a bind of
-its own, xbind's unmount succeeds under it, and the volume's next mount has
-to end the gocryptfs that still serves it, in the middle of its writes. So
-there is one rule, and it is for everybody who touches a view:
+decrypted view is mounted while somebody has it and for a while after. Nothing
+can ask the kernel whether a view is in use (the package's comment says why), so
+there is one rule, and it is for everybody who touches one:
 
 - **Who reads or writes a view, or gives it to a sandbox, has it** from
   before it is mounted (`Manager.Use`) until the last process that can reach
@@ -1138,21 +1094,19 @@ there is one rule, and it is for everybody who touches a view:
   the ciphertext) shuts everybody else out (`Manager.Exclude`), and touches
   the ciphertext only when that has answered.
 
-In the broker one function says which volumes a version of a tile gets
-(`volumesOf`, `volumes.go`): its env names their folders, `HoldVolumes` has them
-for the runner and `HoldResourceMount` one for a tile sandbox, and what is bound
-is what these answer. A blob request has its volume until its answer is out
-(`blobVolume`). Whether a tile may start (`holdReasonOf`) is asked at every
-request, so it only answers: a mount, a wait or a look into a view there would
-stand in the way of all of them. A change of how volumes are mounted
-(`cap:containers`) stops whoever has them the old way and starts the backends
-again (`volumemode.go`).
-
 Somebody who breaks it shows up later, at a tile that loses its writes. That
 is why xbind says it as soon as it can be seen: an error in the log, "a volume
 that was unmounted is still in use by somebody xbind doesn't count", with the
 processes' names, and `Manager.Lost` counts them. It is 0 at the end of every
 test.
+
+Which volumes a version of a tile gets is said in one place (`volumesOf` in the
+broker's `volumes.go`). A version has them from before the one it replaces is
+touched until its last process is gone (`internal/runner/volumes.go`), a tile
+sandbox does the same (`internal/tilesbx`), and a blob request has its volume
+until its answer is out (`blobVolume`). Whether a tile may start (`holdReasonOf`)
+is asked at every request, so it only answers: a mount, a wait or a look into a
+view there would stand in the way of all of them.
 
 **In tests**, `internal/resenc/resenctest` stands in for gocryptfs and FUSE:
 the Manager is the real one, a view is a plain folder that is there while its
@@ -1163,23 +1117,71 @@ under its view, plain files where a view was. `Manager.OnStep` forces an order
 of events. No script that "mounts" by exiting 0: a view that isn't there is no
 view.
 
-The package's own storms run everybody at once, over the stand-in
-(`TestStorm`, `XBIN_STORM_USES=100000` for a long one) and over the real
-program with real sandboxes (`TestRealStorm`, `XBIN_STORM_SECS=90`; it needs
-FUSE, user namespaces and a gocryptfs with our patches, `XBIN_GOCRYPTFS`, and
-skips without). Run both for longer after a change to the package.
+`TestRealStorm` has everybody at once over the real program with real sandboxes.
+It needs FUSE, user namespaces and a gocryptfs with our patches (`XBIN_GOCRYPTFS`),
+and skips without. Run it for longer (`XBIN_STORM_SECS=90`) after a change to the
+package.
 
-**In the runner** (`internal/runner/volumes.go`) a version of a backend has its
-volumes from before the version it replaces is touched until its last process is
-gone, and lets them go before anybody hears of its end: who waits for that wants
-them. Its binds are made from what it has and from nothing else. A tile sandbox
-does the same (`internal/tilesbx`, `heldVolumes`). A version whose views went all
-the same is replaced by the reaper's next round (`replaceBlind`), and one that the
-kernel doesn't let go is waited for ten seconds after it was killed (`killWait`),
-by nobody longer. `TestVolumesInAStorm` starts
-and ends the versions of a tile and of three people in no order, all at once, and
-fails when a view goes from under one or when a VM shares files with another
-version.
+### Who waits for whom around a tile's data
+
+A backup, a reset, a restore, a seed, an offload, a delete, a seal, a start, a
+stop, a person's upload and a download can all want the same data at the same
+moment. Whoever adds one of them, or a wait to one, keeps to this.
+
+**The order**, from the outside in. Nobody who has one of these waits for one
+above it:
+
+1. the tile's lock in the deployments plane (`tileLocks`). An act on data takes
+   none.
+2. the tile's backup lock: `holdBackups` for a backup, `takeBackups` for an act
+   that removes what a backup reads. (A restore of a whole tile takes none: its
+   flag keeps new backups away, and the volumes tell it of one under way.)
+3. the act's flag (`holdNS`, `holdScopeForDelete`). It is no lock: who comes from
+   here on is refused, or waits a while and is told to come again.
+4. the stops of backends and tile sandboxes. No lock of the runner's is held
+   while somebody is waited for, and a version lets its volumes go before
+   anybody hears of its end (`instance.over`).
+5. the write gate (`gates`): no write by the API is under way.
+6. the volumes (`Use`, `Exclude`). A volume's `work` before the manager's own
+   `mu`, and nobody has the `work` of two.
+7. the locks of tables in memory (`nsTable.mu`, `holders`, the registry's, the
+   runner's `partAdmission.mu`, then a state's, then its own). Nothing that can
+   take long is done under one of these: no file of a tile, no child process,
+   nobody's connection. One lock for the whole workspace that is held over a
+   file is a queue of all tiles as soon as the drive is slow. (Where this isn't
+   so yet: what a pinned tile declares is asked under some of them, and that
+   unpacks its checkpoint if its tree is gone from `.xbin/deploy`; the records of
+   people and the list of backup keys are each read and written under one lock.)
+
+**Each wait has an end.** Who is waited for may be stuck in the kernel, or be a
+laptop that was closed in the middle of an upload.
+
+| who waits | for | how long | and then |
+|---|---|---|---|
+| an act | a backup, an upload, a download | `actWait` 10 s | it is cut off, and gets `cutWait` 10 s; then the act is refused with 409, and nothing was touched |
+| a write by the API | an act that has the gate | `nsWriteWait` 30 s | 503 with `Retry-After` |
+| a start | somebody who has the volume in the other mode | `modeWait` 10 s | it can't have it now, and is tried again |
+| whoever wants a volume | its mount | `mountLimit` 60 s, `mendLimit` 2 min more after a power cut | the mount is ended; `workWait` 90 s for who only stands behind it |
+| a stop | the backend | `stopWait` 5 s, `killWait` 10 s | it goes on, and the volumes stay counted |
+| a stop of many sandboxes | one that just starts, or is copied | `endWait` 15 s | its processes are ended, and the stop goes on |
+| a seal | the stops, then a mount under way | `sealStops` 20 s, `sealWait` 10 s | the views are taken from whoever is left |
+| the saves | a sweep of all data | `sweepBeside` 1 s | the sweep goes on beside them |
+| the end of xbind | a sweep | `sweepEnds` 5 s | the next start's sweep goes on |
+
+A sweep (`aSweep`) waits for nobody and cuts nobody off: it comes again. What
+somebody started and must hear of is never cut off without a word: a download
+breaks off instead of ending early, and a cut backup is an error, not a short
+archive.
+
+**When a stop comes in the middle of something**, what it interrupts leaves its
+place in order for the next: a start that was to be tried again is the next
+request's (`leaveRetryLocked`), a deploy that fails gives back what a change had
+asked for meanwhile, and data that is half written says so on the disk before
+the first byte of it is written (`markBusy`).
+
+A test forces the order it is about: a hook or a channel holds one side at the
+point, and the other side has to come through (`TestASealWaitsForNoStuckStop`,
+`TestOneKVFileKeepsNobodyFromTheOthers`). It never sleeps and hopes.
 
 ## Tile deployments (`internal/deployments`, `internal/checkpoint`)
 
@@ -1909,8 +1911,7 @@ older workspace's monolith keeps working while a fresh one gets the split
 How near the server is to its ends (`GET /capacity`) is a block of gauges on
 runtime → resources: `tabs/capacity.js` draws them and asks for them every ten
 seconds, `tabs/capacity-model.js` is their numbers, tones and words without
-lit (`hack/admin-capacity.test.mjs`), and `hack/admin-capacity-page.test.mjs`
-draws them in Chromium at both widths and in both themes.
+lit (`hack/admin-capacity.test.mjs`).
 The active sandboxes chart is one element, `tabs/active-chart.js`
 (`<bx-admin-active>`), on both runtime → resources and runtime →
 sandboxes; the vault page's search is `vault-model.js`. The charts of

@@ -93,7 +93,7 @@ func (b *Broker) apiLifecycleSet(w http.ResponseWriter, r *http.Request) {
 				server.WriteError(w, http.StatusConflict, "restore refused: "+err.Error(), tileNamesDocs)
 				return
 			case err != nil:
-				server.WriteError(w, http.StatusBadGateway, "restore failed: "+err.Error())
+				server.WriteError(w, restoreStatus(err), "restore failed: "+err.Error())
 				return
 			}
 			r.answer(out)

@@ -93,11 +93,11 @@ func getKV(t *testing.T, b *Broker) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kv, err := b.dumpKV(rk, func(key string) { t.Errorf("%s doesn't decrypt", key) })
+	kv, err := b.dumpKV(map[string]resKeys{"state": rk}, func(_, key string) { t.Errorf("%s doesn't decrypt", key) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := base64.StdEncoding.DecodeString(kv["k"])
+	v, _ := base64.StdEncoding.DecodeString(kv["state"]["k"])
 	return string(v)
 }
 

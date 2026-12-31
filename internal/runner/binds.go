@@ -36,10 +36,8 @@ func pathExists(p string) bool { _, err := os.Stat(p); return err == nil }
 //
 // What it refuses fails the start:
 //   - Only XBIN_RES_* count. The run directory and the gateway socket are the
-//     launch spec's own binds. This once bound the directory of EVERY path
-//     under the workspace an env variable held, and where xbind's run
-//     directory is under the workspace (runDirFor's fallback) XBIN_GATEWAY made
-//     that the whole run directory, read-write in every backend (D257).
+//     launch spec's own binds: the folder of the path in XBIN_GATEWAY can be
+//     the whole run directory (runDirFor's fallback, D257).
 //   - A path that hold has nothing for. Whatever the env was made from can
 //     have changed since the volumes were taken: a volume that is bound and
 //     not held is taken from under the backend.

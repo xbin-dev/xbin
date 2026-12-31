@@ -103,59 +103,35 @@ func (cr *cronRunner) removeBackup(comp string) bool {
 	cr.sched.Remove(id)
 	delete(cr.backupEntries, comp)
 	delete(cr.backups, comp)
-	cr.sched.Remove(cr.putOff[comp])
-	delete(cr.putOff, comp)
 	cr.b.scheduledBackupDone(comp, comp, nil) // nobody waits for it any more
 	cr.b.scheduledBackupDone(comp, peopleOf(comp), nil)
 	return true
 }
 
 // backupAgain is after how long a scheduled backup begins again that an act on
-// the data kept from it, or cut off: nobody is there to ask for it.
+// the data kept from it, or cut off: nobody is there to ask for it. After
+// keptAway times that is a failure, which admins hear of, and the schedule's next
+// time is the next try. (A person can reset her own partition every minute.)
 var backupAgain = time.Minute
 
-// keptAway is how often acts may keep it away before that is a failure that
-// admins hear of. A person can reset her own partition every minute.
 const keptAway = 10
 
 // scheduled does the scheduled backup of what of tile, and says how it went.
-func (b *Broker) scheduled(tile, what string, backup func() error) {
-	b.scheduledAgain(tile, what, backup, 1)
-}
-
-// scheduledAgain is scheduled, for the time that try counts.
-func (b *Broker) scheduledAgain(tile, what string, backup func() error, try int) {
-	b.cron.later(what, nil)
-	err := backup()
-	if act := (*deployments.Error)(nil); errors.Is(err, resenc.ErrAct) || errors.Is(err, errScopeHeldForDelete) || errors.As(err, &act) && act.Kind == deployments.KindState {
-		slog.Info("scheduled backup: an act on the data is under way; it is tried again", "of", what, "err", err)
-		b.cron.later(what, func() { b.scheduledAgain(tile, what, backup, try+1) })
-		if try < keptAway {
+// wanted says whether it is still to be done when it is tried again.
+func (b *Broker) scheduled(tile, what string, wanted func() bool, backup func() error) {
+	for try := 1; ; try++ {
+		err := backup()
+		act := (*deployments.Error)(nil)
+		kept := errors.Is(err, resenc.ErrAct) || errors.Is(err, errScopeHeldForDelete) || errors.As(err, &act) && act.Kind == deployments.KindState
+		if !kept || try == keptAway {
+			b.scheduledBackupDone(tile, what, err)
 			return
 		}
+		slog.Info("scheduled backup: an act on the data is under way; it is tried again", "of", what, "err", err)
+		if time.Sleep(backupAgain); b.sweeps.ending.Load() || !wanted() {
+			return // xbind stops, or its schedule is gone
+		}
 	}
-	b.scheduledBackupDone(tile, what, err)
-}
-
-// later has f run after backupAgain, unless xbind stops before, instead of what
-// was to run for key (nil: nothing is).
-func (cr *cronRunner) later(key string, f func()) {
-	cr.mu.Lock()
-	defer cr.mu.Unlock()
-	cr.sched.Remove(cr.putOff[key])
-	if delete(cr.putOff, key); f != nil {
-		cr.putOff[key] = cr.sched.Schedule(once(time.Now().Add(backupAgain)), cron.FuncJob(f))
-	}
-}
-
-// once is the schedule of what comes one time.
-type once time.Time
-
-func (at once) Next(now time.Time) time.Time {
-	if now.Before(time.Time(at)) {
-		return time.Time(at)
-	}
-	return time.Time{}
 }
 
 // runScheduledBackup performs a backup and then prunes to the retention count:
@@ -163,14 +139,20 @@ func (at once) Next(now time.Time) time.Time {
 // sealed workspace's data archives go with the main archives that name
 // them (pruneData). All of it under the tile's backup lock.
 func (b *Broker) runScheduledBackup(s backupSchedule) {
-	if b.offloadedRefusal(s.Component) != nil {
-		return
+	wanted := func() bool {
+		b.cron.mu.Lock()
+		defer b.cron.mu.Unlock()
+		_, ok := b.cron.backups[s.Component]
+		return ok
 	}
-	b.scheduled(s.Component, s.Component, func() error { return b.scheduledBackup(s) })
+	b.scheduled(s.Component, s.Component, wanted, func() error { return b.scheduledBackup(s) })
 }
 
 func (b *Broker) scheduledBackup(s backupSchedule) error {
 	defer b.holdBackups(s.Component)()
+	if b.offloadedRefusal(s.Component) != nil {
+		return nil // (asked under the lock: the offload may be what it waited for)
+	}
 	_, archives, parts, err := b.backupTileWith(s.Component, false)
 	if err = cmpErr(err, context.Cause(b.backupCtx(s.Component))); err != nil {
 		return err
@@ -347,8 +329,11 @@ func (b *Broker) putDeploymentArchives(c *registry.Component, provider string, e
 }
 
 // putDeploymentArchive archives deployment dep's data of root tile c under
-// dep's own key.
+// dep's own key. Its caller has the tile's backup lock.
 func (b *Broker) putDeploymentArchive(c *registry.Component, provider, dep string) (string, error) {
+	if err := b.offloadedRefusal(c.Path); err != nil {
+		return "", err // (as backupTileWith)
+	}
 	declared, err := b.declaredIn(c.Path, dep)
 	if err != nil {
 		slog.Warn("backup: resources left out of a deployment archive", "tile", c.Path, "deployment", dep, "err", err)
@@ -361,19 +346,20 @@ func (b *Broker) putDeploymentArchive(c *registry.Component, provider, dep strin
 	return b.putArchive(provider, archiveKey(c.Path, dep), deploymentSeal(c.Path, dep), func(bw *backup.Writer) error { return b.writeDeploymentArchive(bw, c, dep, data) })
 }
 
-// gateNamespaces has the write gate of every namespace beyond main an offload
-// of comp archives, so no API write lands between its archive and its removal;
-// the caller releases them.
-func (b *Broker) gateNamespaces(comp string) (release func(), err error) {
+// offloadedNS are the data namespaces an offload of comp archives: main's and
+// each other deployment's, of a tile that roots its scope.
+func (b *Broker) offloadedNS(comp string) (ids []nsID) {
 	c, ok := b.Reg.Component(comp)
 	if !ok {
-		return func() {}, nil
+		return nil
 	}
-	var ids []nsID
+	if _, isRoot := b.Reg.Scope(comp); isRoot {
+		ids = append(ids, nsOf(comp, util.MainDeployment))
+	}
 	for _, dep := range b.archivedDeployments(c, true) {
 		ids = append(ids, nsOf(comp, dep))
 	}
-	return b.gates("an offload", ids...)
+	return ids
 }
 
 // dropNamespaceKV removes the kv file of each namespace beyond main an
@@ -563,7 +549,6 @@ func (cr *cronRunner) scheduleDepBackup(tile, dep, schedule string) error {
 		delete(t.entries, key)
 	}
 	if schedule == "" {
-		cr.later(deploymentOf(tile, dep), nil)
 		cr.b.scheduledBackupDone(tile, deploymentOf(tile, dep), nil)
 		return nil
 	}
@@ -604,9 +589,10 @@ func (b *Broker) runDeploymentBackup(tile, dep string) {
 		slog.Warn("scheduled deployment backup: no archiver bound", "tile", tile, "deployment", dep)
 		return
 	}
-	b.scheduled(tile, deploymentOf(tile, dep), func() error {
+	wanted := func() bool { _, ok := b.depBackupSchedule(tile, dep); return ok }
+	b.scheduled(tile, deploymentOf(tile, dep), wanted, func() error {
 		defer b.holdBackups(tile)()
-		if !b.hasDeployment(tile, dep) {
+		if !b.hasDeployment(tile, dep) || b.offloadedRefusal(tile) != nil {
 			return nil // it went meanwhile
 		}
 		_, err := b.putDeploymentArchive(c, provider, dep)

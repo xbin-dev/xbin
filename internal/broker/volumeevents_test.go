@@ -60,23 +60,20 @@ func TestUnreadableFileAlert(t *testing.T) {
 		log       []string // what its lines have
 	}{
 		{"apps~calendar", []resenc.Event{{Kind: "up", Pid: 7}}, "", "", "", nil},
-		{"apps~calendar", lost("db.sqlite", "db.sqlite"), "A file of apps/calendar can't be read: db/db.sqlite." + whole, "apps/calendar", "",
+		{"apps~calendar", lost("db.sqlite", "db.sqlite"), "Files of apps/calendar can't be read: db/db.sqlite." + whole, "apps/calendar", "",
 			[]string{`a file can't be read" of=apps/calendar file=db/db.sqlite block=3`}},
-		{"apps~calendar", lost("b", "a/", "c", "d", "a/", "e"), "5 files of apps/calendar can't be read: db/b, db/a/, db/c, 2 more in xbind's log." + whole, "apps/calendar", "",
-			[]string{"file=db/b", "file=db/a/", "file=db/c", "file=db/d", "file=db/e"}},
-		{"apps~calendar", lost("data/2026/"), "A folder of apps/calendar can't be read: db/data/2026/.", "apps/calendar", "", []string{"db/data/2026/"}},
-		{"apps~calendar", lost("/"), "A folder of apps/calendar can't be read: db/.", "apps/calendar", "", []string{"file=db/ "}},
-		{".deployments/apps~calendar/dev/fs", lost("x"), "A file of apps/calendar's deployment dev can't be read: db/x." + whole, "apps/calendar", "dev", []string{"db/x"}},
-		{"workspace", lost("x\ny\u202e" + strings.Repeat("z", 300)), "A file of the workspace can't be read: db/…" + strings.Repeat("z", 200) + "." + whole, "", "", []string{"the workspace"}},
-		{"workspace", lost("x\ny\u202e\x1b[2J"), "A file of the workspace can't be read: db/x?y??[2J." + whole, "", "", []string{"db/x?y??[2J"}},
-		{partition("main"), lost("her diary.txt"), "A file of apps/calendar's user:ada partition can't be read (resource db)." + whole, "apps/calendar", "", []string{"user:ada"}},
-		{partition("main"), lost("her diary.txt", "her letters/", "her diary.txt"), "2 files of apps/calendar's user:ada partition can't be read (resource db)." + whole, "apps/calendar", "",
+		{"apps~calendar", lost("b", "a/", "c", "d", "a/", "e", "f"), "Files of apps/calendar can't be read: db/b; db/a/; db/c; db/d; db/e; and 1 more." + whole, "apps/calendar", "",
+			[]string{"file=db/b", "file=db/a/", "file=db/c", "file=db/d", "file=db/e", "file=db/f"}},
+		{"apps~calendar", lost("/"), "Files of apps/calendar can't be read: db/." + whole, "apps/calendar", "", []string{"file=db/ "}},
+		{".deployments/apps~calendar/dev/fs", lost("x"), "Files of apps/calendar's deployment dev can't be read: db/x." + whole, "apps/calendar", "dev", []string{"db/x"}},
+		{"workspace", lost("x\ny\u202e" + strings.Repeat("z", 300)), "Files of the workspace can't be read: db/…" + strings.Repeat("z", 200) + "." + whole, "", "", []string{"the workspace"}},
+		{"workspace", lost("x\ny\u202e\x1b[2J"), "Files of the workspace can't be read: db/x?y??[2J." + whole, "", "", []string{"db/x?y??[2J"}},
+		{partition("main"), lost("her diary.txt", "her letters/", "her diary.txt"), "Files of apps/calendar's user:ada partition can't be read (resource db)." + whole, "apps/calendar", "",
 			[]string{"file=db block=3", "file=db block=3"}},
-		{partition("main"), lost("her letters/"), "A folder of apps/calendar's user:ada partition can't be read (resource db).", "apps/calendar", "", []string{"file=db"}},
-		{partition("dev"), lost("her diary.txt"), "A file of apps/calendar's " + ada + " partition in deployment dev can't be read (resource db)." + whole, "apps/calendar", "dev", []string{"file=db"}},
+		{partition("dev"), lost("her diary.txt"), "Files of apps/calendar's " + ada + " partition in deployment dev can't be read (resource db)." + whole, "apps/calendar", "dev", []string{"file=db"}},
 		{partition("main"), []resenc.Event{{Kind: "empty", Path: "her diary.db"}}, "", "", "", []string{"SQLite puts it right"}},
 		// whose it is can't be said: it could be a person's
-		{"apps~gone", lost("her diary.txt"), "A file of apps~gone can't be read (resource db)." + whole, "", "", []string{"of=apps~gone file=db"}},
+		{"apps~gone", lost("her diary.txt"), "Files of apps~gone can't be read (resource db)." + whole, "", "", []string{"of=apps~gone file=db"}},
 		{"apps~calendar", []resenc.Event{{Kind: "empty", Path: "x-journal"}, {Kind: "mended", Path: "x/"}, {Kind: "mended", Path: "x/"}, {Kind: "turned", Path: "y"}, {Kind: "turned"}}, "", "", "",
 			[]string{"SQLite puts it right", "is whole again", "is whole again", `its gocryptfs says: turned" of=apps/calendar file=db/y`, `its gocryptfs says: turned" of=apps/calendar file=db block`}},
 		{"apps~calendar", []resenc.Event{{Kind: "cut", Path: "x-wal", Block: 5}, {Kind: "left", Path: "x-wal"}, {Kind: "left"}, {Kind: "unprotected"}, {Kind: "unprotected", Path: "x-wal"}, {Kind: "full", Path: "notes", Block: 7}}, "", "", "",
@@ -152,19 +149,19 @@ func TestUnreadableFilesHideNoOthers(t *testing.T) {
 	if n := say("workspace", 3*mostTold) + say("workspace", 3*mostTold); n != mostTold {
 		t.Errorf("%d lines in the log for files that can't be read, want %d at most", n, mostTold)
 	}
-	a := want("At least 1000 files of the workspace can't be read: db/f0, db/f1, db/f2, 997 more in xbind's log.")[0]
+	a := want("Files of the workspace can't be read: db/f0; db/f1; db/f2; db/f3; db/f4; and 995 more.")[0]
 	if n := dismiss(a); n != mostTold {
 		t.Errorf("dismissed %d", n)
 	}
 	say("workspace", 3*mostTold) // the same files again
 	want()
 	say("apps~calendar", 2)
-	a = want("2 files of apps/calendar can't be read: db/f0, db/f1.")[0]
+	a = want("Files of apps/calendar can't be read: db/f0; db/f1.")[0]
 	say("apps~calendar", 3) // one more, after somebody has read that
 	if n := dismiss(a); n != 2 {
 		t.Errorf("dismissed %d of the two files that the alert had", n)
 	}
-	want("A file of apps/calendar can't be read: db/f2.")
+	want("Files of apps/calendar can't be read: db/f2.")
 	for i := range mostShown + 5 {
 		say(fmt.Sprintf("apps~x%02d", i), 1)
 	}

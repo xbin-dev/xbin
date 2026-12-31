@@ -23,7 +23,7 @@ package runner
 // more than a read-only view of it. What another Go compiled goes once the new
 // Go's is there. Where a part can't be made (no network for SQLite's sources, no
 // room), and where the operator has set something for Go itself, builds go on
-// with the tile's own caches, as they did before there were any.
+// with the tile's own caches.
 //
 // A tile whose go.mod files require SQLite's modules and nothing else has no
 // copies of them: it counts on these. So sources stay whatever happens to Go,

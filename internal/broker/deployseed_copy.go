@@ -118,8 +118,8 @@ func (b *Broker) seedFiles(ctx context.Context, scope string, r seedRes) (int64,
 	if err != nil || vols == nil {
 		return 0, err
 	}
-	defer vols.release()
-	from, to := vols.from.Dir, vols.to.Dir
+	defer vols.Release()
+	from, to := vols[0].Dir, vols[1].Dir
 	strict, args := "", []string{"rsync", "-aHX", "--no-D", "--numeric-ids"} // no FIFO, socket or device: confine refuses mknod
 	if r.typ == "sqlite" {
 		strict = r.name + ".sqlite"
@@ -128,12 +128,12 @@ func (b *Broker) seedFiles(ctx context.Context, scope string, r seedRes) (int64,
 		}
 	}
 	_, err = seedRun(ctx, confine.Cmd{Argv: append(args, from+"/", to+"/"),
-		Binds: []sandbox.Bind{viewBind(vols.from, true), viewBind(vols.to, false)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true})
+		Binds: []sandbox.Bind{viewBind(vols[0], true), viewBind(vols[1], false)}, Timeout: seedTimeout, MaxOutput: seedListMax, Truncate: true})
 	if code, ok := confine.ExitCode(err); err != nil && (!ok || code != 24) { // 24: files vanished mid-copy
 		return 0, fmt.Errorf("rsync: %w", err)
 	}
 	out, err := seedRun(ctx, confine.Cmd{Argv: []string{"python3", "-I", "-", from, to, strict},
-		Binds: []sandbox.Bind{viewBind(vols.from, false), viewBind(vols.to, false)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: seedReportMax})
+		Binds: []sandbox.Bind{viewBind(vols[0], false), viewBind(vols[1], false)}, Stdin: strings.NewReader(seedPy), Timeout: seedTimeout, MaxOutput: seedReportMax})
 	if err != nil {
 		return 0, fmt.Errorf("sqlite backup: %w", err)
 	}
@@ -153,7 +153,7 @@ func (b *Broker) seedFiles(ctx context.Context, scope string, r seedRes) (int64,
 				"resource", r.name, "file", db.Rel, "err", db.Error)
 		}
 	}
-	if err := vols.check(); err != nil {
+	if err := vols.Err(); err != nil {
 		return 0, err
 	}
 	n, _ := dirUsage(b.resenc.CipherDir(r.to.DirKey, r.to.Name)) // cipher dirs are xbind's own
@@ -166,21 +166,13 @@ func viewBind(h *resenc.Held, ro bool) sandbox.Bind {
 	return sandbox.Bind{Src: h.Dir, Dst: h.Dir, RO: ro, Dev: h.Device()} // bind-ok: a resource's mount under .xbin/resenc: entries xbind made, which no backend has the parent of
 }
 
-// seedPair is the two volumes a resource is copied between through their
-// views, held and mounted from before the first step of the copy to its end.
-type seedPair struct{ from, to *resenc.Held }
-
-func (p *seedPair) release() { p.from.Release(); p.to.Release() }
-
-// check is why the copy doesn't count: a view went away in the middle, which
-// ends a walk of it early and without an error (a seal, a gocryptfs that
-// died).
-func (p *seedPair) check() error { return cmp.Or(p.from.Err(), p.to.Err()) }
-
-// seedVolumes has r's volume in the primary's namespace and a fresh one in
-// the target's; nil when the primary's was never written, and then the target
-// starts empty and nothing is made.
-func (b *Broker) seedVolumes(scope string, r seedRes) (*seedPair, error) {
+// seedVolumes has the two volumes that a resource is copied between through
+// their views, the primary's and a fresh one in the target's namespace, from
+// before the first step of the copy to its end; none when the primary's was
+// never written, and then the target starts empty and nothing is made. The copy
+// counts only if both are there after it (Holds.Err): one that goes away in the
+// middle ends a walk of it early and without an error.
+func (b *Broker) seedVolumes(scope string, r seedRes) (resenc.Holds, error) {
 	if b.resenc == nil {
 		return nil, nil
 	}
@@ -196,7 +188,7 @@ func (b *Broker) seedVolumes(scope string, r seedRes) (*seedPair, error) {
 		from.Release()
 		return nil, fmt.Errorf("the new volume of %s didn't mount: %w", r.name, err)
 	}
-	return &seedPair{from, to}, nil
+	return resenc.Holds{from, to}, nil
 }
 
 func (b *Broker) seedVolume(k resKeys, scope, typ string) (*resenc.Held, error) {
@@ -306,13 +298,13 @@ func (b *Broker) seedBlob(ctx context.Context, scope string, r seedRes) (int64, 
 	if err != nil || vols == nil {
 		return 0, err
 	}
-	defer vols.release()
-	from, err := openTop(vols.from)
+	defer vols.Release()
+	from, err := openTop(vols[0])
 	if err != nil {
 		return 0, err
 	}
 	defer from.Close()
-	root, err := vols.to.Root() // everything is written beneath it: once its view is gone, by a path it would land on the disk in plain
+	root, err := vols[1].Root() // everything is written beneath it: once its view is gone, by a path it would land on the disk in plain
 	if err != nil {
 		return 0, err
 	}
@@ -338,7 +330,7 @@ func (b *Broker) seedBlob(ctx context.Context, scope string, r seedRes) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	copied, err := openTop(vols.to)
+	copied, err := openTop(vols[1])
 	if err != nil {
 		return 0, err
 	}
@@ -353,7 +345,7 @@ func (b *Broker) seedBlob(ctx context.Context, scope string, r seedRes) (int64, 
 		}
 		return err
 	})
-	if err = cmp.Or(err, vols.check()); err != nil || got != files {
+	if err = cmp.Or(err, vols.Err()); err != nil || got != files {
 		return 0, cmp.Or(err, fmt.Errorf("verifying: copied %d files (%d bytes), the copy holds %d (%d bytes)", files[0], files[1], got[0], got[1]))
 	}
 	n, _ := dirUsage(b.resenc.CipherDir(r.to.DirKey, r.to.Name)) // cipher dirs are xbind's own

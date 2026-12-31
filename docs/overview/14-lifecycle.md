@@ -183,35 +183,23 @@ the disable-first offload gate above ensures — while a backup of a live,
 mid-write component is best-effort (the design record lists a checkpoint
 driver as a drop-in hardening).
 
-**A backup has all of the data, or it isn't stored.** Every volume of the
-scope is mounted before the first byte is sent. One that can't be mounted
-fails the backup, and the error names it (it used to be left out, and the
-backup said ok). A volume that was never written is left out, and so is one
-whose resource the tile no longer declares: that is the way out where an old
-volume that nothing opens any more fails every backup (take the resource out
-of `scope.json`). A backup that finds the data being reset, restored or
-seeded is refused (409), and one that is under way is cut off when such an
-act has waited ten seconds for it; a scheduled one begins again when the act
-is over. When a scheduled backup fails, admins see an alert until one works
-(`/alerts` kind `backup-failed`), and also when such acts have kept one away for
-ten minutes.
+**A backup has all of the data, or it isn't stored.** Where a volume can't be
+mounted it fails and names it ([backups.md](/docs/protocol/backups.md), `POST
+/backup`, has the rules). The way out for an old volume that nothing opens any
+more is to take its resource out of `scope.json`. A backup is refused while the
+data is being reset, restored or seeded, and one that is under way gives way to
+such an act after ten seconds. When a scheduled one fails, admins see an alert
+until one works.
 
 **A damaged block doesn't end the backups.** A power failure can leave a block
-of a file (4,096 bytes) that doesn't decrypt any more, and a folder that can't
-be listed. The archive goes on, with zeros in that block's place (and without
-a kv value that doesn't decrypt), and says what it lacks: in the backup's
-answer (`unreadable`: file and block, for a person's partition the resource
-alone), in its last member (`data/unreadable.json`), in the lists of versions
-(*incomplete*), and when it, or a single file of it, is restored. While all
-the backups that retention keeps lack something, it also keeps the newest one
-that has everything. Take the file from there (`bx restore <tile> --file
-data/sqlite/db/db.sqlite --version <v>`), put it in the damaged one's place,
-and the next backup is whole.
-
-The same goes for data that a restore, a reset or a seed has left **partial**,
-because it failed or xbind was stopped in the middle of it. It is backed up as it
-is, and *incomplete*, so the last whole backup stays however many nights go by.
-Restore that one, and the next backup is whole.
+of a file (4,096 bytes) that doesn't decrypt any more. The archive goes on, with
+zeros in its place, and is *incomplete*: the backup's answer, the lists of
+versions and a restore say what it lacks. So is one of data that a restore, a
+reset or a seed has left **partial**, because it failed or xbind was stopped in
+the middle of it. While all the backups that retention keeps lack something, it
+also keeps the newest one that has everything. Take the file from there (`bx
+restore <tile> --file data/sqlite/db/db.sqlite --version <v>`) and put it in the
+damaged one's place, or restore that backup, and the next one is whole.
 
 ## Sealed archives
 

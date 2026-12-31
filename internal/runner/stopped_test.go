@@ -81,6 +81,41 @@ func TestStoppedOnItsWay(t *testing.T) {
 	})
 }
 
+// A new version that is stopped before it listens and can't be ended (killWait)
+// doesn't keep its tile: its build waited for its end for good, and so did every
+// request after it.
+func TestStoppedOnItsWayAndStuck(t *testing.T) {
+	g := newTogRig(t, "a")
+	healthy, stop, stuck := g.r.engine.healthy, g.r.engine.stop, (*instance)(nil)
+	g.r.engine.healthy = func(c *registry.Component, inst *instance) error {
+		if err := healthy(c, inst); !inst.killed.Load() {
+			return err
+		}
+		return errors.New("it never listened")
+	}
+	reached, open := g.park("health a")
+	first := make(chan string, 1)
+	go func() { first <- g.ask("a") }()
+	reached()
+	g.r.engine.stop = func(inst *instance, _ time.Duration) { inst.killed.Store(true); stuck = inst }
+	g.r.StopAsked("apps/a", "main")
+	open()
+	select {
+	case got := <-first:
+		if !strings.Contains(got, "stopped meanwhile") {
+			t.Errorf("the request that asked for it is answered %s", got)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("its build waits for its end")
+	}
+	g.r.engine.stop = stop
+	if got := g.ask("a"); got != "g2" {
+		t.Errorf("the next request is answered %s", got)
+	}
+	stop(stuck, 0)
+	settle(t, g.r, g.f)
+}
+
 // A save's rebuild follows what runs. One that waits for the build before it,
 // or that looks once more after its own, doesn't start again what was stopped
 // meanwhile; the next request does. (Stopped by an admin, a tile that was just
@@ -236,5 +271,19 @@ func TestAStopEndsAnOldFailure(t *testing.T) {
 	r.Stop("apps/x")
 	if got := answer(r.Ensure(t.Context(), c)); got != "g3" {
 		t.Errorf("the next request is answered %s", got)
+	}
+
+	// One that is to stay up has no next request: an unseal wakes it.
+	c.Manifest.AlwaysOn = true
+	saved(t, r, c)
+	f.failNext("health", "apps/x", "main", 1)
+	r.Changed(c)
+	settle(t, r, f)
+	r.Stop("apps/x")
+	r.WakeAlwaysOn()
+	for end := time.Now().Add(time.Minute); statusOf(r, "apps/x") != "healthy g5"; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("nobody starts it: %s", statusOf(r, "apps/x"))
+		}
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,8 +59,9 @@ func has(t *testing.T, b *Broker, who string, k resKeys, scope, typ string) *res
 // a file in each volume of both; every volume is closed.
 type actFx struct {
 	*seedFx
-	k    *resenctest.Kernel
-	arch *memArchiver
+	k     *resenctest.Kernel
+	arch  *memArchiver
+	reads atomic.Bool // a download of dataServer's has its volume
 }
 
 var calVolumes = map[string]string{"files": "filesystem", "db": "sqlite", "pics": "blob"}
@@ -971,5 +973,27 @@ func TestASealUnderABlobSeed(t *testing.T) {
 	}
 	if exists(view) {
 		t.Errorf("where the view was lies in plain: %q", filesIn(t, view))
+	}
+}
+
+// All kv resources of an archive are as they were at one moment: one look into
+// their file, however many there are. A tile that has kv alone holds nothing that
+// an act would wait for.
+func TestAnArchiveHasAllKVOfOneMoment(t *testing.T) {
+	f := newActFx(t)
+	ks := map[string]resKeys{}
+	for _, name := range []string{"events", "more", "yet-more"} {
+		ks[name] = f.key(util.MainDeployment, name)
+	}
+	f.putKV(fxCalendar, util.MainDeployment, "events", "k", "v")
+	db, err := f.b.kvDB(ks["events"], false)
+	must(t, err)
+	before := db.Stats()
+	got, err := f.b.dumpKV(ks, func(name, key string) { t.Errorf("%s/%s is left out", name, key) })
+	if now := db.Stats(); err != nil || now.Sub(&before).TxN != 1 {
+		t.Errorf("%d looks at three kv resources (%v), want one", now.Sub(&before).TxN, err)
+	}
+	if len(got) != 3 || got["events"]["k"] != "dg==" {
+		t.Errorf("read %v", got)
 	}
 }

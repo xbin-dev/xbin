@@ -18,19 +18,16 @@ import (
 func TestProbe(t *testing.T) {
 	r := newRig(t)
 	root := filepath.Dir(filepath.Dir(r.MountDir("", "")))
-	for _, single := range []bool{false, true} {
+	for range 2 {
 		var seen resenc.View
 		r.k.Fail = func(v resenc.View) error { seen = v; return nil }
-		if err := r.Probe(single); err != nil || seen.SingleTenant != single || filepath.Dir(seen.Dir) != filepath.Clean(r.MountDir("", "")) {
-			t.Errorf("single-tenant %v: %v, mounted %+v", single, err, seen)
-		}
-		if err := r.Probe(single); err != nil { // and again
-			t.Error(err)
+		if err := r.Probe(); err != nil || filepath.Dir(seen.Dir) != filepath.Clean(r.MountDir("", "")) {
+			t.Errorf("%v, mounted %+v", err, seen)
 		}
 	}
 	no := errors.New("fusermount3: mount failed: Permission denied")
 	r.k.Fail = func(resenc.View) error { return no }
-	if err := r.Probe(false); !errors.Is(err, no) {
+	if err := r.Probe(); !errors.Is(err, no) {
 		t.Errorf("a server that allows no mount: %v", err)
 	}
 	for _, left := range []string{"resenc-probe", "resenc/.probe"} {
@@ -50,11 +47,11 @@ func (r *rig) views(v resenc.Volume, at string) (view func() func() error) {
 	r.use(resenc.Volume{Label: key(v), ScopeKey: v.ScopeKey, Name: v.Name}, "apps/x").Drop()
 	return func() func() error {
 		r.t.Helper()
-		done, err := r.MountView(key(v), r.CipherDir(v.ScopeKey, v.Name), at)
+		h, err := r.MountView(key(v), r.CipherDir(v.ScopeKey, v.Name), at)
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		return done
+		return h.Unmount
 	}
 }
 
@@ -71,8 +68,8 @@ func TestAViewForTwo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done, err := r.MountView(key(files), r.CipherDir(files.ScopeKey, files.Name), at); err == nil {
-		t.Errorf("another volume's view at the same place: %v", done())
+	if h, err := r.MountView(key(files), r.CipherDir(files.ScopeKey, files.Name), at); err == nil {
+		t.Errorf("another volume's view at the same place: %v", h.Unmount())
 	}
 	if err := first(); err != nil || reads.Write() != nil || !r.k.Mounted(at) {
 		t.Errorf("the first one is done, %v: the second one reads %v, mounted %v", err, reads.Write(), r.k.Mounted(at))

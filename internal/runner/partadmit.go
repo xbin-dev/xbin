@@ -74,12 +74,11 @@ type partAdmission struct {
 	bg       int                    // background cold starts in flight
 	mail     map[string][]time.Time // tile → its mail-started cold starts in the last minute
 	hits     map[string]CapHit      // tile → the last time its starts met the caps (PartitionCapHits)
-	takes    map[string]*tileTakes  // tile → what its instances take (partroom.go)
+	takes    map[string]int64       // tile → what one more was last reckoned at (estimate, partroom.go)
 	relieved time.Time              // when somebody was last stopped for want of memory (relieveMemory)
 	memTotal atomic.Int64           // bytes; 0 = MemTotal's (tests set it)
 
-	reading sync.Mutex                         // a look at what the instances take (readTakes); taken before mu
-	read    func(*instance) (n int64, ok bool) // the tests' in place of the leaf or /proc
+	reading sync.Mutex // a look at what the instances take (readTakes); taken before mu
 
 	places map[string]chan struct{} // tile, "" for all: holds one for each instance that is starting (startPlace)
 }
@@ -368,12 +367,12 @@ func (r *Runner) partitionLoad(tile, self string, now time.Time, class StartClas
 	each := map[string]int64{} // tile → what one more takes
 	estimate := func(tile string) int64 {
 		if _, ok := each[tile]; !ok {
-			each[tile] = a.estimate(tile, takes[tile], now)
+			each[tile] = a.estimate(tile, takes[tile])
 		}
 		return each[tile]
 	}
 	l := &partLoad{est: estimate(tile), spare: math.MaxInt64}
-	if l.place = l.est; a.takes[tile] == nil {
+	if l.place = l.est; a.takes[tile] == 0 {
 		l.place = 1 // the estimate is a guess: one goes for one, whatever it took
 	}
 	var coming int64 // what is spoken for and not taken yet

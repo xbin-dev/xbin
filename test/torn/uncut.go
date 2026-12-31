@@ -33,7 +33,7 @@ func (o *options) uncut(times, pairs int) (faults []string, err error) {
 	}
 	var hs []*helper
 	helper := func() (*helper, error) {
-		h, err := startHelper("go")
+		h, err := startHelper()
 		if err == nil {
 			hs = append(hs, h)
 			h.serves(func() *mounted { return m })

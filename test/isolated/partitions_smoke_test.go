@@ -734,15 +734,16 @@ func TestPartitionsSmoke(t *testing.T) {
 		xbindtest.Eventually(t, time.Minute, "the instances are weighed", func() (bool, string) {
 			var l struct {
 				Limits struct {
-					ByMemory                           bool
-					MaxRunning, Running, Fits          int
-					TakesBytes, BudgetBytes, EachBytes int64
+					ByMemory                  bool
+					MaxRunning, Running, Fits int
+					TakesBytes, BudgetBytes   int64
 				}
 			}
 			d.Must(t, "GET", "/api/xbin/partitions?tile="+psTile, nil, 200).Decode(t, &l)
 			m := l.Limits
+			each := m.TakesBytes / int64(max(1, m.Running))
 			return m.ByMemory && m.Running >= 5 && m.MaxRunning == m.Fits && m.Fits >= m.Running && m.BudgetBytes > 0 &&
-				m.EachBytes > beside && m.EachBytes < 96<<20 && m.TakesBytes >= int64(m.Running)*beside, fmt.Sprintf("%+v", m)
+				each > beside && each < 96<<20, fmt.Sprintf("%+v", m)
 		})
 		capacityAgrees(t, d) // the server's own figures (capacity_test.go)
 	})

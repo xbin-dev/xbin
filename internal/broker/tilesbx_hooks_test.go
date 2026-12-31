@@ -147,8 +147,8 @@ func TestBackupCarriesSandboxDefinitions(t *testing.T) {
 		t.Fatalf("the restore's answer: %s", w.Body)
 	}
 	ev := f.events()
-	if len(ev) != 2 || !strings.HasPrefix(ev[0], "stop apps/calendar: its tile was restored") ||
-		ev[1] != `restore apps/calendar {"name":"a","uid":"0123456789ab"},{"name":"b","uid":"ba9876543210"}` {
+	if len(ev) != 3 || !strings.HasPrefix(ev[0], "stop apps/calendar: its tile was restored") || ev[1] != "stopWhere []: its tile's data was restored from a backup: stopped, state kept" ||
+		ev[2] != `restore apps/calendar {"name":"a","uid":"0123456789ab"},{"name":"b","uid":"ba9876543210"}` {
 		t.Fatalf("the restore asked the runtime %q", ev)
 	}
 }
@@ -187,6 +187,7 @@ func TestLifecycleAndTileSandboxes(t *testing.T) {
 	ev := f.events()
 	want := []string{"stop apps/calendar: its tile was offloaded: stopped, state kept",
 		"stop apps/calendar: its tile was restored from a backup: stopped, state kept", // enabling an offloaded tile restores it
+		"stopWhere []: its tile's data was restored from a backup: stopped, state kept",
 		"stop apps/calendar: its tile was disabled: stopped, state kept",
 		"stop apps/calendar: its tile was hidden: stopped, state kept"}
 	if strings.Join(ev, "\n") != strings.Join(want, "\n") {

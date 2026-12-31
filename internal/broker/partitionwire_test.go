@@ -11,7 +11,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
-	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/util"
 )
@@ -271,7 +270,7 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 			t.Errorf("bind %+v, want %+v at %s", bd, wb, bd.Dst)
 		}
 	}
-	if !resenc.IsMountPoint(own("files")) || !resenc.IsMountPoint(canon("team")) {
-		t.Error("alice's own volume and the shared one aren't mounted views")
+	if up := b.resenc.Mounts(); len(up) != len(want) {
+		t.Errorf("mounted: %v, want alice's own two volumes and the two shared ones", up)
 	}
 }

@@ -63,8 +63,11 @@ func (b *Broker) restore(comp string, r io.Reader, put deploymentRestorer) (back
 // the archive's members has passed — the names claimed — and before
 // anything is written: a refused restore stops nothing (restoreTile stops
 // the live tile's backend and sandboxes there).
-func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymentRestorer, stop func()) (backup.Manifest, error) {
-	m := br.M
+//
+// Data that it writes is main's, and it has that for itself meanwhile
+// (dataComesBack).
+func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymentRestorer, stop func()) (m backup.Manifest, err error) {
+	m = br.M
 	if !b.componentNamed(comp) {
 		// one spelling per component, and for a sealed one a registered
 		// component: "/xbin/x" is neither (sealedguard.go)
@@ -129,11 +132,20 @@ func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymen
 			}
 		}
 	}()
+	dst := &restoreDst{b: b, comp: comp}
+	if withData && (m.Data == nil || data != nil) { // (a split archive whose data is gone leaves the tile's as it is)
+		if dst.data, err = b.dataComesBack(comp); err != nil {
+			return m, err
+		}
+		defer func() { err = dst.data.end(err) }()
+	}
+	defer dst.close()
 	if stop != nil {
 		stop()
 	}
-	dst := &restoreDst{b: b, comp: comp}
-	defer dst.close()
+	if err := dst.data.alone(); err != nil {
+		return m, err
+	}
 
 	for {
 		name, rd, err := br.Next()
@@ -178,6 +190,7 @@ func (b *Broker) restoreFrom(comp string, br, data *backup.Reader, put deploymen
 	if err := dst.finish(); err != nil {
 		return m, err
 	}
+	dst.data.through()
 	// Restore this component's cron jobs.
 	// (a job of another component is never restored from this backup: the
 	// archive's manifest is an archiver's word in a workspace without sealed
@@ -258,6 +271,7 @@ func (d *restoreDst) member(name, scope string, withData bool, br *backup.Reader
 		rel  string
 		err  error
 	)
+	d.data.at(name)
 	switch {
 	case name == backup.KVName:
 		if !withData {
@@ -320,6 +334,7 @@ func cleanRel(name string) string { return path.Clean("/" + name)[1:] }
 type restoreDst struct {
 	b    *Broker
 	comp string
+	data *comingBack // nil: no data comes with it
 	src  *destTree
 	res  map[string]*restoredVolume // held until close
 	// The terminal layer is rebuilt here, then swapped in (finish).

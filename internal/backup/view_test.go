@@ -3,7 +3,6 @@ package backup
 import (
 	"archive/tar"
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -213,13 +212,12 @@ func TestTheListOfWhatCouldNotBeRead(t *testing.T) {
 	}
 }
 
-// Of a view with nothing wrong Damaged visits no file, and it ends when it is
-// told to. (Files with bad blocks need a real one: volumeacts_linux_test.go in
-// internal/broker.)
-func TestNothingIsDamaged(t *testing.T) {
+// Tree has all that a volume's folder has: a folder before what is in it, an
+// empty one too, and a symlink by where it leads, which nothing follows.
+func TestTree(t *testing.T) {
 	dir := t.TempDir()
-	if err := errors.Join(os.Mkdir(filepath.Join(dir, "d"), 0o700), os.WriteFile(filepath.Join(dir, "d", "f"), make([]byte, 3*BlockSize+1), 0o600),
-		os.WriteFile(filepath.Join(dir, "empty"), nil, 0o600)); err != nil {
+	if err := errors.Join(os.MkdirAll(filepath.Join(dir, "d", "empty"), 0o700), os.WriteFile(filepath.Join(dir, "d", "f"), []byte("content"), 0o600),
+		os.Symlink("/etc/passwd", filepath.Join(dir, "d", "link")), syscall.Mkfifo(filepath.Join(dir, "d", "pipe"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	top, err := os.Open(dir)
@@ -227,18 +225,17 @@ func TestNothingIsDamaged(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer top.Close()
-	alive := func() error { return nil }
-	visit := func(rel string, _ *os.File, _ io.Reader) error { t.Errorf("%s is damaged", rel); return nil }
 	var u Unreadable
-	if err := u.Damaged(t.Context(), "p/", top, alive, visit); err != nil || len(u.Parts) != 0 {
-		t.Errorf("a whole view: %v %v", u, err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := top.Seek(0, io.SeekStart); err != nil {
-		t.Fatal(err)
-	}
-	if err := u.Damaged(ctx, "p/", top, alive, visit); !errors.Is(err, context.Canceled) {
-		t.Errorf("after its end was asked for: %v", err)
+	var got []string
+	err = u.Tree("p/", top, func() error { return nil }, func(rel string, fi os.FileInfo, r io.Reader, target string) error {
+		body := []byte(target)
+		if fi.Mode().IsRegular() {
+			body, _ = io.ReadAll(r)
+		}
+		got = append(got, rel+" "+fi.Mode().String()[:1]+" "+string(body))
+		return nil
+	})
+	if want := []string{"d d ", "d/empty d ", "d/f - content", "d/link L /etc/passwd"}; err != nil || len(u.Parts) != 0 || !slices.Equal(got, want) {
+		t.Errorf("%q, %v, lacking %v", got, err, u)
 	}
 }

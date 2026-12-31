@@ -106,8 +106,8 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   workspace elsewhere (the installer's `/opt/xbin/workspace`) every mount
   fails, those components don't start, and xbind logs `resource encryption:
   mount failed … fusermount3: mount failed: Permission denied` followed by
-  the fix. It logs it when the vault is unsealed, where it tries one mount of
-  its own. The system installer adds the rule for you (D110,
+  the fix, which the admins' alert has too. The system installer adds the rule
+  for you (D110,
   [operations](/docs/overview/15-operations.md)); by hand, as root, for a
   workspace at `/srv/ws`:
 
@@ -613,7 +613,8 @@ own, so testing against it never touches what everyone else sees.
   requests answer 503 with `Retry-After`, the deployments using it don't
   start, and another such act answers 409. One cut short leaves the data
   partial, and its deployments refuse to start (`<act> of <scope> for <name>
-  failed at <step>: reset or seed again`) until a reset or a new seed. The
+  failed at <step>: reset or seed again`; after a restore: `restore it again, or
+  reset or seed it`) until one of those is done. The
   state shows as `original` (`main`, untouched), `empty`, `seeded`,
   `restored` or `partial`.
 - **Removal.** Removing a deployment deletes its data only with the scope's

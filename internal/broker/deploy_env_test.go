@@ -707,19 +707,6 @@ func nsFakeVolumes(t *testing.T, b *Broker) (log func() string) {
 	}
 }
 
-// nsForget removes a volume, as if it had never been used.
-func nsForget(t *testing.T, b *Broker, dirKey, name string) {
-	t.Helper()
-	done, err := b.resenc.Exclude([]string{dirKey + "/" + name}, "the test", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer done()
-	if err := os.RemoveAll(b.resenc.CipherDir(dirKey, name)); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // nsKV calls a kv handler as p on rest ("res:<scope>/<name>/<key>").
 func nsKV(t *testing.T, b *Broker, method string, p auth.Principal, rest, body string) (int, string) {
 	t.Helper()

@@ -131,10 +131,8 @@ POST   /backup                     admin. body {component} — build a self-
                                    so noted: "<tile>: part of the data, which
                                    was left partial" (name: data/).
                                    A damaged file is an alert of its volume
-                                   (unreadable-file), whoever tried to read
-                                   it; a kv value is one of the backup
-                                   (backup-incomplete), until an archive of
-                                   the same data is whole
+                                   as well (unreadable-file), whoever tried
+                                   to read it
 GET    /backups?component=…         admin. the archiver's version list passed
                                    through: {versions:[{version,time,size,
                                    incomplete?}]}. incomplete: true on one
@@ -166,7 +164,17 @@ POST   /restore                    admin. body {component, version?, file?,
                                    no single file of one is ever served.
                                    No file → restore the whole version (stops the
                                    component, replaces its data/source from the
-                                   archive; version defaults to latest). With file
+                                   archive; version defaults to latest). While
+                                   main's data is written, whoever else has it
+                                   waits, as for POST /deployments/restore: the
+                                   scope's other tiles and the sandboxes that
+                                   have it stop, its kv and blob requests answer
+                                   503 with Retry-After, and 409 says who
+                                   doesn't let go of it, with nothing written.
+                                   One that fails in the middle, or that xbind is
+                                   stopped in, leaves the data partial: an alert
+                                   says so (partial-data), and the way out is to
+                                   restore it again. With file
                                    → stream one member back (recover without a full
                                    rollback): xbind fetches the version and
                                    extracts it itself (data/… of a split
@@ -236,8 +244,8 @@ POST   /backup-schedule            admin. body {component, schedule, retention} 
                                    one works or the schedule goes. One that
                                    comes during a reset, a restore or a seed
                                    of the data, or is cut off by one, begins
-                                   again a minute later, and is such an
-                                   alert from the tenth time on. An
+                                   again a minute later; after ten times it
+                                   is such an alert, until the next run. An
                                    offloaded tile is passed over.
                                    A sealed workspace's data archives go with
                                    the main archives that name them: each run

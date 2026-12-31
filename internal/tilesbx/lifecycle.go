@@ -20,6 +20,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/harness"
 	"github.com/xbin-dev/xbin/internal/limits"
+	"github.com/xbin-dev/xbin/internal/resenc"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/agentcore"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
@@ -51,7 +52,7 @@ type run struct {
 	pol      sandbox.EgressPolicy
 	ops      *modeOps
 	mounts   []runMount    // its res mounts as bound: re-checked when the tile's hold on them changes (§5)
-	vols     heldVolumes   // …and the volumes behind them, until its last process is gone
+	vols     resenc.Holds  // …and the volumes behind them, until its last process is gone
 	release  func()        // the book (reserve)
 	modeUndo func()        // what the mode's spec took (a VM reservation)
 	hold     *harness.Hold // the coding agents' releases it was shown at its start (D339; nil: none)
@@ -194,7 +195,7 @@ func (m *Manager) teardown(r *run) {
 			oom = m.leafOOMKills(r.leaf)
 			m.cg.Remove(r.leaf)
 		}
-		r.vols.release()
+		r.vols.Release()
 		r.release()
 		if unlist != nil {
 			unlist()
@@ -448,7 +449,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	if err != nil {
 		return err
 	}
-	undo = append(undo, vols.release)
+	undo = append(undo, vols.Release)
 	// the coding agents' managed releases (D339): the store, read-only — after
 	// the definition's mounts (resMounts counts those by index) — and, for
 	// its commands, the releases its pinned base doesn't carry, held until
@@ -508,7 +509,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	go m.watch(r)
 	const unmounted = "a resource it mounts was unmounted while it started: "
 	fail := func(what string, err error) error {
-		gone := r.vols.err() // (asked before its end lets them go)
+		gone := r.vols.Err() // (asked before its end lets them go)
 		select {
 		case <-r.exited: // it ended on its own: its exit (and its log) say why
 		default:
@@ -518,7 +519,9 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 			}
 			m.end(r, msg)
 		}
-		<-r.done
+		if err := m.ended(r); err != nil {
+			return err
+		}
 		m.mu.Lock()
 		detail, ask := b.detail, b.stopAsk
 		m.mu.Unlock()
@@ -586,7 +589,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	m.mu.Unlock()
 	if !on {
 		m.end(r, why+": stopped, state kept")
-		<-r.done
+		_ = m.ended(r)
 		return &Error{Refusal: RefUnavailable, Msg: why, RetryAfter: time.Minute}
 	}
 	// Nor if the vault was sealed since its mounts were resolved: the seal
@@ -595,15 +598,15 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	// seal found it, and stops it after this flight.)
 	if len(r.mounts) > 0 && m.deps.Vault != nil && m.deps.Vault.Sealed() {
 		m.end(r, "the vault was sealed: stopped, state kept — start it again once the vault is unsealed")
-		<-r.done
+		_ = m.ended(r)
 		return &Error{Refusal: RefUnavailable, Msg: "the vault was sealed while it started: its resources can't be mounted until it is unsealed", RetryAfter: 30 * time.Second}
 	}
 	// Nor if a volume went otherwise (its gocryptfs died; a seal that is over
 	// already, after which it could have bound the view somebody else had
 	// mounted since, in another mode): by now its binds are made.
-	if err := r.vols.err(); err != nil {
+	if err := r.vols.Err(); err != nil {
 		m.end(r, "a resource it mounts was unmounted as it started: stopped, state kept — start it again")
-		<-r.done
+		_ = m.ended(r)
 		return &Error{Refusal: RefUnavailable, Msg: unmounted + err.Error(), RetryAfter: 5 * time.Second}
 	}
 	// Nor if a mount was narrowed since it was resolved (a res: grant
@@ -614,7 +617,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	if len(r.mounts) > 0 {
 		if why := m.mountsNarrowed(r); why != "" {
 			m.end(r, why)
-			<-r.done
+			_ = m.ended(r)
 			return refuse(RefInvalid, "a mount changed while it started: %s", why)
 		}
 	}
@@ -625,7 +628,7 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	if ops.check != nil {
 		if err := ops.check(m); err != nil {
 			m.end(r, err.Error()+": stopped, state kept")
-			<-r.done
+			_ = m.ended(r)
 			return err
 		}
 	}

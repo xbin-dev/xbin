@@ -140,7 +140,7 @@ func (r *Runner) wake(c *registry.Component, dep string) {
 	down := true
 	if s != nil {
 		s.mu.Lock()
-		down = s.cur == nil && !s.building && s.lastErr == nil
+		down = s.cur == nil && !s.building && s.errLocked() == nil
 		s.mu.Unlock()
 	}
 	if down {

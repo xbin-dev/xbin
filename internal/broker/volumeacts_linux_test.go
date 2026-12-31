@@ -5,6 +5,8 @@ package broker
 // say so, and have everything else byte for byte.
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -155,9 +157,6 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 	if ms[len(ms)-1].name != backup.UnreadableName || members[backup.KVName] == "" {
 		t.Errorf("its last member is %s", ms[len(ms)-1].name)
 	}
-	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 0 { // the file's own alert is of kind unreadable-file
-		t.Errorf("alerts: %q", got)
-	}
 	if !strings.Contains(log.String(), lacks) {
 		t.Errorf("the log: %s", log)
 	}
@@ -184,7 +183,7 @@ func TestABackupGoesPastWhatCannotBeRead(t *testing.T) {
 }
 
 // Of a person's volume the admin hears which resource, never which file: in the
-// answer, the alert and the log. She does, when she restores it.
+// answer and the log. She does, when she restores it.
 func TestAPersonsFileIsHersToKnow(t *testing.T) {
 	quickActs(t)
 	f := newPartBk(t)
@@ -200,7 +199,7 @@ func TestAPersonsFileIsHersToKnow(t *testing.T) {
 	want := fillAndDamage(t, b, k, pbTile)
 	log := logged(t)
 	out := f.backup()
-	told := fmt.Sprint(out, alertsOf(t, b, "backup-incomplete"), log)
+	told := fmt.Sprint(out, log)
 	if !strings.Contains(fmt.Sprint(out["unreadable"]), "apps/pk's user:alice partition: a file in files; a folder in files") {
 		t.Errorf("the backup answers %v", out)
 	}
@@ -233,10 +232,10 @@ func TestAPersonsFileIsHersToKnow(t *testing.T) {
 	}
 }
 
-// The archive of a deleted tile may be the last that is made of its data. tar
-// gives a file up at its first bad block: that file comes a second time, whole
-// but for the block. The last entry says what is missing, and the README names
-// the volume that nothing opens any more.
+// The archive of a deleted tile may be the last that is made of its data. A file
+// with a bad block is whole in it but for the block, and links and empty folders
+// are there. The last entry says what is missing, and the README names the volume
+// that nothing opens any more.
 func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	quickActs(t)
 	f := newWipeFx(t)
@@ -248,10 +247,14 @@ func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	must(t, os.RemoveAll(f.b.resenc.CipherDir(k.DirKey, k.Name))) // the fixture's, which nothing opens
 	h := has(t, f.b, "the test", k, delTile, "filesystem")
 	if err := unix.Mknod(filepath.Join(h.Dir, "a program's socket"), unix.S_IFSOCK|0o600, 0); err != nil {
-		t.Logf("no socket in the volume: %v", err) // (tar says that it passes it over)
+		t.Logf("no socket in the volume: %v", err) // (it is passed over)
 	}
+	links := filepath.Join(h.Dir, "links")
+	must(t, errors.Join(os.MkdirAll(filepath.Join(links, "empty"), 0o750), os.WriteFile(filepath.Join(links, "a"), []byte("twice"), 0o640),
+		os.Link(filepath.Join(links, "a"), filepath.Join(links, "b")), os.Symlink("../a", filepath.Join(links, "c"))))
 	h.Release()
 	want := fillAndDamage(t, f.b, k, delTile)
+	want["links/a"] = "twice"
 	code, out := f.delete(f.admin(), `{"tile":"`+delTile+`","confirm":"`+delTile+`"}`)
 	if code != 200 {
 		t.Fatal(code, out)
@@ -279,7 +282,22 @@ func TestTheArchiveOfADeletedTileGoesPastWhatCannotBeRead(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("the download: %d %s", w.Code, w.Body)
 	}
-	names, files := untar(t, w.Body)
+	raw := w.Body.Bytes()
+	names, files := untar(t, bytes.NewReader(raw))
+	entries := map[string]string{} // name → each time it comes: what it is, its mode, where it leads
+	for tr := tar.NewReader(bytes.NewReader(raw)); ; {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		entries[h.Name] += fmt.Sprintf("%c%o%s;", h.Typeflag, h.Mode, h.Linkname)
+	}
+	for name, want := range map[string]string{"": "5700;", "mail/box": "0644;", "links/": "5750;", "links/empty/": "5750;", "links/a": "0640;",
+		"links/b": "1640data/files/files/links/a;", "links/c": "2777../a;", "a program's socket": ""} {
+		if got := entries["data/files/files/"+name]; got != want {
+			t.Errorf("%q is in the archive as %q, want %q", name, got, want)
+		}
+	}
 	if got := under(files, "data/files/files/"); !maps.Equal(got, want) {
 		t.Errorf("it unpacks to %d files, want %d; the damaged one as it should be: %v", len(got), len(want), got["mail/box"] == want["mail/box"])
 	}

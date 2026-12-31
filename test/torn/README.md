@@ -40,7 +40,6 @@ It is a module of its own (`GOWORK=off`). From the repository's root:
 | `make torn TORN='-state /some/folder/017-small-WAL-FULL-4096'` | one kept state again, with all there is to say about it |
 | `make torn TORN='-only "^small, WAL FULL 4096" -calls'` | the recording itself, call by call |
 | `make torn TORN='-full -plain'` | the control: the same power cuts without any encryption |
-| `make torn TORN='-sqlite python'` | SQLite's C library (python3's) in place of the Go one our tiles use |
 | `make torn TORN=-single-tenant` | the volumes of tiles that run containers, which are mounted with `-xbin-single-tenant` |
 
 The program is `XBIN_GOCRYPTFS`, else `bin/gocryptfs` (`-gocryptfs` with
@@ -176,7 +175,7 @@ each may hold; `workloads.go` what the databases go through; `session.go` a
 workload while it is recorded; `judge.go` one state opened; `blocks.go` which
 blocks can't be read, and the same state without encryption; `others.go` files
 beside the databases; `program.go` gocryptfs as xbind starts it; `sqlserve.go`,
-`sqlserve.py`, `helper.go` SQLite in a process of its own; `apart.go` the
+`helper.go` SQLite in a process of its own; `apart.go` the
 namespaces; `run.go`, `report.go`, `keep.go`, `main.go` the run and its answer;
 `uncut.go` file work without a cut; `wrongcure.go` two cures that are known to
 be wrong, to see that they are found.

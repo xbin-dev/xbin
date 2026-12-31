@@ -64,7 +64,7 @@ func (p goListed) files() []string {
 type buildReads map[string]bool
 
 // readsMax bounds how much is written down of one build. A tile past it
-// builds at every start, as all did.
+// builds at every start.
 const readsMax = 20000
 
 func (b buildReads) add(there bool, paths ...string) {

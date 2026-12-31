@@ -96,8 +96,7 @@ func TestRetentionKeepsTheLastWholeBackup(t *testing.T) {
 }
 
 // What an archive lacks is in the backup's answer until one under the same key
-// is whole. A file of a volume is no alert here, for it has its own, whoever
-// tried to read it; a kv value is one. A person's names no file and no key.
+// is whole. A person's names no file and no key.
 func TestWhatABackupLacksIsTold(t *testing.T) {
 	f := sealFx(t)
 	b := f.b
@@ -110,27 +109,21 @@ func TestWhatABackupLacksIsTold(t *testing.T) {
 	if got := b.lacking(bkTile); !slices.Equal(got, []string{"apps/cal: files/mail/inbox.db, block 17"}) {
 		t.Errorf("the answer says %q", got)
 	}
-	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 0 {
-		t.Errorf("alerts about a file: %q", got)
-	}
 	lost.Lacks(backup.KVPrefix + "events/letters")
 	b.noteArchived("apps/archiver", dataSeal(bkTile), key, "v003", lost)
-	want := []string{"apps/cal: The last backup of apps/cal isn't whole. This can't be read: events/letters. The newest whole one is kept."}
-	if got := alertsOf(t, b, "backup-incomplete"); !slices.Equal(got, want) {
-		t.Errorf("alerts %q, want %q", got, want)
-	}
 	alice := archivedPartition{pkey: "p123", user: "alice"}
 	b.noteArchived("apps/archiver", partitionSeal(bkTile, alice), partitionArchiveKey(bkTile, "", "p123"), "v004", lost)
-	if got := strings.Join(alertsOf(t, b, "backup-incomplete"), "\n"); !strings.Contains(got, "The last backup of apps/cal's user:alice partition isn't whole. This can't be read: a value in events.") {
-		t.Errorf("of a person's: %s", got)
+	hers := []string{"apps/cal's user:alice partition: a file in files; a value in events"}
+	if got := b.lacking(bkTile); !slices.Equal(got, []string{"apps/cal: files/mail/inbox.db, block 17; events/letters", hers[0]}) {
+		t.Errorf("with hers the answer says %q", got)
 	}
-	if got := b.lacking(bkTile, partitionArchiveKey(bkTile, "", "p123")); !slices.Equal(got, []string{"apps/cal's user:alice partition: a file in files; a value in events"}) {
+	if got := b.lacking(bkTile, partitionArchiveKey(bkTile, "", "p123")); !slices.Equal(got, hers) {
 		t.Errorf("of a person's the answer says %q", got)
 	}
 	if _, err := b.doBackup(bkTile); err != nil { // everything of the tile's can be read again
 		t.Fatal(err)
 	}
-	if got := alertsOf(t, b, "backup-incomplete"); len(got) != 1 || !strings.Contains(got[0], "alice") {
+	if got := b.lacking(bkTile); !slices.Equal(got, hers) {
 		t.Errorf("after a whole backup of the tile: %q", got)
 	}
 }
@@ -309,7 +302,7 @@ func TestAnUndecodableValueIsLeftOut(t *testing.T) {
 		}
 	}
 	f.b.barrier.Seal()
-	if _, err := f.b.dumpKV(f.key("dev", "events"), func(key string) { t.Errorf("sealed: %s is left out", key) }); err == nil {
+	if _, err := f.b.dumpKV(map[string]resKeys{"events": f.key("dev", "events")}, func(_, key string) { t.Errorf("sealed: %s is left out", key) }); err == nil {
 		t.Error("sealed: no error")
 	}
 }

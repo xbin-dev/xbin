@@ -712,7 +712,7 @@ func (r *Runner) notTogether(s *state, inst *instance, release func(), why error
 		return why
 	case why == errStopping, errors.Is(why, errStoppedWait): // who stops the others stops it (StopAll, stopState)
 		if inst != nil && inst.waitCh != nil {
-			<-inst.waitCh
+			r.stopGen(inst, stopWait) // (waits as he does, and no longer: the next build of s, and every request that asks for it, waits for this one)
 		}
 		return why
 	}

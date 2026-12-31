@@ -11,8 +11,9 @@ package runner
 // one: the code the record names, its build, its launch spec. The timer is
 // the alwaysOn backoff's mechanism (a one-shot AfterFunc per deployment,
 // event-driven, nothing polls), on the engine's seam so the tests fire it.
-// A save, a grant, a deploy or restart and a healthy start end the series
-// (resetRetry); a stop and xbind's shutdown cancel the pending one. People's
+// A save, a grant, a deploy or restart and a healthy start end the series; a
+// stop and a hold cancel the pending one, and what was left of the series is
+// the next request's (leaveRetryLocked). Xbind's shutdown cancels it, too. People's
 // partitions are not timed: their next request already tries again
 // (sticky, partstop.go).
 //
@@ -173,13 +174,21 @@ func (r *Runner) retryStart(s *state, epoch int) {
 		s.mu.Unlock()
 		return
 	}
-	s.retry.due, s.retry.stop = time.Time{}, nil
 	s.mu.Unlock()
 	c, ok := r.Reg.Component(s.comp)
-	if !ok || !c.HasBackend() || !waits && !r.shouldRun(s.comp, s.dep) || r.live.isStopping() {
-		r.resetRetry(s)
+	may := ok && c.HasBackend() && (waits || r.shouldRun(s.comp, s.dep)) && !r.live.isStopping() // (not under s.mu)
+	s.mu.Lock()
+	if s.retry.epoch != epoch {
+		s.mu.Unlock()
 		return
 	}
+	if !may {
+		leaveRetryLocked(s)
+		s.mu.Unlock()
+		return
+	}
+	s.retry.due, s.retry.stop = time.Time{}, nil
+	s.mu.Unlock()
 	if waits {
 		if err := r.stillWaits(c, s); err != nil {
 			r.startEnded(s, err, epoch)
@@ -211,14 +220,19 @@ func (r *Runner) startNext(c *registry.Component, s *state) {
 	_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: s's own (the primary's included)
 }
 
-// resetRetry ends s's series: the pending retry, if any, never starts, and
-// the next failure begins a new one.
-func (r *Runner) resetRetry(s *state) {
-	s.mu.Lock()
+// leaveRetryLocked ends s's series with a try pending: s was stopped, or may not
+// run now, and no timer starts it then. But the failure is no answer for good
+// either, for xbind had not given up: the next request tries, and whoever wakes
+// what is to stay up. The caller holds s.mu.
+func leaveRetryLocked(s *state) {
+	if !s.retry.due.IsZero() && !s.building {
+		s.dirty = true
+	}
 	resetRetryLocked(s)
-	s.mu.Unlock()
 }
 
+// resetRetryLocked ends s's series: the pending retry, if any, never starts, and
+// the next failure begins a new one. The caller holds s.mu.
 func resetRetryLocked(s *state) {
 	if s.retry.stop != nil {
 		s.retry.stop()

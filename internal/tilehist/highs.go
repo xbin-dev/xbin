@@ -2,10 +2,10 @@ package tilehist
 
 // highs.go: how near the whole server came to its ends, a day at a time
 // (GET /capacity, docs/protocol/runtime.md). For each of a few figures
-// (people's instances, backends, volumes, FUSE mounts, requests a minute,
-// the backends' memory) the highest value of each day and when it was, and
-// for what is counted instead (how often there was no room) the day's sum:
-// thirty days, today included, a day being one on this machine's clock.
+// (people's instances, volumes, FUSE mounts, requests a minute, the backends'
+// memory) the highest value of each day and when it was, and for what is
+// counted instead (how often there was no room) the day's sum: thirty days,
+// today included, a day being one on this machine's clock.
 //
 // Nothing here samples: whoever has a number notes it (NoteHigh, AddCount;
 // internal/boot capacity.go), and one that isn't higher than the day's costs
@@ -37,17 +37,6 @@ const (
 type Peak struct {
 	V  int64 `json:"v"`
 	At int64 `json:"at"`
-}
-
-// HighRange is one figure today and over the days kept.
-type HighRange struct{ Today, Days30 Peak }
-
-// HighsView is what Highs answers. A figure that was never above zero isn't
-// in it.
-type HighsView struct {
-	Since int64 // unix: when the first day there is one of began; 0: there is none
-	High  map[string]HighRange
-	Count map[string]HighRange
 }
 
 type highDay struct {
@@ -129,42 +118,29 @@ func passed(now time.Time) func(highDay) bool {
 	return func(d highDay) bool { return d.Day < first || d.Day > last }
 }
 
-// Highs reads every figure's highs and counts.
-func (s *Store) Highs() HighsView {
+// Highs is each figure's highest value in the days kept, and each count's sum.
+// A figure that was never above zero isn't among them.
+func (s *Store) Highs() (high, count map[string]Peak) {
 	h := &s.highs
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s.loadHighsLocked()
-	now := s.clock.Now()
-	today, gone := now.Local().Format(dayFmt), passed(now)
-	v := HighsView{High: map[string]HighRange{}, Count: map[string]HighRange{}}
+	gone := passed(s.clock.Now())
+	high, count = map[string]Peak{}, map[string]Peak{}
 	for _, d := range h.days {
 		if gone(d) {
 			continue
 		}
-		if t, err := time.ParseInLocation(dayFmt, d.Day, time.Local); err == nil && (v.Since == 0 || t.Unix() < v.Since) {
-			v.Since = t.Unix()
-		}
 		for f, p := range d.High {
-			r := v.High[f]
-			if d.Day == today {
-				r.Today = p
+			if h := high[f]; p.V > h.V || p.V == h.V && p.At < h.At {
+				high[f] = p
 			}
-			if p.V > r.Days30.V || p.V == r.Days30.V && p.At < r.Days30.At {
-				r.Days30 = p
-			}
-			v.High[f] = r
 		}
 		for f, p := range d.Count {
-			r := v.Count[f]
-			if d.Day == today {
-				r.Today = p
-			}
-			r.Days30 = Peak{r.Days30.V + p.V, max(r.Days30.At, p.At)}
-			v.Count[f] = r
+			count[f] = Peak{count[f].V + p.V, max(count[f].At, p.At)}
 		}
 	}
-	return v
+	return high, count
 }
 
 // loadHighsLocked reads the file the first time (highs.mu held). One this

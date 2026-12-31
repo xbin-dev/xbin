@@ -139,14 +139,10 @@ type PartitionHooks struct {
 	// serves it, which counts as the partition's (partroom.go). Asked once for
 	// each generation. nil: none.
 	PartitionVolumes func(c *registry.Component, dep string) int
-	// PartitionTurnedAway is told that nothing of partition part of
-	// deployment dep of tile runs, and that it was xbind's doing: admission
-	// turned a cold start away — refused past the caps, or a background start
-	// deferred — or its instance was stopped to make room. ShouldRunPartition's
-	// encryption check mounted the person's volumes for that start, or they
-	// served that instance: the data plane lets them go idle at once instead
-	// of keeping them mounted for the idle unmount's hour (I2). Called
-	// outside every runner lock. nil: they idle out as usual.
+	// PartitionTurnedAway is told that nothing of partition part of deployment
+	// dep of tile runs because there was no room for it: a start was refused or
+	// put off, or its instance was stopped. Its volumes go then without waiting
+	// for their time (I2). Called outside every runner lock. nil: they wait.
 	PartitionTurnedAway func(tile, dep, part string)
 }
 

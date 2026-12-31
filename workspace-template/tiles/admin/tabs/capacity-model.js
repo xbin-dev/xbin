@@ -7,8 +7,7 @@
 // limit as its end. What has no limit has an open end, a little past that
 // mark. Two share their limit with others: the volumes with other programs'
 // FUSE mounts, the backends' memory with everything else on the server;
-// theirs is the pale part, and it counts for the tone. The backends that run
-// are no gauge: the active sandboxes right below have them.
+// theirs is the pale part, and it counts for the tone.
 import { bytes } from '../native/model.js';
 
 // from 80 % on it is near, and at the end a start fails any moment
@@ -18,9 +17,8 @@ const DAY = 86400;
 const count = (n) => Math.round(n || 0).toLocaleString('en-US');
 const toneOf = (share) => (share >= END ? 'bad' : share >= NEAR ? 'warn' : '');
 const share = (n, of) => Math.max(0, Math.min(1, (n || 0) / of));
-// a time beside a high: the day too, when it isn't today
-const at = (t, today) => (t ? new Date(t * 1000).toLocaleString('en-US', today ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
-  : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '');
+// a time beside a high
+const at = (t) => (t ? new Date(t * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '');
 
 // [id, label, how its numbers are written, what the words don't say]
 const GAUGES = [
@@ -34,27 +32,25 @@ const GAUGES = [
 
 // gauges(cap): a gauge a figure this xbind sent, in their order: {id, label,
 // title, now, of ('' without a limit), fill, rest (the pale part), mark (null:
-// nothing yet), open (no limit), tone, markTone, highs: [{words, title}],
+// nothing yet), open (no limit), tone, markTone, high: {words, title},
 // hits: {words, title, tone} | null, aria}. Every share is 0 to 1.
 export function gauges(cap) {
-  const days = Math.min(30, Math.floor((cap?.at - cap?.since) / DAY) + 1) || 1; // the highs cover so many, today included
   return GAUGES.filter((g) => cap?.[g.id]).map((g) => {
     const f = cap[g.id], l = g.limit?.(cap) ?? f;
-    const limit = l.limit || 0, high = f.days30?.high || 0, today = f.today?.high || 0;
+    const limit = l.limit || 0, high = f.days30?.high || 0;
     const taken = g.id === 'memory' ? Math.max(f.inUse || 0, f.now) : l.now || 0; // of the limit, whoever takes it
     const end = limit || Math.max(high, f.now, 1) / NEAR;
     const fill = share(f.now, end), rest = limit ? Math.max(0, share(taken, end) - fill) : 0;
-    const highs = [{ words: `${g.num(today)} today`, title: at(f.today?.at, true) }];
-    if (days > 1) highs.push({ words: `${g.num(high)} in ${days} d`, title: at(f.days30?.at) });
-    const hits = f.capsHit?.days30 ? { words: `no room ${count(f.capsHit.days30)}×`, tone: f.capsHit.today ? 'warn' : '',
-      title: `starts refused or put off, and quiet instances stopped for somebody's start or for memory; ${count(f.capsHit.today)} today, the last ${at(f.capsHit.at)}` } : null;
+    const most = { words: `${g.num(high)} in 30 d`, title: at(f.days30?.at) };
+    const hits = f.capsHit?.days30 ? { words: `no room ${count(f.capsHit.days30)}×`, tone: cap.at - f.capsHit.at < DAY ? 'warn' : '',
+      title: `starts refused or put off, and quiet instances stopped for somebody's start or for memory; the last ${at(f.capsHit.at)}` } : null;
     return {
       id: g.id, label: g.label, title: g.title?.(cap, g.id === 'volumes' ? Math.max(0, taken - f.now) : 0) || '',
       now: g.num(f.now), of: limit ? g.num(limit) : '',
       fill, rest, mark: high ? share(high, end) : null, open: !limit,
       tone: limit ? toneOf(taken / limit) : '', markTone: limit && high ? toneOf(high / limit) : '',
-      highs, hits,
-      aria: [`${g.num(f.now)}${limit ? ` of ${g.num(limit)}` : ''}`, ...highs.map((h) => h.words), hits?.words].filter(Boolean).join(', '),
+      high: most, hits,
+      aria: [`${g.num(f.now)}${limit ? ` of ${g.num(limit)}` : ''}`, most.words, hits?.words].filter(Boolean).join(', '),
     };
   });
 }

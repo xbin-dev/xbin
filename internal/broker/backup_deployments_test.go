@@ -942,6 +942,7 @@ func TestDeploymentArchiveNoFollow(t *testing.T) {
 	}
 
 	// the restore replaces the volume
+	usedAs(t, b, k, bkTile, "filesystem")
 	if err := os.WriteFile(filepath.Join(mount, "new.txt"), []byte("n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
