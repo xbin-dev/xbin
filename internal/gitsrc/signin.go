@@ -85,6 +85,7 @@ type Auth struct {
 	Ref               // what a sentence may name
 	secret     []byte // the token, or the private key (OpenSSH's own file format)
 	knownHosts []byte // ssh: the host keys the sign-in trusts, known_hosts lines
+	keyOrder   string // ssh: which of them this run asks for first (hostKeyOrder), "" for ssh's own order
 }
 
 // Ref is a sign-in as a sentence or an answer names it: never its secret.
@@ -195,8 +196,9 @@ func needsSignIn(rawURL string) *NeedsSignIn {
 // signInRun is a failed run's error that had a sign-in: unreachable()
 // says it was refused, naming it, never its secret.
 type signInRun struct {
-	err error
-	ref Ref
+	err      error
+	ref      Ref
+	keyOrder string // the run's (Auth)
 }
 
 func (e *signInRun) Error() string { return e.err.Error() }
@@ -252,7 +254,7 @@ func (r *Remote) signIn(ctx context.Context, rawURL string) (*Auth, error) {
 // attach gives c (whose argv's -c pairs end at at) the credential of a. →
 // what to do once the run is over: remove the key directory, zero the
 // secret.
-func (r *Remote) attach(ctx context.Context, c *confine.Cmd, at int, a *Auth, plan dialPlan, rawURL string) (done func(), err error) {
+func (r *Remote) attach(c *confine.Cmd, at int, a *Auth, plan dialPlan, rawURL string) (done func(), err error) {
 	network := plan.net
 	var extra []string
 	done = a.wipe
@@ -276,7 +278,7 @@ func (r *Remote) attach(ctx context.Context, c *confine.Cmd, at int, a *Auth, pl
 			in = keyMount
 		}
 		pinAddr, alias, _ := plan.sshPin(rawURL) // the address judged, the host keys under the host's name (pins.go)
-		extra = []string{"-c", "core.sshCommand=" + sshCommand(filepath.Join(in, "key"), filepath.Join(in, "known_hosts"), pinAddr, alias, r.hostKeyOrder(ctx, a.knownHosts))}
+		extra = []string{"-c", "core.sshCommand=" + sshCommand(filepath.Join(in, "key"), filepath.Join(in, "known_hosts"), pinAddr, alias, a.keyOrder)}
 	default:
 		a.wipe()
 		return nil, fmt.Errorf("gitsrc: a sign-in of kind %q", a.Kind)
