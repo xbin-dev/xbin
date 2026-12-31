@@ -1,10 +1,33 @@
 package broker
 
+// Acts that need a tile's volumes for themselves, and archives (volumeacts.go,
+// backup_data.go), over resenctest's stand-in for gocryptfs. It fails the test
+// itself when something happens to a volume that never may: a view taken from
+// under who has it, a ciphertext taken away under its view, plain files where
+// a view was. The same on the real program: volumeacts_linux_test.go.
+
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/internal/deployments"
+	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/resenc"
+	"github.com/xbin-dev/xbin/internal/resenc/resenctest"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // quickActs has acts wait for who has a volume for a moment only.
@@ -32,4 +55,555 @@ func has(t *testing.T, b *Broker, who string, k resKeys, scope, typ string) *res
 		t.Fatal(err)
 	}
 	return h
+}
+
+// actFx is a seedFx whose apps/calendar has an archiver, dev beside main, and
+// a file in each volume of both; every volume is closed.
+type actFx struct {
+	*seedFx
+	k    *resenctest.Kernel
+	arch *memArchiver
+}
+
+var calVolumes = map[string]string{"files": "filesystem", "db": "sqlite", "pics": "blob"}
+
+func newActFx(t *testing.T) *actFx {
+	t.Helper()
+	quickActs(t)
+	noRemount(t)
+	b, plane := newNSBroker(t)
+	f := &actFx{seedFx: &seedFx{nsFx: &nsFx{t: t, b: b, root: b.Reg.Root}, plane: plane}, arch: &memArchiver{keys: map[string][]memVersion{}, unseal: unsealWith(b)}}
+	f.k = fakeVolumes(t, b, b.barrier.DeriveKey)
+	if err := b.UnsealOrInit("namespace-pass"); err != nil {
+		t.Fatal(err)
+	}
+	b.ProxyHandler = f.arch
+	if err := b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+		ws.Bindings = map[string]map[string]registry.Binding{"*": {archiveSlot: {{Ref: "apps/archiver"}}}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plane.set(t, b, fxCalendar, util.MainDeployment, map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
+	prevFree, prevRun, prevWrap := seedDiskFree, seedRun, seedRewrap
+	seedDiskFree = func(string) (int64, int64) { return 900 << 30, 1000 << 30 }
+	seedRewrap = func(_ *Broker, cipher, _, _ string) error { // the stand-in's conf opens with any password then
+		return os.WriteFile(filepath.Join(cipher, "gocryptfs.conf"), []byte(`{"Creator":"resenctest"}`), 0o600)
+	}
+	t.Cleanup(func() { seedDiskFree, seedRun, seedRewrap = prevFree, prevRun, prevWrap })
+	for _, dep := range []string{util.MainDeployment, "dev"} {
+		for name := range calVolumes {
+			f.put(dep, name, map[string]string{"a.txt": dep + "'s " + name, "sub/b.txt": "more of " + dep + "'s " + name})
+		}
+	}
+	f.closeAll()
+	t.Cleanup(func() {
+		if left := b.resenc.Holders(); len(left) > 0 {
+			t.Errorf("volumes nobody let go: %v", left)
+		}
+	})
+	return f
+}
+
+func (f *actFx) key(dep, name string) resKeys { return f.keys(fxCalendar, dep, name) }
+
+// has is has for a volume of apps/calendar.
+func (f *actFx) has(who, dep, name string) *resenc.Held {
+	f.t.Helper()
+	return has(f.t, f.b, who, f.key(dep, name), fxCalendar, calVolumes[name])
+}
+
+// put writes files into a volume, as its backend does.
+func (f *actFx) put(dep, name string, files map[string]string) {
+	f.t.Helper()
+	h := f.has("the test", dep, name)
+	defer h.Release()
+	nsWrite(f.t, h.Dir, files)
+}
+
+// files is what a volume holds ("" for one that was never made).
+func (f *actFx) files(dep, name string) string {
+	f.t.Helper()
+	if made, err := f.b.resenc.Made(f.key(dep, name).DirKey, name); err != nil || !made {
+		return ""
+	}
+	h := f.has("the test", dep, name)
+	defer h.Release()
+	return filesIn(f.t, h.Dir)
+}
+
+// filesIn lists the files beneath dir with what is in them.
+func filesIn(t *testing.T, dir string) string {
+	t.Helper()
+	got := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, rerr := os.ReadFile(p)
+			rel, _ := filepath.Rel(dir, p)
+			got[rel], err = string(b), rerr
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, rel := range slices.Sorted(maps.Keys(got)) {
+		out = append(out, rel+"="+got[rel])
+	}
+	return strings.Join(out, ", ")
+}
+
+// full is what newActFx puts into a volume.
+func full(dep, name string) string {
+	return fmt.Sprintf("a.txt=%s's %s, sub/b.txt=more of %s's %s", dep, name, dep, name)
+}
+
+// closeAll closes every volume nobody has.
+func (f *actFx) closeAll() { f.b.resenc.CloseIdle(time.Now().Add(24 * time.Hour)) }
+
+// inArchive is what the newest archive under key holds of resource name, as
+// files says it.
+func (f *actFx) inArchive(key, name string) string {
+	f.t.Helper()
+	_, ms := f.arch.latest(f.t, key)
+	prefix := map[string]string{"filesystem": "data/fs/", "sqlite": "data/sqlite/", "blob": "data/blob/"}[calVolumes[name]] + name + "/"
+	var out []string
+	for _, m := range ms {
+		if rel, ok := strings.CutPrefix(m.name, prefix); ok {
+			out = append(out, rel+"="+string(m.body))
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, ", ")
+}
+
+// covers "a backup of a tile whose volumes are closed holds its files": main's,
+// sealed and plain, and a deployment's. What was mounted for the archive alone
+// is closed at once; what somebody has stays with him.
+func TestAnArchiveHoldsClosedVolumes(t *testing.T) {
+	f := newActFx(t)
+	mainKey, devKey := dataArchiveKey(fxCalendar), archiveKey(fxCalendar, "dev")
+	if _, err := f.b.doBackup(fxCalendar); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
+		t.Fatal(err)
+	}
+	for name := range calVolumes {
+		for dep, key := range map[string]string{"main": mainKey, "dev": devKey} {
+			if got := f.inArchive(key, name); got != full(dep, name) {
+				t.Errorf("the archive of %s's %s holds %q, want %q", dep, name, got, full(dep, name))
+			}
+		}
+	}
+	if up := f.b.resenc.Mounts(); len(up) > 0 {
+		t.Errorf("left mounted for nobody: %v", up)
+	}
+	backend := f.has("apps/calendar", "main", "files")
+	defer backend.Release()
+	bind, err := f.k.Bind(backend.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bind.Close()
+	if _, err := f.b.doBackup(fxCalendar); err != nil {
+		t.Fatal(err)
+	}
+	if up := f.b.resenc.Mounts(); len(up) != 1 || up[0].Name != "files" || bind.Write() != nil {
+		t.Errorf("after a backup beside its backend %v are mounted, and it writes: %v", up, bind.Write())
+	}
+}
+
+// covers "one that can't be mounted is an error, and nothing is sent": whatever
+// the archive, and also where it can't be told whether there is a volume at
+// all. The words name the tile and the resource, and no path of the server.
+func TestAnArchiveNeedsAllItsVolumes(t *testing.T) {
+	for _, why := range []string{"it can't be mounted", "its key is gone", "its folder can't be read"} {
+		for _, dep := range []string{"main", "dev"} {
+			t.Run(why+", "+dep, func(t *testing.T) {
+				f := newActFx(t)
+				k := f.key(dep, "db")
+				cipher := f.b.resenc.CipherDir(k.DirKey, k.Name)
+				says := "can't be mounted to be archived: "
+				switch why {
+				case "it can't be mounted":
+					f.k.Fail = func(v resenc.View) error {
+						if v.Cipher == cipher {
+							return errors.New("fusermount3: no permission: " + cipher)
+						}
+						return nil
+					}
+					says += "gocryptfs mount " + k.FSLabel + ": fusermount3: no permission: data/resources-enc/"
+				case "its key is gone":
+					if err := os.Rename(filepath.Join(cipher, "gocryptfs.conf"), filepath.Join(f.root, "kept.conf")); err != nil {
+						t.Fatal(err)
+					}
+					says += "data/resources-enc/" + k.volume() + " holds files but no gocryptfs.conf"
+				case "its folder can't be read":
+					if os.Getuid() == 0 {
+						t.Skip("root reads every folder")
+					}
+					if err := os.Chmod(cipher, 0); err != nil {
+						t.Fatal(err)
+					}
+					defer os.Chmod(cipher, 0o700)
+				}
+				var err error
+				whose := "apps/calendar's db "
+				if dep == "main" {
+					_, err = f.b.doBackup(fxCalendar)
+				} else {
+					whose = "db of apps/calendar's deployment dev "
+					_, err = f.b.BackupDeploymentData(fxCalendar, dep, false)
+				}
+				if err == nil || !strings.HasPrefix(err.Error(), whose+says) || strings.Contains(err.Error(), f.root) {
+					t.Errorf("the backup says %v, want %q", err, whose+says)
+				}
+				if len(f.arch.puts) > 0 {
+					t.Errorf("sent all the same: %v", f.arch.puts)
+				}
+			})
+		}
+	}
+}
+
+// slowArchiver is an archiver that has read n bytes of an upload when it calls
+// at, and goes on when that returns.
+type slowArchiver struct {
+	*memArchiver
+	n  int64
+	at func()
+}
+
+func (a *slowArchiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut && a.at != nil {
+		var head bytes.Buffer
+		_, _ = io.CopyN(&head, r.Body, a.n)
+		a.at()
+		a.at = nil
+		r.Body = io.NopCloser(io.MultiReader(&head, r.Body))
+	}
+	a.memArchiver.ServeHTTP(w, r)
+}
+
+// covers "the walk counts only if the same mount is there after it": a view
+// that goes away in the middle ends the walk of it early, and without an
+// error. The archiver here doesn't notice that its upload was cut: what it
+// keeps of it is deleted again.
+func TestAnArchiveWhoseViewGoesAway(t *testing.T) {
+	for how, gone := range map[string]func(f *actFx){
+		"the vault is sealed": func(f *actFx) {
+			f.k.Sealing(true)
+			if err := f.b.resenc.UnmountAll(); err != nil {
+				f.t.Error(err)
+			}
+		},
+		"its gocryptfs dies": func(f *actFx) { f.k.Die(f.b.resMount(f.key("dev", "files"), false)) },
+	} {
+		t.Run(how, func(t *testing.T) {
+			f := newActFx(t)
+			f.put("dev", "files", map[string]string{"0-large": strings.Repeat("x", 1<<20)})
+			f.b.ProxyHandler = &slowArchiver{f.arch, 300 << 10, func() { gone(f) }} // in the middle of it
+			v, err := f.b.BackupDeploymentData(fxCalendar, "dev", false)
+			if err == nil || !strings.Contains(err.Error(), "files of apps/calendar's deployment dev: ") {
+				t.Errorf("the backup answers %+v, %v", v, err)
+			}
+			if kept := f.arch.versions(archiveKey(fxCalendar, "dev")); len(kept) > 0 {
+				t.Errorf("the archiver keeps a cut archive: %v", kept)
+			}
+		})
+	}
+}
+
+// covers "a seed with a request that comes after the stop": a stopped copy of a
+// container store has both volumes for itself. Who was let in between the stop
+// and the copy keeps his view, and the seed says who it is before it touches
+// anything; who comes during the copy is refused.
+func TestAStoppedSeedIsAlone(t *testing.T) {
+	containers := func(f *actFx) {
+		if err := f.b.Reg.MutateWorkspace(func(ws *registry.WorkspaceManifest) {
+			ws.Grants = append(ws.Grants, registry.Grant{From: fxCalendar, Target: ContainersCap, Role: "use"})
+		}); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	seed := func(f *actFx, stop func(tile, dep string)) nsMeta {
+		f.t.Helper()
+		req := seedReq(fxCalendar, "dev")
+		req.Stop = true
+		facts, err := f.b.SeedDeploymentData(deployPerson(f.t, f.b, fxAdmin), req, allow, stop)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		<-facts.Done
+		return f.meta(fxCalendar, "dev")
+	}
+	t.Run("during the copy", func(t *testing.T) {
+		needTools(t)
+		f := newActFx(t)
+		containers(f)
+		var late []string
+		run := seedRun
+		seedRun = func(ctx context.Context, c confine.Cmd) (confine.Result, error) {
+			if c.Argv[0] == "cp" {
+				for _, dep := range []string{"main", "dev"} {
+					_, err := f.b.mountVolume(f.key(dep, "files"), fxCalendar, "filesystem") // another tile of the scope starts
+					late = append(late, fmt.Sprint(dep, " ", errors.Is(err, resenc.ErrAct)))
+				}
+			}
+			return run(ctx, c)
+		}
+		if m := seed(f, f.stop); m.State != nsSeeded || m.Consistency != "stopped" {
+			t.Fatalf("the seed: %+v", m)
+		}
+		if want := []string{"main true", "dev true"}; !slices.Equal(late, want) {
+			t.Errorf("a start during the copy was refused: %v, want %v", late, want)
+		}
+		if got := f.files("dev", "files"); got != full("main", "files") {
+			t.Errorf("dev's copy holds %q", got)
+		}
+		if got := f.files("main", "files"); got != full("main", "files") {
+			t.Errorf("main's files after it: %q", got)
+		}
+	})
+	t.Run("between the stop and the copy", func(t *testing.T) {
+		f := newActFx(t)
+		containers(f)
+		var nested *resenc.Held
+		var bind *resenctest.Bind
+		m := seed(f, func(tile, dep string) {
+			if dep == "main" && nested == nil {
+				nested = f.has("apps/calendar/nested", "main", "files")
+				var err error
+				if bind, err = f.k.Bind(nested.Dir); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+		if m.State != nsPartial || m.Step != "stopping main" || !strings.Contains(m.Error, "apps/calendar's files is in use by apps/calendar/nested, so nothing was changed") {
+			t.Errorf("the seed: %+v", m)
+		}
+		if err := bind.Write(); err != nil {
+			t.Errorf("the tile that came between lost its view: %v", err)
+		}
+		bind.Close()
+		nested.Release()
+		if got := f.files("dev", "files"); got != full("dev", "files") {
+			t.Errorf("dev's files after a seed that touched nothing: %q", got)
+		}
+	})
+}
+
+// sandboxes is a stand-in for tile sandboxes with a volume mounted: a stop ends
+// those that listen to it.
+type sandboxes struct {
+	fakeTileSbx
+	ends map[string]func() // by name
+}
+
+func (s *sandboxes) StopWhere(pred func(TileSandbox) bool, why string) {
+	s.fakeTileSbx.StopWhere(pred, why)
+	for _, sb := range s.running {
+		if end := s.ends[sb.Name]; end != nil && pred(sb) {
+			end()
+		}
+	}
+}
+
+// covers "a reset under a tile sandbox": those that have main's data mounted
+// are stopped, state kept, before it goes. One that doesn't end is named, and
+// nothing is removed under it. The same for a restore into main.
+func TestMainsDataGoesUnderNoSandbox(t *testing.T) {
+	for act, do := range map[string]func(f *actFx) error{
+		"reset": func(f *actFx) error {
+			_, err := f.b.ResetDeploymentData(fxCalendar, "main", "user:ana", false, false, allow, f.stop)
+			return err
+		},
+		"restore": func(f *actFx) error {
+			replace := true
+			_, _, err := f.b.RestoreDeploymentData(fxCalendar, "user:ana", deployments.RestoreRequest{Tile: fxCalendar, Deployment: "main", Into: "main",
+				Replace: &replace, Confirm: deployments.ConfirmEraseData}, allow, f.stop)
+			return err
+		},
+	} {
+		t.Run(act, func(t *testing.T) {
+			f := newActFx(t)
+			f.plane.set(t, f.b, fxCalendar, "dev", map[string]string{util.MainDeployment: "", "dev": nsCheckpoint(t, calDevScope)})
+			if _, err := f.b.doBackup(fxCalendar); err != nil {
+				t.Fatal(err)
+			}
+			f.put("main", "files", map[string]string{"since": "the backup"})
+			before := f.files("main", "files")
+			held := f.has("sandbox s1", "main", "files")
+			bind, err := f.k.Bind(held.Dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			end := func() { bind.Close(); held.Release() }
+			sbx := &sandboxes{fakeTileSbx: fakeTileSbx{running: []TileSandbox{{Tile: fxCalendar, Name: "s1", Res: []string{"res:apps/calendar/files"}},
+				{Tile: fxShop, Name: "s2", Res: []string{"res:apps/shop/orders"}}}}, ends: map[string]func(){}}
+			f.b.SetTileSandboxes(sbx)
+
+			wantErr(t, do(f), http.StatusConflict, "apps/calendar's files is in use by sandbox s1, so nothing was changed. Stop it, or try again when it is done")
+			if err := bind.Write(); err != nil {
+				t.Errorf("the sandbox that didn't end lost its view: %v", err)
+			}
+			if m := f.meta(fxCalendar, "main"); m.State == nsPartial || m.Busy != "" {
+				t.Errorf("main's data after the refusal: %+v", m)
+			}
+			if got := f.files("main", "files"); got != before {
+				t.Errorf("main's files after the refusal: %q", got)
+			}
+
+			sbx.ends["s1"] = end
+			if err := do(f); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{"reset": "", "restore": full("main", "files")}[act]
+			if got := f.files("main", "files"); got != want {
+				t.Errorf("main's files after the %s: %q, want %q", act, got, want)
+			}
+			if log := sbx.events(); len(log) != 2 || !strings.HasPrefix(log[1], "stopWhere [s1]: its tile's data was "+act) || !strings.HasSuffix(log[1], ": stopped, state kept") {
+				t.Errorf("the sandboxes heard %q", log)
+			}
+		})
+	}
+}
+
+// covers "restore with replace": all of the archive's volumes are emptied, or
+// none while somebody has one, and the data isn't partial then.
+func TestARestoreReplacesAllOrNothing(t *testing.T) {
+	f := newActFx(t)
+	if _, err := f.b.BackupDeploymentData(fxCalendar, "dev", false); err != nil {
+		t.Fatal(err)
+	}
+	for name := range calVolumes {
+		f.put("dev", name, map[string]string{"since": "the backup"})
+	}
+	restore := func() error {
+		_, _, err := f.b.RestoreDeploymentData(fxCalendar, "user:ana", restoreReqOf(fxCalendar, "dev"), allow, f.stop)
+		return err
+	}
+	download := f.has("a download", "dev", "pics")
+	wantErr(t, restore(), http.StatusConflict, "pics of apps/calendar's deployment dev is in use by a download, so nothing was changed. Stop it, or try again when it is done")
+	for name := range calVolumes {
+		if got := f.files("dev", name); got != full("dev", name)+", since=the backup" && !strings.HasPrefix(got, "a.txt=dev's "+name+", since=") {
+			t.Errorf("dev's %s after the refusal: %q", name, got)
+		}
+	}
+	if m := f.meta(fxCalendar, "dev"); m.State != "" || m.Busy != "" {
+		t.Errorf("dev's data after the refusal: %+v", m)
+	}
+	download.Release()
+	if err := restore(); err != nil {
+		t.Fatal(err)
+	}
+	for name := range calVolumes {
+		if got := f.files("dev", name); got != full("dev", name) {
+			t.Errorf("dev's %s after the restore: %q", name, got)
+		}
+	}
+	if m := f.meta(fxCalendar, "dev"); m.State != nsRestored {
+		t.Errorf("dev's data after the restore: %+v", m)
+	}
+}
+
+func restoreReqOf(tile, dep string) deployments.RestoreRequest {
+	return deployments.RestoreRequest{Tile: tile, Deployment: dep, Into: dep, Confirm: deployments.ConfirmEraseData}
+}
+
+// covers "a delete while somebody downloads": it is refused, names what it
+// waits for, and everything stands as before; when the download is through the
+// delete goes, and nothing serves the volumes it moved.
+func TestADeleteUnderADownload(t *testing.T) {
+	quickActs(t)
+	noRemount(t)
+	f := newDelFx(t)
+	k := fakeVolumes(t, f.b, func(string) ([]byte, error) { return make([]byte, 32), nil })
+	key, err := f.b.resKeys(resTarget{Scope: delTile, Name: "files"}, util.MainDeployment)
+	must(t, err)
+	download := has(t, f.b, "a download", key, delTile, "filesystem")
+	nsWrite(t, download.Dir, map[string]string{"report.pdf": "a report"})
+	body := `{"tile":"` + delTile + `","confirm":"` + delTile + `"}`
+	code, out := f.delete(f.admin(), body)
+	if want := "apps/x's files is in use by a download, so nothing was changed. Stop it, or try again when it is done"; code != http.StatusConflict || out["error"] != want {
+		t.Fatalf("a delete under a download: %d %v, want 409 %q", code, out, want)
+	}
+	if got := filesIn(t, download.Dir); got != "report.pdf=a report" {
+		t.Errorf("the volume after the refusal: %q", got)
+	}
+	for rel, content := range f.planted {
+		if f.read(rel) != content {
+			t.Errorf("%s isn't what it was", rel)
+		}
+	}
+	if st := f.b.Reg.LifecycleState(delTile); st != registry.StateEnabled {
+		t.Errorf("the tile is %s after a refused delete", st)
+	}
+	download.Release()
+	if code, out = f.delete(f.admin(), body); code != http.StatusOK {
+		t.Fatalf("the delete afterwards: %d %v", code, out)
+	}
+	if k.Serves(f.b.resenc.CipherDir(key.DirKey, key.Name)) || len(f.b.resenc.Mounts()) > 0 {
+		t.Error("the deleted tile's volume is still served")
+	}
+	if h, err := f.b.resenc.Use(resenc.Volume{Label: "x", ScopeKey: key.DirKey, Name: key.Name}, "a new tile", 0, nil); err != nil {
+		t.Errorf("the path isn't free for a new tile: %v", err) // the act's hold went with the act
+	} else {
+		h.Release()
+	}
+}
+
+// A tile whose folder is away for a moment keeps the volumes its backends
+// have: the sweep marks the data and takes nothing from anybody.
+func TestASweepLeavesAVolumeSomebodyHas(t *testing.T) {
+	f := newActFx(t)
+	backend := f.has("apps/calendar of dev", "dev", "files")
+	defer backend.Release()
+	bind, err := f.k.Bind(backend.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bind.Close()
+	f.plane.set(t, f.b, fxCalendar, "main", map[string]string{util.MainDeployment: ""}) // dev isn't claimed any more
+	f.b.SweepNamespaces()
+	if m := f.meta(fxCalendar, "dev"); m.Orphaned == "" {
+		t.Fatalf("premise: dev's data isn't marked: %+v", m)
+	}
+	if err := bind.Write(); err != nil || !f.k.Mounted(backend.Dir) {
+		t.Errorf("the sweep took dev's view from its backend (%v)", err)
+	}
+	// past the grace: nothing is deleted under who has it, and nobody waits
+	f.setMeta(fxCalendar, "dev", func(m *nsMeta) { m.Orphaned = nowStamp(time.Now().Add(-2 * nsOrphanGrace)) })
+	actWait = time.Hour
+	f.b.SweepNamespaces()
+	if !exists(f.nsRoot(fxCalendar, "dev")) || bind.Write() != nil {
+		t.Error("the sweep deleted data that somebody has")
+	}
+}
+
+// A seal in the middle of a blob seed: the copy ends with an error, and not one
+// file lands in plain on the disk where the view was (crit-vol-races, 9).
+func TestASealUnderABlobSeed(t *testing.T) {
+	f := newActFx(t)
+	r := seedRes{name: "pics", typ: "blob", from: f.key("main", "pics"), to: f.key("dev", "pics")}
+	view, walk, copied := f.b.resMount(r.to, false), seedWalk, 0
+	t.Cleanup(func() { seedWalk = walk })
+	seedWalk = func(top *os.File, skip func(string) bool, visit func(string, *os.File, bool) error) error {
+		return walk(top, skip, func(rel string, file *os.File, isDir bool) error {
+			if copied++; copied == 2 { // a.txt is copied, sub/ and what is in it isn't
+				f.k.Sealing(true)
+				if err := f.b.resenc.UnmountAll(); err != nil {
+					t.Error(err)
+				}
+			}
+			return visit(rel, file, isDir)
+		})
+	}
+	if n, err := f.b.seedBlob(fxCalendar, r); err == nil {
+		t.Errorf("a copy whose views were sealed away in the middle answers %d bytes and no error", n)
+	}
+	if exists(view) {
+		t.Errorf("where the view was lies in plain: %q", filesIn(t, view))
+	}
 }
