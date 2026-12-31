@@ -1330,7 +1330,7 @@ func TestNamespaceVolumes(t *testing.T) {
 	ns := func(name string) string {
 		return filepath.Join(root, "data", "resources-enc", ".deployments", "apps~calendar", "dev", "fs", name)
 	}
-	if b.DeploymentEncryptionHold(fxCalendar, "dev") || b.EncryptionHoldReason(fxCalendar) != "" {
+	if b.DeploymentHoldReason(fxCalendar, "dev") != "" || b.EncryptionHoldReason(fxCalendar) != "" {
 		t.Error("dev or the primary is held with volumes that can be mounted")
 	}
 	if log() != "" {
@@ -1400,7 +1400,7 @@ func TestNamespaceVolumes(t *testing.T) {
 
 	// sealed: dev is held (its kv can't decode, its volumes can't mount)
 	b.barrier.Seal()
-	if !b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.DeploymentHoldReason(fxCalendar, "dev") == "" {
 		t.Error("dev isn't held while the vault is sealed")
 	}
 }

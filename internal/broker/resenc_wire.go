@@ -136,15 +136,10 @@ func (b *Broker) EncryptionHoldReason(comp string) string {
 	return b.holdReasonIn(comp, b.primaryOf(comp), "")
 }
 
-// DeploymentEncryptionHold reports whether deployment dep of tile may not start
-// for its data, per data namespace (08-data §3.6): each resource its uses name
-// resolves in the namespace dep reaches (its own scope's in dep's, any other in
-// the scope primary's), against that namespace's declared set (D127n).
-func (b *Broker) DeploymentEncryptionHold(tile, dep string) bool {
-	return b.DeploymentHoldReason(tile, dep) != ""
-}
-
-// DeploymentHoldReason is why it may not, for whoever asked it for something.
+// DeploymentHoldReason is why deployment dep of tile may not start for its data,
+// per data namespace (08-data §3.6): each resource its uses name resolves in the
+// namespace dep reaches (its own scope's in dep's, any other in the scope
+// primary's), against that namespace's declared set (D127n). "" when it may.
 func (b *Broker) DeploymentHoldReason(tile, dep string) string { return b.holdReasonIn(tile, dep, "") }
 
 // holdReasonIn is EncryptionHoldReason for deployment dep, and for user

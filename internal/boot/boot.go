@@ -805,10 +805,6 @@ func (st *State) stepProxy() error {
 	// ...per deployment: the hold of the namespaces that deployment reaches;
 	// the partition hold is the primary's alone (non-primary deployments keep
 	// running while a mode switch is pending).
-	run.ShouldRunDeployment = func(tile, dep string) bool {
-		return reg.LifecycleState(tile) == registry.StateEnabled && st.sealedAdmit(tile) == "" && !brk.DeploymentEncryptionHold(tile, dep) &&
-			(dep != st.Deployments.Primary(tile) || brk.PartitionHoldReason(tile) == "")
-	}
 	run.HoldReasonDeployment = func(tile, dep string) string {
 		if s := reg.LifecycleState(tile); s != registry.StateEnabled {
 			return "is " + s
@@ -817,6 +813,9 @@ func (st *State) stepProxy() error {
 			return why
 		}
 		return brk.DeploymentHoldReason(tile, dep)
+	}
+	run.ShouldRunDeployment = func(tile, dep string) bool {
+		return run.HoldReasonDeployment(tile, dep) == "" && (dep != st.Deployments.Primary(tile) || brk.PartitionHoldReason(tile) == "")
 	}
 	brk.SetPartitionStop(func(tile string) { run.StopDeployment(tile, st.Deployments.Primary(tile)) })
 	st.wirePartitionRunner()  // people's partitions: caps and mode transitions (partitionrunner.go)

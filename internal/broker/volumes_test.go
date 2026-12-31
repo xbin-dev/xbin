@@ -427,7 +427,7 @@ func TestTheQuestionOnlyAnswers(t *testing.T) {
 	reads := resenc.TableReads()
 	ask := func() {
 		for range 3 {
-			if b.EncryptionHoldReason(fxCalendar) != "" || b.DeploymentEncryptionHold(fxCalendar, "dev") {
+			if b.EncryptionHoldReason(fxCalendar) != "" || b.DeploymentHoldReason(fxCalendar, "dev") != "" {
 				t.Error("held with volumes that can be mounted")
 			}
 			if _, err := b.ResourceMount(fxCalendar, "res:apps/calendar/files"); err != nil {
@@ -439,7 +439,7 @@ func TestTheQuestionOnlyAnswers(t *testing.T) {
 	ask()
 	b.Provision()
 	b.barrier.Seal()
-	if b.EncryptionHoldReason(fxCalendar) == "" || !b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.EncryptionHoldReason(fxCalendar) == "" || b.DeploymentHoldReason(fxCalendar, "dev") == "" {
 		t.Error("not held while the vault is sealed")
 	}
 	if _, err := b.ResourceMount(fxCalendar, "res:apps/calendar/files"); err != nil { // (it stays the tile's; only a start needs it now)

@@ -47,14 +47,14 @@ func TestDataPlaneHonoursNamespaceHold(t *testing.T) {
 	if c, body := nsKV(t, b, "PUT", calMain, "res:apps/calendar/events/k", "main"); c != 200 {
 		t.Errorf("main's put while dev is held: %d %s", c, body)
 	}
-	if !b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.DeploymentHoldReason(fxCalendar, "dev") == "" {
 		t.Error("dev may start while its namespace is held")
 	}
 	if log := runs(); strings.Contains(log, ".deployments") {
 		t.Errorf("dev's volumes were touched while held:\n%s", log)
 	}
 	release()
-	if b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.DeploymentHoldReason(fxCalendar, "dev") != "" {
 		t.Error("dev may not start once released")
 	}
 	if c, body := nsKV(t, b, "PUT", calDev, "res:apps/calendar/events/k", "dev"); c != 200 {
@@ -90,7 +90,7 @@ func TestDataPlaneHonoursNamespaceHold(t *testing.T) {
 	if err := b.updateNS(id, true, func(m *nsMeta) { m.State, m.Failed, m.Step = nsPartial, "seed", "kv" }); err != nil {
 		t.Fatal(err)
 	}
-	if !b.DeploymentEncryptionHold(fxCalendar, "dev") {
+	if b.DeploymentHoldReason(fxCalendar, "dev") == "" {
 		t.Error("dev may start on partial data")
 	}
 }

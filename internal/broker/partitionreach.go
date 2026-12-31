@@ -253,7 +253,7 @@ func (b *Broker) PartitionEnv(c *registry.Component, dep, part string) []string 
 	return partitionIfaceEnvSeam(b, c, dep, part, b.EnvFor(c))
 }
 
-// PartitionEncryptionHoldReason is DeploymentEncryptionHold's reason for
+// PartitionEncryptionHoldReason is DeploymentHoldReason for
 // user partition part of deployment dep of tile (03 §B.6): its own
 // namespace held or left partial, or a resource it reaches that can't be
 // served while the vault is as it is. "" when it may start. For "" and
