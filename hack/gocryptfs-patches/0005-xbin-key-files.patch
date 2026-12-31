@@ -15,16 +15,23 @@ made. Now:
 
   - A sync of a file or folder first makes the key files durable that it is
     found by: of each folder above it, and of its own long name; of a folder
-    also those in it. Each once, and only those made in this mount. A program
-    that never syncs pays nothing, there is no sync at a mkdir.
-  - What isn't synced at the end of the mount is synced then (syncfs), if it
-    was made in the last two minutes: the next mount wouldn't know of it.
+    also those in it. Each once, and only those made in this mount in the
+    last two minutes; what is older the host has written by itself. A
+    program that never syncs pays nothing, there is no sync at a mkdir.
   - -init syncs the volume's own gocryptfs.diriv and its folder.
   - Each folder keeps its 16 bytes a second time, in the attribute
     user.xbin.diriv. Names and attributes go through the journal of the
     host's file system in the order they were made, so wherever a file is in
     a folder after a cut, the attribute is there too, and a lost
-    gocryptfs.diriv is written again from it.
+    gocryptfs.diriv is written again from it. But only if every name in the
+    folder can be read with it: a tool that copies files into a folder may
+    bring another folder's, and wrong bytes there would make all names
+    unreadable for good.
+
+Nothing is synced at the end of a mount. The next one doesn't know which
+folders are new, but it finds their attributes. A sync of everything there
+(syncfs) waits for what all others have written on the host: 5 to 28 seconds
+were measured, and until this process is gone nobody mounts the volume again.
 
 A cut or a kill between two steps of a mkdir left a folder in which nothing
 could be made and which couldn't be removed; between two steps of a
@@ -32,14 +39,22 @@ creation with a long name, a name under which nothing could be made again.
 For good, both. Now:
 
   - A folder without its 16 bytes, and with nothing else in it, gets new ones
-    when it is first used. With anything in it, and no attribute, it stays an
-    error as before, and nothing in it is touched.
+    when it is first used. Not one that was made, or in which something was
+    made or removed, since this mount began: somebody may just be making it,
+    another gocryptfs on the same ciphertext or a program that brings it
+    back from a copy, and the right 16 bytes are his next step. Nor one that
+    can't be listed in full. With anything in it, and no attribute, it stays
+    an error as before, and nothing in it is touched.
   - A .name file without its file is written over.
   - A .name file that is gone or empty beside its file is written again when
     somebody asks for the file by its name. (Such a file could be opened but
     was in no list.)
   - A removal that was ended in the middle leaves nothing that keeps the
     folder around it from being removed.
+
+And a folder that is moved onto an empty one with a long name keeps that
+name. The empty one is removed first, and the .name file went with it: the
+folder was in no list. gocryptfs always had this.
 
 Not with -ro, -fsck and -sharedstorage: they change nothing.
 
@@ -124,7 +139,7 @@ index b69e7bc..765aa7b 100644
  }
  
 diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
-index 74c2cb0..30544b7 100644
+index 74c2cb0..f8207b9 100644
 --- a/internal/fusefrontend/node.go
 +++ b/internal/fusefrontend/node.go
 @@ -33,6 +33,11 @@ func (n *Node) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (ch
@@ -175,7 +190,22 @@ index 74c2cb0..30544b7 100644
  		// Failure to write the .name file is expected when the target path already
  		// exists. Since hashes are pretty unique, there is no need to modify the
  		// .name file in this case, and we ignore the error.
-@@ -620,6 +625,10 @@ func (n *Node) Fsync(ctx context.Context, f fs.FileHandle, flags uint32) syscall
+@@ -580,6 +585,14 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fs.InodeEmbedd
+ 		// again.
+ 		tlog.Debug.Printf("Rename: Handling ENOTEMPTY")
+ 		if n2.Rmdir(ctx, newName) == 0 {
++			// xbin: Rmdir took the .name file too. Without it the folder that
++			// comes there would be in no list.
++			if nametransform.IsLongContent(cName2) {
++				if err = rn.writeLongNameAt(dirfd2, cName2, newName); err != nil {
++					return fs.ToErrno(err)
++				}
++				nameFileAlreadyThere = false
++			}
+ 			err = syscallcompat.Renameat2(dirfd, cName, dirfd2, cName2, uint(renameFlags))
+ 		}
+ 	}
+@@ -620,6 +633,10 @@ func (n *Node) Fsync(ctx context.Context, f fs.FileHandle, flags uint32) syscall
  	// Fast path: fsync the already-open handle instead of re-walking the
  	// path and opening a fresh fd (three syscalls + name re-encryption).
  	if file, ok := f.(*File); ok && file != nil {
@@ -286,26 +316,28 @@ index 9021350..fdcc836 100644
  			syscall.Close(dirfd)
  			return -1, "", fs.ToErrno(err)
 diff --git a/internal/fusefrontend/root_node.go b/internal/fusefrontend/root_node.go
-index 85fe98e..4840f3b 100644
+index 85fe98e..f19a4a5 100644
 --- a/internal/fusefrontend/root_node.go
 +++ b/internal/fusefrontend/root_node.go
-@@ -67,6 +67,8 @@ type RootNode struct {
+@@ -67,6 +67,10 @@ type RootNode struct {
  	// the sole writer of a single-tenant cipher tree.
  	virtIdCache virtMemCache
  	capCache    virtMemCache
-+	// keyFiles is xbin's list of key files that aren't synced (xbin_keyfiles.go).
++	// keyFiles is xbin's list of key files that aren't synced, and began when
++	// this mount did (xbin_keyfiles.go).
 +	keyFiles keyFiles
++	began    time.Time
  }
  
  func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTransform) *RootNode {
-@@ -107,6 +109,7 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
- func (rn *RootNode) AfterUnmount() {
- 	// print stats before we exit
- 	rn.dirCache.stats()
-+	rn.syncKeyFilesAtEnd()
- }
- 
- // mangleOpenFlags is used by Create() and Open() to convert the open flags the user
+@@ -95,6 +99,7 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
+ 		inoMap:        inomap.New(rootDev),
+ 		dirCache:      dirCache{ivLen: ivLen},
+ 		quirks:        syscallcompat.DetectQuirks(args.Cipherdir),
++		began:         time.Now(),
+ 	}
+ 	if statErr == nil {
+ 		rn.inoMap.TranslateStat(&st)
 diff --git a/internal/fusefrontend/virtnode.go b/internal/fusefrontend/virtnode.go
 index 8db47b8..cdea441 100644
 --- a/internal/fusefrontend/virtnode.go
@@ -321,10 +353,10 @@ index 8db47b8..cdea441 100644
  		}
 diff --git a/internal/fusefrontend/xbin_keyfiles.go b/internal/fusefrontend/xbin_keyfiles.go
 new file mode 100644
-index 0000000..dd23463
+index 0000000..643e6be
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_keyfiles.go
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,372 @@
 +package fusefrontend
 +
 +// xbin: the files gocryptfs finds everything else by, and a power cut.
@@ -357,6 +389,7 @@ index 0000000..dd23463
 +	"github.com/hanwen/go-fuse/v2/fs"
 +	"github.com/hanwen/go-fuse/v2/fuse"
 +
++	"github.com/rfjakob/gocryptfs/v2/internal/cryptocore"
 +	"github.com/rfjakob/gocryptfs/v2/internal/nametransform"
 +	"github.com/rfjakob/gocryptfs/v2/internal/syscallcompat"
 +	"github.com/rfjakob/gocryptfs/v2/internal/tlog"
@@ -367,7 +400,7 @@ index 0000000..dd23463
 +type keyFiles struct {
 +	sync.Mutex
 +	made map[keyFile]madeFile
-+	full int // with so many of them the old ones are looked for
++	due  bool // forgetOld is to come
 +}
 +
 +type keyFile struct {
@@ -381,8 +414,9 @@ index 0000000..dd23463
 +}
 +
 +// writtenBack is the age at which the host has written a file by itself:
-+// Linux begins with what is half a minute old (vm.dirty_expire_centisecs).
-+const writtenBack = 2 * time.Minute
++// Linux begins with what is half a minute old (vm.dirty_expire_centisecs). A
++// variable for the tests.
++var writtenBack = 2 * time.Minute
 +
 +// inoOf is the inode number that the mount shows for the open file fd.
 +func (rn *RootNode) inoOf(fd int) (uint64, error) {
@@ -403,17 +437,32 @@ index 0000000..dd23463
 +	k := &rn.keyFiles
 +	k.Lock()
 +	defer k.Unlock()
-+	if len(k.made) >= k.full { // somebody makes thousands of folders
-+		all := k.made
-+		k.made = make(map[keyFile]madeFile)
-+		for f, m := range all {
-+			if time.Since(m.at) < writtenBack {
-+				k.made[f] = m
-+			}
-+		}
-+		k.full = 2*len(k.made) + 1000
++	if k.made == nil {
++		k.made = map[keyFile]madeFile{}
 +	}
 +	k.made[keyFile{ino, of}] = madeFile{name, time.Now()}
++	if !k.due {
++		k.due = true
++		time.AfterFunc(writtenBack, k.forgetOld)
++	}
++}
++
++// forgetOld drops what the host has written by itself. A program that makes
++// thousands of folders and never syncs is remembered no longer than that: each
++// sync of a folder looks through them all.
++func (k *keyFiles) forgetOld() {
++	k.Lock()
++	defer k.Unlock()
++	all := k.made
++	k.made = map[keyFile]madeFile{} // (a map gives no memory back)
++	for f, m := range all {
++		if time.Since(m.at) < writtenBack {
++			k.made[f] = m
++		}
++	}
++	if k.due = len(k.made) > 0; k.due {
++		time.AfterFunc(writtenBack, k.forgetOld)
++	}
 +}
 +
 +// removedFolder: the folder opened at dirfd is gone.
@@ -516,27 +565,6 @@ index 0000000..dd23463
 +	return 0
 +}
 +
-+// syncKeyFilesAtEnd is for the next mount, which doesn't know what was made in
-+// this one and couldn't make it durable.
-+func (rn *RootNode) syncKeyFilesAtEnd() {
-+	k := &rn.keyFiles
-+	k.Lock()
-+	defer k.Unlock()
-+	for _, m := range k.made {
-+		if time.Since(m.at) < writtenBack {
-+			fd, err := syscall.Open(rn.args.Cipherdir, syscall.O_RDONLY|syscall.O_DIRECTORY, 0)
-+			if err == nil {
-+				err = nametransform.Syncfs(fd)
-+				syscall.Close(fd)
-+			}
-+			if err != nil {
-+				tlog.Warn.Printf("the last folders that were made could not be synced: %v", err)
-+			}
-+			return
-+		}
-+	}
-+}
-+
 +// writeLongNameAt is WriteLongNameAt, noted. A long name of nothing is no
 +// longer in the way for good: somebody was ended between the two steps of a
 +// creation or a removal.
@@ -577,34 +605,91 @@ index 0000000..dd23463
 +}
 +
 +// mendDirIV writes the lost gocryptfs.diriv of the folder opened at dirfd
-+// again, where the folder has kept its bytes (nametransform, xattrDirIV). Where
-+// it hasn't, it gets new ones if nothing else is in it. If anything is, that is
-+// left as it is: a copy of the old file could still bring the names back.
++// again. Wrong bytes there would make every name in the folder unreadable for
++// good, so what is in the folder decides:
++//
++//   - Where it has kept its bytes (nametransform, xattrDirIV), these, if all
++//     names in it can be read with them. Whoever copies files into a folder
++//     with a tool of the host may bring another folder's.
++//   - With nothing in it, and nothing kept, new ones. But not while somebody
++//     is making the folder: another gocryptfs, or a program that brings it
++//     back from a copy. Its next step would be the right gocryptfs.diriv.
++//   - With names in it, and nothing kept, nothing: a copy of the old file could
++//     still bring the names back.
 +//
 +// The caller holds dirIVLock.
 +func (rn *RootNode) mendDirIV(dirfd int) bool {
-+	if !nametransform.RestoreDirIVAt(dirfd) {
-+		fd, err := syscallcompat.Openat(dirfd, ".", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
-+		if err != nil {
++	fd, err := syscallcompat.Openat(dirfd, ".", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
++	if err != nil {
++		return false
++	}
++	defer syscall.Close(fd)
++	children, err := syscallcompat.Getdents(fd)
++	if err != nil {
++		return false
++	}
++	iv := nametransform.KeptDirIVAt(dirfd)
++	if iv != nil {
++		if !nametransform.DirIVLost(dirfd) {
++			return true // another gocryptfs was just making the folder: this comes last
++		}
++		if !rn.readable(fd, children, iv) {
 +			return false
 +		}
-+		defer syscall.Close(fd)
-+		children, err := syscallcompat.Getdents(fd)
-+		if err != nil {
++	} else {
++		if rn.beingMade(fd) {
 +			return false
 +		}
 +		if empty, _ := rn.clearLeftovers(fd, children); !empty {
 +			return false
 +		}
-+		syscallcompat.Unlinkat(dirfd, nametransform.DirIVFilename, 0)
-+		if nametransform.WriteDirIVAt(dirfd) != nil {
-+			return false
-+		}
-+		rn.dirCache.Clear()
++		iv = cryptocore.RandBytes(nametransform.DirIVLen)
 +	}
++	if nametransform.RestoreDirIVAt(dirfd, iv) != nil {
++		return false
++	}
++	rn.dirCache.Clear()
 +	rn.madeKeyFile(dirfd, "", nametransform.DirIVFilename)
 +	tlog.Warn.Printf("a folder had lost its %s and has one again", nametransform.DirIVFilename)
 +	return true
++}
++
++// readable reports whether iv is what the names in a folder are encrypted
++// with, which is opened at fd and has children in it. With another one, a name
++// is taken for good once in three hundred times.
++func (rn *RootNode) readable(fd int, children []fuse.DirEntry, iv []byte) bool {
++	for _, c := range children {
++		name := c.Name
++		if nametransform.IsLongContent(name) {
++			long, err := nametransform.ReadLongNameAt(fd, name)
++			if err != nil {
++				continue // that has lost its own
++			}
++			name = long
++		} else if strings.HasPrefix(name, "gocryptfs.") {
++			continue // no name of a file in the volume
++		}
++		if _, err := rn.nameTransform.DecryptName(name, iv); err != nil {
++			return false
++		}
++	}
++	return true
++}
++
++// beingMade reports whether the folder opened at fd was made since this mount
++// began, or something in it was made or removed since. What a power cut or a
++// kill left was there before.
++func (rn *RootNode) beingMade(fd int) bool {
++	var st unix.Statx_t
++	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MTIME|unix.STATX_BTIME, &st); err != nil {
++		return true
++	}
++	since := func(t unix.StatxTimestamp) bool {
++		at := time.Unix(t.Sec, int64(t.Nsec))
++		return !at.Before(rn.began) && !at.After(time.Now()) // (a clock can be behind after a power cut)
++	}
++	// (not its ctime: a program may change the mode of its folder before it uses it)
++	return since(st.Mtime) || st.Mask&unix.STATX_BTIME != 0 && since(st.Btime)
 +}
 +
 +// mendLongName writes the name of cName, a file or folder in n, again
@@ -646,15 +731,16 @@ index 0000000..dd23463
 +}
 diff --git a/internal/fusefrontend/xbin_keyfiles_test.go b/internal/fusefrontend/xbin_keyfiles_test.go
 new file mode 100644
-index 0000000..7f6c1cf
+index 0000000..46e289b
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_keyfiles_test.go
-@@ -0,0 +1,585 @@
+@@ -0,0 +1,605 @@
 +package fusefrontend
 +
 +import (
 +	"os"
 +	"path/filepath"
++	"runtime"
 +	"slices"
 +	"strconv"
 +	"strings"
@@ -860,9 +946,12 @@ index 0000000..7f6c1cf
 +	}
 +}
 +
-+// The next mount doesn't know what was made in this one: what isn't synced at
-+// the end is synced then, unless the host has done that long since.
-+func TestXbinKeyFilesAtTheEnd(t *testing.T) {
++// A volume ends without waiting for the disk, also where a folder was just
++// made: a sync of everything there waits for what all others have written on
++// the host, and until this gocryptfs is gone nobody mounts the volume again.
++// What the next mount doesn't know to be new is in the folder's attribute
++// (TestXbinLostNamesComeBack).
++func TestXbinNothingIsSyncedAtTheEnd(t *testing.T) {
 +	rn := newVolume(t, t.TempDir(), Args{})
 +	synced := countSyncs(t)
 +	mkdir(t, &rn.Node, "a")
@@ -874,16 +963,8 @@ index 0000000..7f6c1cf
 +		t.Errorf("%d key files are to be synced, one was made and is there: %v", n, rn.keyFiles.made)
 +	}
 +	rn.AfterUnmount()
-+	if got := synced(); !slices.Equal(got, []string{"everything"}) {
-+		t.Errorf("a folder was just made: synced %q", got)
-+	}
-+	for f, m := range rn.keyFiles.made {
-+		m.at = m.at.Add(-writtenBack)
-+		rn.keyFiles.made[f] = m
-+	}
-+	rn.AfterUnmount()
 +	if got := synced(); len(got) != 0 {
-+		t.Errorf("a folder was made a while ago: synced %q", got)
++		t.Errorf("synced %q", got)
 +	}
 +}
 +
@@ -892,17 +973,41 @@ index 0000000..7f6c1cf
 +func TestXbinOldKeyFilesAreForgotten(t *testing.T) {
 +	rn := newVolume(t, t.TempDir(), Args{})
 +	k := &rn.keyFiles
-+	k.made, k.full = map[keyFile]madeFile{}, 100
-+	for i := uint64(0); i < 99; i++ {
-+		k.made[keyFile{1000 + i, ""}] = madeFile{nametransform.DirIVFilename, time.Now().Add(-writtenBack)}
++	mkdir(t, &rn.Node, "old")
++	if !k.due {
++		t.Fatal("nobody will look for old ones")
 +	}
-+	mkdir(t, &rn.Node, "a")
-+	if len(k.made) != 100 {
-+		t.Errorf("%d are remembered before the list is full", len(k.made))
++	for f, m := range k.made {
++		m.at = m.at.Add(-writtenBack)
++		k.made[f] = m
 +	}
-+	mkdir(t, &rn.Node, "b")
-+	if len(k.made) != 2 {
-+		t.Errorf("%d are remembered after it was full, want the two new ones", len(k.made))
++	mkdir(t, &rn.Node, "new")
++	k.forgetOld()
++	if len(k.made) != 1 || !k.due {
++		t.Errorf("%d are remembered, want the new one, and to look again: %v", len(k.made), k.due)
++	}
++	for f, m := range k.made {
++		m.at = m.at.Add(-writtenBack)
++		k.made[f] = m
++	}
++	k.forgetOld()
++	if len(k.made) != 0 || k.due {
++		t.Errorf("%d are remembered, want none, and nothing to look for: %v", len(k.made), k.due)
++	}
++	// and nobody has to ask for it
++	defer func(d time.Duration) { writtenBack = d }(writtenBack)
++	writtenBack = time.Millisecond
++	mkdir(t, &rn.Node, "later")
++	for start := time.Now(); ; runtime.Gosched() {
++		k.Lock()
++		n, due := len(k.made), k.due
++		k.Unlock()
++		if n == 0 && !due {
++			return
++		}
++		if time.Since(start) > 10*time.Second {
++			t.Fatalf("%d are remembered of one that is old by now", n)
++		}
 +	}
 +}
 +
@@ -1235,6 +1340,238 @@ index 0000000..7f6c1cf
 +		t.Errorf("synced %q, want %q", got, want)
 +	}
 +}
+diff --git a/internal/fusefrontend/xbin_mend_test.go b/internal/fusefrontend/xbin_mend_test.go
+new file mode 100644
+index 0000000..ae6d35a
+--- /dev/null
++++ b/internal/fusefrontend/xbin_mend_test.go
+@@ -0,0 +1,226 @@
++package fusefrontend
++
++import (
++	"os"
++	"path/filepath"
++	"slices"
++	"syscall"
++	"testing"
++	"time"
++
++	"golang.org/x/sys/unix"
++
++	"github.com/hanwen/go-fuse/v2/fuse"
++
++	"github.com/rfjakob/gocryptfs/v2/internal/nametransform"
++)
++
++// A folder that takes the place of an empty one with a long name is in the
++// list under that name. (The empty one is removed first, and its name with it.)
++func TestXbinRenameOverALongName(t *testing.T) {
++	rn := newVolume(t, t.TempDir(), Args{})
++	mkdir(t, &rn.Node, long)
++	mkdir(t, mkdir(t, &rn.Node, "full"), "in it")
++	rename(t, &rn.Node, "full", &rn.Node, long)
++	if names, errno := list(t, &rn.Node); errno != 0 || !slices.Equal(names, []string{long}) {
++		t.Fatalf("the list is %q, %v", names, errno)
++	}
++}
++
++// What a folder has kept of its gocryptfs.diriv may be another folder's:
++// somebody has copied files into it with a tool of the host. Written again
++// from that, no name in it could ever be read, and nobody was told. So it
++// stays the error that it is without, and nothing in it changes.
++func TestXbinKeptBytesOfAnotherFolder(t *testing.T) {
++	for what, spoil := range halfMade {
++		for _, name := range []string{"f", long} {
++			dir := t.TempDir()
++			rn := newVolume(t, dir, Args{})
++			d := mkdir(t, &rn.Node, "d")
++			create(t, d, name)
++			cipher := cipherPath(t, d)
++			// (one that is taken for the right one by chance, once in
++			// three hundred times, would be no fault)
++			key := make([]byte, 16)
++			for i := byte(1); rn.readable(-1, []fuse.DirEntry{{Name: rn.encrypted(t, cipher, name)}}, key); i++ {
++				key[0] = i
++			}
++			if err := unix.Setxattr(cipher, "user.xbin.diriv", key, 0); err == unix.EOPNOTSUPP {
++				t.Skip("the file system of the tests' folder (TMPDIR) has no user attributes")
++			}
++			spoil(t, filepath.Join(cipher, nametransform.DirIVFilename))
++			was := inside(t, cipher)
++			rn = newVolume(t, dir, Args{})
++			if names, errno := list(t, lookup(t, &rn.Node, "d")); errno == 0 {
++				t.Errorf("%s: the list is %q", what, names)
++			}
++			if now := inside(t, cipher); now != was {
++				t.Errorf("%s: the folder changed from\n%s\nto\n%s", what, was, now)
++			}
++		}
++	}
++}
++
++// encrypted is the name of the only file in the folder at cipher, as its key makes it.
++func (rn *RootNode) encrypted(t *testing.T, cipher, name string) string {
++	t.Helper()
++	iv, err := os.ReadFile(filepath.Join(cipher, nametransform.DirIVFilename))
++	must(t, err)
++	c, err := rn.nameTransform.EncryptName(name, iv)
++	must(t, err)
++	return c
++}
++
++// hasBirthTime: the file system says when the folder at path was made.
++func hasBirthTime(t *testing.T, path string) bool {
++	t.Helper()
++	var st unix.Statx_t
++	must(t, unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_BTIME, &st))
++	return st.Mask&unix.STATX_BTIME != 0
++}
++
++// sinceBegan waits until what is made in a folder is no older than the mount:
++// the host's clock for its files moves in steps of a few milliseconds.
++func sinceBegan(t *testing.T, rn *RootNode) {
++	t.Helper()
++	for {
++		f, err := os.CreateTemp(t.TempDir(), "")
++		must(t, err)
++		st, err := f.Stat()
++		must(t, err)
++		f.Close()
++		if !st.ModTime().Before(rn.began) {
++			return
++		}
++	}
++}
++
++// A folder without its 16 bytes that somebody is just making isn't one that was
++// left half made: another gocryptfs on the same ciphertext, for a moment after
++// a restart, or a program that brings the folder back from a copy. Bytes of ours
++// would take the place of the right ones.
++func TestXbinFolderThatIsBeingMade(t *testing.T) {
++	for what, spoil := range halfMade {
++		for _, was := range []string{"new", "new, with the times of the original", "emptied"} {
++			dir := t.TempDir()
++			other := newVolume(t, dir, Args{})
++			var d *Node
++			if was == "emptied" {
++				d = mkdir(t, &other.Node, "d")
++			}
++			rn := newVolume(t, dir, Args{})
++			sinceBegan(t, rn)
++			if was != "emptied" {
++				d = mkdir(t, &other.Node, "d")
++			}
++			cipher := cipherPath(t, d)
++			if was == "new, with the times of the original" && !hasBirthTime(t, cipher) {
++				continue // (then only the original's times are known)
++			}
++			iv := filepath.Join(cipher, nametransform.DirIVFilename)
++			key, err := os.ReadFile(iv)
++			must(t, err)
++			spoil(t, iv)
++			forgetIV(t, cipher)
++			switch was { // the maker's last step so far
++			case "emptied":
++				must(t, os.WriteFile(filepath.Join(cipher, "x"), nil, 0600))
++				must(t, os.Remove(filepath.Join(cipher, "x")))
++			case "new, with the times of the original":
++				must(t, os.Chtimes(cipher, time.Unix(1e9, 0), time.Unix(1e9, 0)))
++			}
++			before := inside(t, cipher)
++			n := lookup(t, &rn.Node, "d")
++			if _, errno := list(t, n); errno == 0 {
++				t.Errorf("%s, %s: it can be listed", what, was)
++			}
++			if _, _, _, errno := n.Create(ctx, "f", syscall.O_RDWR, 0600, &fuse.EntryOut{}); errno == 0 {
++				t.Errorf("%s, %s: a file can be made in it", what, was)
++			}
++			if now := inside(t, cipher); now != before {
++				t.Errorf("%s, %s: it changed from\n%s\nto\n%s", what, was, before, now)
++			}
++			// and when the maker is done, it is a folder as any other
++			os.Remove(iv)
++			must(t, os.WriteFile(iv, key, 0400))
++			create(t, d, "f")
++			if names, errno := list(t, n); errno != 0 || !slices.Equal(names, []string{"f"}) {
++				t.Errorf("%s, %s: once it is made the list is %q, %v", what, was, names, errno)
++			}
++		}
++	}
++}
++
++// A folder that was left half made is mended also where a program changes its
++// mode first, as many do at their start, and where the clock is behind after a
++// power cut.
++func TestXbinHalfMadeFolderIsTouchedFirst(t *testing.T) {
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	d := cipherPath(t, mkdir(t, &rn.Node, "d"))
++	must(t, os.Remove(filepath.Join(d, nametransform.DirIVFilename)))
++	forgetIV(t, d)
++	must(t, os.Chtimes(d, time.Time{}, time.Now().Add(time.Hour)))
++	rn = newVolume(t, dir, Args{})
++	sinceBegan(t, rn)
++	n := lookup(t, &rn.Node, "d")
++	in := &fuse.SetAttrIn{}
++	in.Valid, in.Mode = fuse.FATTR_MODE, 0755
++	if errno := n.Setattr(ctx, nil, in, &fuse.AttrOut{}); errno != 0 {
++		t.Fatal(errno)
++	}
++	create(t, n, "f")
++}
++
++// A folder's own bytes are taken for its own whatever is in it: long names,
++// one that has lost its name, and gocryptfs's own files in the top folder.
++func TestXbinLostNamesComeBackBesideOthers(t *testing.T) {
++	for what, spoil := range halfMade {
++		dir := t.TempDir()
++		rn := newVolume(t, dir, Args{})
++		create(t, &rn.Node, "f")
++		create(t, &rn.Node, long)
++		n, _ := create(t, &rn.Node, long+"2")
++		must(t, os.Remove(cipherPath(t, n)+".name"))
++		must(t, os.WriteFile(filepath.Join(dir, "gocryptfs.conf"), []byte("{}"), 0600))
++		if keptNothing(t, dir) {
++			t.Skip("the file system of the tests' folder (TMPDIR) has no user attributes")
++		}
++		spoil(t, filepath.Join(dir, nametransform.DirIVFilename))
++		// (not newVolume: it would make the file)
++		rn = newTestFS(Args{Cipherdir: dir, LongNames: true})
++		if names, errno := list(t, &rn.Node); errno != 0 || !slices.Equal(names, []string{long, "f"}) {
++			t.Errorf("%s: the list is %q, %v", what, names, errno)
++		}
++	}
++}
++
++// keptNothing: the folder at path has no copy of its bytes.
++func keptNothing(t *testing.T, path string) bool {
++	t.Helper()
++	_, err := unix.Getxattr(path, "user.xbin.diriv", nil)
++	return err != nil
++}
++
++// Another gocryptfs that was making the folder can be done by the time its
++// bytes are found in the attribute. Its file stays: for a moment without one,
++// what it makes in the folder would fail.
++func TestXbinWholeFileIsNotReplaced(t *testing.T) {
++	rn := newVolume(t, t.TempDir(), Args{})
++	path := cipherPath(t, mkdir(t, &rn.Node, "d"))
++	if keptNothing(t, path) {
++		t.Skip("the file system of the tests' folder (TMPDIR) has no user attributes")
++	}
++	iv := filepath.Join(path, nametransform.DirIVFilename)
++	was, err := os.Stat(iv)
++	must(t, err)
++	dirfd, err := syscall.Open(path, syscall.O_DIRECTORY|syscall.O_RDONLY, 0)
++	must(t, err)
++	defer syscall.Close(dirfd)
++	if !rn.mendDirIV(dirfd) {
++		t.Error("the folder counts as lost")
++	}
++	if now, err := os.Stat(iv); err != nil || !os.SameFile(was, now) {
++		t.Errorf("its gocryptfs.diriv was replaced (%v)", err)
++	}
++}
 diff --git a/internal/fusefrontend/xbin_test.go b/internal/fusefrontend/xbin_test.go
 index 0a95cf2..cdfb96b 100644
 --- a/internal/fusefrontend/xbin_test.go
@@ -1274,10 +1611,10 @@ index 5dd4940..4c490f9 100644
  }
 diff --git a/internal/nametransform/xbin_keyfiles.go b/internal/nametransform/xbin_keyfiles.go
 new file mode 100644
-index 0000000..f84da86
+index 0000000..80d76d3
 --- /dev/null
 +++ b/internal/nametransform/xbin_keyfiles.go
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,106 @@
 +package nametransform
 +
 +// xbin: the key files, gocryptfs.diriv and gocryptfs.longname.*.name, and
@@ -1352,16 +1689,22 @@ index 0000000..f84da86
 +	_ = unix.Setxattr(fdPath(dirfd), xattrDirIV, iv, 0)
 +}
 +
-+// RestoreDirIVAt writes the lost gocryptfs.diriv of the folder opened at
-+// dirfd again from that attribute, if it is there.
-+func RestoreDirIVAt(dirfd int) bool {
++// KeptDirIVAt is what the folder opened at dirfd has in that attribute, nil
++// without one.
++func KeptDirIVAt(dirfd int) []byte {
 +	iv := make([]byte, DirIVLen+1)
 +	n, err := unix.Getxattr(fdPath(dirfd), xattrDirIV, iv)
 +	if err != nil || n != DirIVLen {
-+		return false
++		return nil
 +	}
++	return iv[:n]
++}
++
++// RestoreDirIVAt writes the lost gocryptfs.diriv of the folder opened at dirfd
++// again, with iv.
++func RestoreDirIVAt(dirfd int, iv []byte) error {
 +	syscallcompat.Unlinkat(dirfd, DirIVFilename, 0)
-+	return writeDirIVAt(dirfd, iv[:n]) == nil
++	return writeDirIVAt(dirfd, iv)
 +}
 +
 +// fdPath is a path to the open folder fd, for calls that don't take one that
@@ -1377,6 +1720,87 @@ index 0000000..f84da86
 +	}
 +	var errno syscall.Errno
 +	return !errors.As(err, &errno) || errno == syscall.ENOENT
++}
+diff --git a/internal/syscallcompat/getdents_linux.go b/internal/syscallcompat/getdents_linux.go
+index da3868f..29e9b94 100644
+--- a/internal/syscallcompat/getdents_linux.go
++++ b/internal/syscallcompat/getdents_linux.go
+@@ -99,12 +99,17 @@ func getdents(fd int) (entries []fuse.DirEntry, entriesSpecial []fuse.DirEntry,
+ 			})
+ 			continue
+ 		}
+-		mode, err := convertDType(fd, name, s.Type)
+-		if err != nil {
++		mode, err := entryType(fd, name, s.Type)
++		if err == syscall.ENOENT {
+ 			// The file may have been deleted in the meantime. Just skip it
+ 			// and go on.
+ 			continue
+ 		}
++		if err != nil {
++			// xbin: it is there. Without it the folder would pass for empty
++			// (fusefrontend, xbin_keyfiles.go).
++			return nil, nil, err
++		}
+ 		entries = append(entries, fuse.DirEntry{
+ 			Ino:  s.Ino,
+ 			Mode: mode,
+@@ -154,6 +159,9 @@ func dtUnknownWarn(dirfd int) {
+ 	}
+ }
+ 
++// entryType is convertDType. A variable for a test (xbin).
++var entryType = convertDType
++
+ // convertDType converts a Dirent.Type to at Stat_t.Mode value.
+ func convertDType(dirfd int, name string, dtype uint8) (uint32, error) {
+ 	if dtype != syscall.DT_UNKNOWN {
+diff --git a/internal/syscallcompat/xbin_getdents_test.go b/internal/syscallcompat/xbin_getdents_test.go
+new file mode 100644
+index 0000000..8a0b808
+--- /dev/null
++++ b/internal/syscallcompat/xbin_getdents_test.go
+@@ -0,0 +1,41 @@
++//go:build linux
++
++package syscallcompat
++
++import (
++	"os"
++	"path/filepath"
++	"syscall"
++	"testing"
++)
++
++// Some file systems don't say in a listing what an entry is, and it has to be
++// asked for. If that fails the entry is there all the same: whoever takes the
++// folder for empty then, to give it a new gocryptfs.diriv or to remove what is
++// left in it, does harm. Only one that is gone is left out.
++func TestXbinGetdentsLeavesNothingOut(t *testing.T) {
++	dir := t.TempDir()
++	for _, n := range []string{"a", "b"} {
++		if err := os.WriteFile(filepath.Join(dir, n), nil, 0600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	defer func() { entryType = convertDType }()
++	for errno, want := range map[syscall.Errno]int{0: 2, syscall.ENOENT: 1, syscall.EIO: -1, syscall.ESTALE: -1} {
++		entryType = func(dirfd int, name string, dtype uint8) (uint32, error) {
++			if name == "a" && errno != 0 {
++				return 0, errno
++			}
++			return convertDType(dirfd, name, dtype)
++		}
++		fd, err := syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY, 0)
++		if err != nil {
++			t.Fatal(err)
++		}
++		got, err := Getdents(fd)
++		syscall.Close(fd)
++		if want < 0 && err != errno || want >= 0 && (err != nil || len(got) != want) {
++			t.Errorf("the type of one can't be had (%v): %d entries, %v; want %d", errno, len(got), err, want)
++		}
++	}
 +}
 diff --git a/mount.go b/mount.go
 index fa7557d..abb3709 100644

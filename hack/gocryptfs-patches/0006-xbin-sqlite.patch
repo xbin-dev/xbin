@@ -31,6 +31,11 @@ zeros instead (X is the database):
     finished, and smaller pages share a block with others that are needed
     when it is undone.
 
+X has to be a database, or a file that may become one: empty, or with a first
+block that was written half. Other programs have files called something-shm
+and something-journal too. Nothing puts those right, and a block of theirs
+that can't be read is a loss somebody has to be told.
+
 Zeros as many as were asked for and the file is long, never its end. Every
 other block stays an error, those of X-wal too: read as empty they took what
 was told as done or left half a transaction, and nobody was told. The same
@@ -199,12 +204,65 @@ index 39ab324..b015d04 100644
 -	return inode, fh, fuseFlags, errno
 +	return inode, f, fuseFlags, errno
  }
+diff --git a/internal/fusefrontend/xbin_notsqlite_test.go b/internal/fusefrontend/xbin_notsqlite_test.go
+new file mode 100644
+index 0000000..1d50225
+--- /dev/null
++++ b/internal/fusefrontend/xbin_notsqlite_test.go
+@@ -0,0 +1,47 @@
++package fusefrontend
++
++import (
++	"bytes"
++	"syscall"
++	"testing"
++)
++
++// Files of other programs that are only called like SQLite's: what can't be
++// read of them is told as an error, for nobody puts it right.
++func TestXbinNotSQLite(t *testing.T) {
++	zerosFirst := append(make([]byte, 28), bytes.Repeat([]byte("z"), 3*4096)...)
++	for _, c := range []struct {
++		what  string
++		name  string
++		block int64
++		x     func(rn *RootNode)
++	}{
++		{"a -shm beside a text", "x-shm", 1, func(rn *RootNode) { put(t, rn, "x", []byte("notes")) }},
++		{"a -shm beside a folder", "x-shm", 0, func(rn *RootNode) { mkdir(t, &rn.Node, "x") }},
++		{"a -journal that begins with zeros, beside a text", "x-journal", 1, func(rn *RootNode) { put(t, rn, "x", []byte("notes")) }},
++		{"the same beside nothing", "x-journal", 1, func(rn *RootNode) {}},
++	} {
++		dir := t.TempDir()
++		rn := newVolume(t, dir, Args{})
++		c.x(rn)
++		put(t, rn, c.name, zerosFirst)
++		tear(t, cipherPath(t, lookup(t, &rn.Node, c.name)), c.block)
++		rn = newVolume(t, dir, Args{})
++		_, f := lookupOpen(t, rn, c.name)
++		if got, errno := read(f, 4096, c.block*4096); errno != syscall.EIO {
++			t.Errorf("%s: %d bytes, %v; want an I/O error", c.what, len(got), errno)
++		}
++	}
++	// and SQLite's own beside a database whose first block was written half
++	dir := t.TempDir()
++	rn := newVolume(t, dir, Args{})
++	put(t, rn, "x", database(4096))
++	put(t, rn, "x-shm", bytes.Repeat([]byte("s"), 32768))
++	tear(t, cipherPath(t, lookup(t, &rn.Node, "x")), 0)
++	tear(t, cipherPath(t, lookup(t, &rn.Node, "x-shm")), 0)
++	rn = newVolume(t, dir, Args{})
++	_, f := lookupOpen(t, rn, "x-shm")
++	if got, errno := read(f, 4096, 0); errno != 0 || !bytes.Equal(got, make([]byte, 4096)) {
++		t.Errorf("a -shm beside a database that can't be read either: %d bytes, %v; want zeros", len(got), errno)
++	}
++}
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
 new file mode 100644
-index 0000000..972bb5d
+index 0000000..b7813e4
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_sqlite.go
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,296 @@
 +package fusefrontend
 +
 +// xbin: SQLite's files after a power cut or a kill.
@@ -279,12 +337,11 @@ index 0000000..972bb5d
 +		empty = dir.wholePages(x)
 +		if block > 0 {
 +			if head, err := f.rootNode.head(f.intFd()); err == nil { // else its beginning reads as empty, or not, by the same rule
-+				empty = len(head) < 8 || binary.BigEndian.Uint64(head) == 0
++				empty = (len(head) < 8 || binary.BigEndian.Uint64(head) == 0) && dir.isDatabase(x)
 +			}
 +		}
 +	} else if x, ok := strings.CutSuffix(name, "-shm"); ok {
-+		_, err := dir.headOf(x)
-+		empty = err != syscall.ENOENT
++		empty = dir.isDatabase(x)
 +	} else if block <= 0 { // (nothing puts back an X-wal)
 +		empty = dir.putsBack(name, block == theHeader)
 +	} else {
@@ -295,6 +352,18 @@ index 0000000..972bb5d
 +		f.rootNode.reportMitigatedCorruption(name) // for -fsck
 +	}
 +	return empty
++}
++
++// isDatabase: x is one of SQLite's, or may be: there is nothing in it yet, or
++// its first block was written half. Other programs have files called
++// something-shm and something-journal too, and nothing mends those.
++func (dir *Node) isDatabase(x string) bool {
++	head, err := dir.headOf(x)
++	if err != nil {
++		_, system := err.(syscall.Errno) // it isn't there, or is a folder
++		return !system
++	}
++	return len(head) == 0 || bytes.HasPrefix(head, databaseMagic)
 +}
 +
 +// wholePages: x is a database with pages no smaller than a block, or there is

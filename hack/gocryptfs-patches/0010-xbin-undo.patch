@@ -83,7 +83,7 @@ index 1050b05..d05ee68 100644
  	// (xbin_events.go). NewRootNode sets one that tells nobody.
  	Events *Events
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index b5a56d8..8e7e7db 100644
+index 3452203..ceb2bb1 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -53,6 +53,8 @@ type File struct {
@@ -95,7 +95,7 @@ index b5a56d8..8e7e7db 100644
  }
  
  // NewFile returns a new go-fuse File instance based on an already-open file
-@@ -321,6 +323,8 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -324,6 +326,8 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	}
  	// Encrypt all blocks
  	ciphertext := f.rootNode.contentEnc.EncryptBlocks(toEncrypt, blocks[0].BlockNo, f.fileTableEntry.ID)
@@ -104,7 +104,7 @@ index b5a56d8..8e7e7db 100644
  	// Preallocate so we cannot run out of space in the middle of the write.
  	// This prevents partially written (=corrupt) blocks.
  	var err error
-@@ -353,8 +357,10 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -356,8 +360,10 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  	if err != nil {
  		tlog.Warn.Printf("ino%d fh%d: doWrite: WriteAt off=%d len=%d failed: %v",
  			f.qIno.Ino, f.intFd(), cOff, len(ciphertext), err)
@@ -115,7 +115,7 @@ index b5a56d8..8e7e7db 100644
  	return uint32(len(data)), 0
  }
  
-@@ -387,6 +393,9 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
+@@ -390,6 +396,9 @@ func (f *File) Write(ctx context.Context, data []byte, off int64) (uint32, sysca
  	f.fileTableEntry.ContentLock.Lock()
  	defer f.fileTableEntry.ContentLock.Unlock()
  	tlog.Debug.Printf("ino%d: FUSE Write: offset=%d length=%d", f.qIno.Ino, off, len(data))
@@ -125,7 +125,7 @@ index b5a56d8..8e7e7db 100644
  	// If the write creates a file hole, we have to zero-pad the last block.
  	// But if the write directly follows an earlier write, it cannot create a
  	// hole, and we can save one Stat() call.
-@@ -413,7 +422,16 @@ func (f *File) fsyncFd() syscall.Errno {
+@@ -416,7 +425,16 @@ func (f *File) fsyncFd() syscall.Errno {
  	if f.released {
  		return syscall.EBADF
  	}
@@ -143,7 +143,7 @@ index b5a56d8..8e7e7db 100644
  }
  
  // Release - FUSE call, close file
-@@ -423,9 +441,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
+@@ -426,9 +444,12 @@ func (f *File) Release(ctx context.Context) syscall.Errno {
  		log.Panicf("ino%d fh%d: double release", f.qIno.Ino, f.intFd())
  	}
  	f.released = true
@@ -203,7 +203,7 @@ index 765aa7b..221c9c9 100644
  			return
  		}
 diff --git a/internal/fusefrontend/node.go b/internal/fusefrontend/node.go
-index 30544b7..db492f4 100644
+index f8207b9..8872309 100644
 --- a/internal/fusefrontend/node.go
 +++ b/internal/fusefrontend/node.go
 @@ -178,6 +178,7 @@ func (n *Node) Unlink(ctx context.Context, name string) (errno syscall.Errno) {
@@ -231,26 +231,26 @@ index 30544b7..db492f4 100644
  	if (flags&syscallcompat.RENAME_NOREPLACE == 0) && (err == syscall.ENOTEMPTY || err == syscall.EEXIST) {
  		// If an empty directory is overwritten we will always get an error as
 diff --git a/internal/fusefrontend/root_node.go b/internal/fusefrontend/root_node.go
-index edc821e..827ac5f 100644
+index 7892692..0462604 100644
 --- a/internal/fusefrontend/root_node.go
 +++ b/internal/fusefrontend/root_node.go
-@@ -69,6 +69,8 @@ type RootNode struct {
- 	capCache    virtMemCache
- 	// keyFiles is xbin's list of key files that aren't synced (xbin_keyfiles.go).
+@@ -71,6 +71,8 @@ type RootNode struct {
+ 	// this mount did (xbin_keyfiles.go).
  	keyFiles keyFiles
+ 	began    time.Time
 +	// undo is xbin's undo log for SQLite's files (xbin_undo.go).
 +	undo undoLog
  }
  
  func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTransform) *RootNode {
-@@ -112,6 +114,7 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
+@@ -115,6 +117,7 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
  func (rn *RootNode) AfterUnmount() {
  	// print stats before we exit
  	rn.dirCache.stats()
 +	rn.undo.finish()
- 	rn.syncKeyFilesAtEnd()
  }
  
+ // mangleOpenFlags is used by Create() and Open() to convert the open flags the user
 diff --git a/internal/fusefrontend/xbin_events.go b/internal/fusefrontend/xbin_events.go
 index 0c00d0e..cd5df1d 100644
 --- a/internal/fusefrontend/xbin_events.go
@@ -3206,10 +3206,10 @@ index 420d070..7d85d14 100644
  
  // countingMutex incrementes t.writeLockCount on each Lock() call.
 diff --git a/mount.go b/mount.go
-index 322fdbf..e896d77 100644
+index cb27960..9f3ea82 100644
 --- a/mount.go
 +++ b/mount.go
-@@ -127,6 +127,14 @@ func doMount(args *argContainer) {
+@@ -126,6 +126,14 @@ func doMount(args *argContainer) {
  	}
  	// Initialize gocryptfs (read config file, ask for password, ...)
  	fs, wipeKeys := initFuseFrontend(args)
@@ -3238,7 +3238,7 @@ index 322fdbf..e896d77 100644
  	} else if args.xbin_stop_fd > 0 {
  		// xbin: the same for a mount of our own — its starter (xbind) ends
  		// it, by unmounting it once the processes that use it have ended,
-@@ -332,6 +344,7 @@ func initFuseFrontend(args *argContainer) (rootNode fs.InodeEmbedder, wipeKeys f
+@@ -333,6 +345,7 @@ func initFuseFrontend(args *argContainer) (rootNode fs.InodeEmbedder, wipeKeys f
  		DeterministicNames: args.deterministic_names,
  		SingleTenant:       args.xbin_single_tenant,
  		ReadOnly:           args.ro,
@@ -3246,7 +3246,7 @@ index 322fdbf..e896d77 100644
  		Events:             args._events,
  	}
  	// confFile is nil when "-zerokey" or "-masterkey" was used
-@@ -416,6 +429,13 @@ func initFuseFrontend(args *argContainer) (rootNode fs.InodeEmbedder, wipeKeys f
+@@ -417,6 +430,13 @@ func initFuseFrontend(args *argContainer) (rootNode fs.InodeEmbedder, wipeKeys f
  	return rootNode, func() { cCore.Wipe() }
  }
  
@@ -3260,7 +3260,7 @@ index 322fdbf..e896d77 100644
  type RootInoer interface {
  	RootIno() uint64
  }
-@@ -434,7 +454,7 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
+@@ -435,7 +455,7 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
  		fuseOpts = &fs.Options{
  			FirstAutomaticIno: 1000,
  		}
@@ -3269,7 +3269,7 @@ index 322fdbf..e896d77 100644
  		// Single-tenant kernel-caching experiment, opt-in via
  		// XBIN_GOCRYPTFS_WRITEBACK=1: long dentry/attr caching (sound —
  		// the daemon is the sole writer, nothing changes behind the
-@@ -476,7 +496,7 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
+@@ -477,7 +497,7 @@ func initGoFuse(rootNode fs.InodeEmbedder, args *argContainer) *fuse.Server {
  		// Single-tenant writeback cache (opt-in, see above): the kernel
  		// batches small writes into few large FUSE requests and shared
  		// writable mmap starts working.
@@ -3278,7 +3278,7 @@ index 322fdbf..e896d77 100644
  		// The kernel checks suid/sgid/fscaps before every write unless the
  		// fs promises to drop privileges itself — the promise
  		// (FUSE_HANDLE_KILLPRIV, honored by stKillPriv) removes a getxattr
-@@ -653,6 +673,18 @@ func handleSigint(srv *fuse.Server, mountpoint string, ended chan struct{}) {
+@@ -654,6 +674,18 @@ func handleSigint(srv *fuse.Server, mountpoint string, end ending) {
  	}()
  }
  
@@ -3294,6 +3294,6 @@ index 322fdbf..e896d77 100644
 +	}()
 +}
 +
- // exitAtEnd (xbin) ends the process once doMount has done what follows the
- // unmount (AfterUnmount), which took place a moment ago: the exit status is 0
- // then. If that takes longer than ten seconds, or somebody still holds a view
+ // ending (xbin) is how a mount ends that nobody unmounts: a stop signal came, or
+ // its starter is gone.
+ type ending struct {

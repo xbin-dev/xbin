@@ -5,7 +5,8 @@ Applies on top of 0007, gocryptfs v2.6.1.
 
 A block that can't be read was an I/O error to the program that read it and
 a line with an inode number in the system's log. Nobody who could do
-something about it was told, or which file it was.
+something about it was told, or which file it was. (It can't be decrypted, or
+the disk itself refuses to read it.)
 
 -xbin-event-fd N: the write end of a pipe that the starter reads, inherited
 at N (through the daemonizing fork too). The process that serves the volume
@@ -97,7 +98,7 @@ index 4097c3e..1050b05 100644
 +	Events *Events
  }
 diff --git a/internal/fusefrontend/file.go b/internal/fusefrontend/file.go
-index 2b74059..b5a56d8 100644
+index 2b74059..3452203 100644
 --- a/internal/fusefrontend/file.go
 +++ b/internal/fusefrontend/file.go
 @@ -170,6 +170,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
@@ -108,7 +109,17 @@ index 2b74059..b5a56d8 100644
  			return nil, syscall.EIO
  		}
  		// Save into the file table
-@@ -216,6 +217,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+@@ -195,6 +196,9 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
+ 	n, err := f.fd.ReadAt(ciphertext, int64(alignedOffset))
+ 	if err != nil && err != io.EOF {
+ 		tlog.Warn.Printf("read: ReadAt: %s", err.Error())
++		if fs.ToErrno(err) == syscall.EIO { // xbin: the disk can't read it
++			f.report(eventUnreadable, int64(blocks[0].BlockNo))
++		}
+ 		return nil, fs.ToErrno(err)
+ 	}
+ 	// The ReadAt came back empty. We can skip all the decryption and return early.
+@@ -216,6 +220,7 @@ func (f *File) doRead(dst []byte, off uint64, length uint64) ([]byte, syscall.Er
  	if err != nil {
  		corruptBlockNo := firstBlockNo + f.rootNode.contentEnc.PlainOffToBlockNo(uint64(len(plaintext)))
  		tlog.Warn.Printf("doRead %d: corrupt block #%d: %v", f.qIno.Ino, corruptBlockNo, err)
@@ -116,7 +127,7 @@ index 2b74059..b5a56d8 100644
  		return nil, syscall.EIO
  	}
  
-@@ -286,6 +288,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
+@@ -286,6 +291,7 @@ func (f *File) doWrite(data []byte, off int64) (uint32, syscall.Errno) {
  		} else if err != nil {
  			// Other errors mean readFileID() found a corrupt header
  			tlog.Warn.Printf("doWrite %d: corrupt header: %v", f.qIno.Ino, err)
@@ -125,10 +136,10 @@ index 2b74059..b5a56d8 100644
  		}
  		if err != nil {
 diff --git a/internal/fusefrontend/root_node.go b/internal/fusefrontend/root_node.go
-index 4840f3b..edc821e 100644
+index f19a4a5..7892692 100644
 --- a/internal/fusefrontend/root_node.go
 +++ b/internal/fusefrontend/root_node.go
-@@ -89,6 +89,9 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
+@@ -91,6 +91,9 @@ func NewRootNode(args Args, c *contentenc.ContentEnc, n *nametransform.NameTrans
  	if args.PlaintextNames {
  		ivLen = 0
  	}
@@ -259,10 +270,10 @@ index 0000000..0c00d0e
 +}
 diff --git a/internal/fusefrontend/xbin_events_test.go b/internal/fusefrontend/xbin_events_test.go
 new file mode 100644
-index 0000000..fce4b48
+index 0000000..33efdbe
 --- /dev/null
 +++ b/internal/fusefrontend/xbin_events_test.go
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,160 @@
 +package fusefrontend
 +
 +import (
@@ -403,8 +414,28 @@ index 0000000..fce4b48
 +	e.last = nil
 +	e.report(eventUnreadable, "after the reader is gone", 1)
 +}
++
++// What the disk itself can't read is told as what can't be decrypted is.
++func TestXbinErrorOfTheDiskIsTold(t *testing.T) {
++	args := Args{}
++	told, _ := listen(t, &args)
++	rn := newVolume(t, t.TempDir(), args)
++	_, f := create(t, &rn.Node, "x")
++	write(t, f, []byte("hello"), 0)
++	bad, err := os.Open("/proc/self/mem") // nothing is mapped at its beginning: EIO
++	must(t, err)
++	f.fd.Close()
++	f.fd = bad
++	told()
++	if _, errno := read(f, 5, 0); errno != syscall.EIO {
++		t.Fatalf("reading what the disk can't read: %v", errno)
++	}
++	if got, want := told(), `{"kind":"unreadable","path":"x","block":0}`+"\n"; got != want {
++		t.Errorf("told %q, want %q", got, want)
++	}
++}
 diff --git a/internal/fusefrontend/xbin_keyfiles.go b/internal/fusefrontend/xbin_keyfiles.go
-index dd23463..c8d40b7 100644
+index 643e6be..0e31aba 100644
 --- a/internal/fusefrontend/xbin_keyfiles.go
 +++ b/internal/fusefrontend/xbin_keyfiles.go
 @@ -20,6 +20,7 @@ package fusefrontend
@@ -415,7 +446,7 @@ index dd23463..c8d40b7 100644
  	"strings"
  	"sync"
  	"syscall"
-@@ -243,9 +244,13 @@ func (n *Node) readDirIV(dirfd int) ([]byte, error) {
+@@ -239,9 +240,13 @@ func (n *Node) readDirIV(dirfd int) ([]byte, error) {
  	}
  	rn.dirIVLock.Lock()
  	defer rn.dirIVLock.Unlock()
@@ -432,7 +463,7 @@ index dd23463..c8d40b7 100644
  	return rn.nameTransform.ReadDirIVAt(dirfd)
  }
  
-@@ -291,6 +296,7 @@ func (n *Node) mendLongName(dirfd int, cName, name string) {
+@@ -344,6 +349,7 @@ func (n *Node) mendLongName(dirfd int, cName, name string) {
  	syscallcompat.Unlinkat(dirfd, cName+nametransform.LongNameSuffix, 0)
  	if err := rn.writeLongNameAt(dirfd, cName, name); err == nil {
  		tlog.Warn.Printf("%s had lost its name and has it again", cName)
@@ -441,10 +472,10 @@ index dd23463..c8d40b7 100644
  }
  
 diff --git a/internal/fusefrontend/xbin_sqlite.go b/internal/fusefrontend/xbin_sqlite.go
-index 972bb5d..f2bbc92 100644
+index b7813e4..bdbf8b5 100644
 --- a/internal/fusefrontend/xbin_sqlite.go
 +++ b/internal/fusefrontend/xbin_sqlite.go
-@@ -84,7 +84,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
+@@ -83,7 +83,9 @@ func (f *File) readsEmpty(block int64) (empty bool) {
  		empty = f.unused(block)
  	}
  	if empty {
