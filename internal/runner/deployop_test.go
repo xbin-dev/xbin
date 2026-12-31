@@ -253,6 +253,16 @@ func (g *deployRig) served() string {
 
 func (g *deployRig) settle() { g.t.Helper(); settle(g.t, g.r, g.f) }
 
+// oneDatabase gives every version of the rig's tile one database, which its
+// sandbox binds.
+func (g *deployRig) oneDatabase() *tileVolumes {
+	vs := giveVolumes(g.t, g.r)
+	vs.sandboxes(g.r.engine, &g.f.ends)
+	db := filepath.Join(vs.view("workspace", "db"), "db.sqlite") // (the tile has no scope of its own)
+	g.r.EnvForComponent = func(*registry.Component) []string { return []string{"XBIN_RES_DB=" + db} }
+	return vs
+}
+
 // takeAll drops what the fake and the tape recorded so far, and the progress.
 func (g *deployRig) takeAll() {
 	g.f.takeLog()
@@ -938,12 +948,7 @@ func TestDeployStopFirstReadsView(t *testing.T) {
 	vmMan := registry.Manifest{Runtime: "go", VM: &registry.VMOpt{On: true}}
 	rig := func(t *testing.T, work registry.Manifest) *deployRig {
 		g := newDeployRig(t, work)
-		db := filepath.Join(g.f.root, ".xbin", "resenc", "workspace", "db", "db.sqlite") // (the rig's tile has no scope of its own)
-		if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		setMounted(t, filepath.Dir(db), true) // main binds a view only when it is mounted (D257)
-		g.r.EnvForComponent = func(*registry.Component) []string { return []string{"XBIN_RES_DB=" + db} }
+		g.oneDatabase()
 		return g
 	}
 

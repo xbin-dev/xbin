@@ -6,8 +6,8 @@ package boot
 //
 // The runner's PartitionHooks give a person's partition its identity and
 // liveness (the identity plane's PartitionIdent and ShouldRunPartition,
-// with the data plane's encryption hold), its env and data (the data
-// plane's PartitionEnv), its token's binding (registerPartitionInstance)
+// with the data plane's encryption hold), its env (the data plane's
+// PartitionEnv), its token's binding (registerPartitionInstance)
 // and its events' routing (PublishPartitionState). While any start hook is
 // nil no person's partition starts (runner.ErrPartitionRefused).
 
@@ -31,7 +31,10 @@ func (st *State) wirePartitionRunner() {
 	run.ShouldRunPartition = func(tile, dep, part, uid string) bool {
 		return brk.ShouldRunPartition(tile, dep, part, uid) && brk.PartitionEncryptionHoldReason(tile, dep, part) == ""
 	}
-	run.PartitionEnv = brk.PartitionEnv // XBIN_PARTITION is the runner's own
+	run.PartitionEnv = func(c *registry.Component, dep, part string) []string { // XBIN_PARTITION is the runner's own
+		env, _ := brk.PartitionEnv(c, dep, part)
+		return env
+	}
 	run.RegisterPartitionInstance = st.registerPartitionInstance
 	run.PartitionEvent = brk.PublishPartitionState
 	run.PartitionExit = brk.NotePartitionExit // partition.json's crash metadata (F5)

@@ -21,7 +21,7 @@ package runner
 // waits for the old one's end. A stop is told at once: an idle, disabled or
 // deleted tile's, xbind's own end, a version nobody was sent to, and the old
 // version of a VM with files, which has to be gone before the next starts
-// (stopFirst).
+// (makeWay).
 
 import (
 	"sync"

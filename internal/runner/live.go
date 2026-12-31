@@ -31,6 +31,7 @@ type liveSet struct {
 	spawning sync.WaitGroup // spawns under way: Add only under mu while !stopping
 	insts    map[*instance]struct{}
 	numbers  map[string]int // the last generation number each instance's state was given (nextGen)
+	loose    []looseHold    // the volumes of those without a sandbox (volumes.go)
 }
 
 // nextGen numbers the next generation of s; callers hold s.mu. The count is
@@ -126,31 +127,11 @@ func (l *liveSet) stop() []*instance {
 // Then it is killed.
 const stopWait = 5 * time.Second
 
-// stopLive stops one generation and waits for it to be gone. A generation
-// something else is already stopping (a swap draining the old one) is waited
-// for the same, and killed at the deadline, however long that stopper would
-// have given it.
-func (r *Runner) stopLive(inst *instance, deadline time.Duration) {
-	if !inst.retired.Load() {
-		r.stopGen(inst, deadline)
-		return
-	}
-	select {
-	case <-inst.waitCh:
-	case <-time.After(deadline):
-		if inst.cmd == nil || inst.cmd.Process == nil {
-			return // an engine's generation (tests): its stopper is all there is
-		}
-		_ = inst.cmd.Process.Kill()
-		<-inst.waitCh
-	}
-}
-
 // endAll ends insts, all at once, and returns when none of them runs.
 func (r *Runner) endAll(insts []*instance, deadline time.Duration) {
 	var wg sync.WaitGroup
 	for _, inst := range insts {
-		wg.Go(func() { r.stopLive(inst, deadline) })
+		wg.Go(func() { r.stopGen(inst, deadline) })
 	}
 	wg.Wait()
 }

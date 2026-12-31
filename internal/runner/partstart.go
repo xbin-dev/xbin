@@ -69,13 +69,10 @@ func (r *Runner) partBegin(s *state, v *registry.Component) (*registry.Component
 		return v, nil
 	}
 	pv := partitionView(v, s.pt.part, s.pt.pkey)
-	if r.Isolate && sandboxable(v.Manifest.Runtime) {
-		// its setup script, which may take minutes, before it has a place: a
-		// place is kept for some seconds, and all who waited for the script
-		// longer would start together once it is done
-		if _, err := r.ensureEnvLayer(pv); err != nil {
-			return nil, err
-		}
+	// before it has a place: a place is kept for some seconds, and all who waited
+	// for the script longer would start together once it is done
+	if err := r.setupFirst(pv); err != nil {
+		return nil, err
 	}
 	s.pt.leave = r.startPlace(s.comp)
 	if err := r.partitionCurrent(s); err != nil {

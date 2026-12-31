@@ -50,6 +50,7 @@ type fakeEngine struct {
 	cur     map[string]*instance   // per tile: the last generation that passed health
 	clock   time.Time
 	sealed  map[string]bool // ShouldRun is false for these tiles
+	ends    func(*instance) // what goes with a generation's process (tileVolumes.sandboxes); nil: nothing
 	hold    chan struct{}   // armed: the next build parks until releaseBuild
 	release chan struct{}   // what the parked build waits on
 	parked  string          // the tile whose build is parked ("" = none)
@@ -212,8 +213,16 @@ func (f *fakeEngine) stop(inst *instance, _ time.Duration) {
 	f.log = append(f.log, fmt.Sprintf("stop %s main g%d", g.tile, g.gen))
 	if !g.closed {
 		g.closed = true
-		close(inst.waitCh)
+		f.end(inst)
 	}
+}
+
+// end is the end of inst's process, as startDeployment's goroutine has it.
+func (f *fakeEngine) end(inst *instance) {
+	if f.ends != nil {
+		f.ends(inst)
+	}
+	inst.over()
 }
 
 // crash ends the tile's current generation without the runner asking: the
@@ -230,7 +239,7 @@ func (f *fakeEngine) crash(tile, dep string) {
 		f.t.Fatalf("crash %s: no running generation", tile)
 	}
 	g.closed = true
-	close(inst.waitCh)
+	f.end(inst)
 }
 
 // advance moves the fake clock.

@@ -87,7 +87,9 @@ func (t *together) tookOver(g *group) bool {
 // start: why, once that is said, or errBuildAgain when it is started once
 // more now, or what ended its wait for that.
 func (r *Runner) notStarted(s *state, why error) error {
-	r.doubtBuild(s.comp) // uptodate.go
+	if !isNotHad(why) {
+		r.doubtBuild(s.comp) // uptodate.go
+	}
 	s.mu.Lock()
 	early, lone := s.tog.early, s.tog.lone
 	s.tog.lone = nil
@@ -103,8 +105,11 @@ func (r *Runner) notStarted(s *state, why error) error {
 	}
 	s.mu.Lock()
 	s.tog.onceMore = onceMore{}
+	waits := s.waitsLocked(why)
 	s.mu.Unlock()
-	r.emitState(s, "build-error", why.Error())
+	if !waits { // volumes.go: else it hasn't failed (built says that the build is over)
+		r.emitState(s, "build-error", why.Error())
+	}
 	return why
 }
 

@@ -66,7 +66,8 @@ type instance struct {
 	provider     string           // net-provider this instance is a client of ("" if none)
 	egress       []string         // granted net:* rules (for visibility)
 	started      time.Time        // for uptime
-	waitCh       chan struct{}    // closed when the process exits
+	waitCh       chan struct{}    // closed when the process has ended and let its volumes go (over)
+	hold         *VolumeHold      // its volumes, until then (volumes.go)
 	out          logRef           // its log, for a failed health check's message (health.go)
 	seat         *leafVersion     // its place in its leaf's books (leafroom.go); nil without cgroups
 	// whose it is: a stop finds it by this also when no state names it any
@@ -106,6 +107,7 @@ type state struct {
 	failedIn  string        // the phase the last build failed in ("" after one that didn't): BuildNow's result (buildnow.go)
 	buildDone chan struct{} // closed when in-flight build settles
 	lastErr   error         // sticky build/crash error until next change
+	notHad    error         // why its newest version can't have its volumes; never in lastErr (volumes.go)
 	dirty     bool          // changed since last successful build
 	// readAt is when the latest work-tree build began (ensureState): the
 	// files saved before it are in what it built, so a save batch older
@@ -209,6 +211,7 @@ type Runner struct {
 	// decides its versions changed (goversionscheck.go, D166). nil = none.
 	GoVersions      *GoVersions
 	DeploymentHooks                 // installed by the deployments plane; nil-safe (deploy.go)
+	VolumeHooks                     // installed by the data plane; nil: no file resources (volumes.go)
 	PartitionHooks                  // installed by the identity and data planes; fail-closed (partitions.go)
 	LimitHooks                      // installed by the tile-limits plane; nil-safe (oom.go, D203)
 	SurfaceHooks                    // what backends use that the next release refuses; nil-safe (surface.go)
@@ -332,6 +335,11 @@ func (r *Runner) runCurrent(c *registry.Component, s *state) error {
 // (resolveGenFor, inspect.go).
 func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error {
 	dep, began := s.dep, time.Now()
+	if s.idle() {
+		if err := r.couldHave(c, s, code); err != nil { // volumes.go
+			return err
+		}
+	}
 	r.setPhase(s, "compile")
 	turnOver, err := r.turn(s) // together.go
 	if err != nil {
@@ -361,25 +369,18 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}
 
 	s.mu.Lock()
-	gen, old := r.nextGen(s), s.cur
-	r.tog.startsLocked(s)                 // together_again.go
-	first := old != nil && r.stopFirst(v) // vm.go: no two guests on one sqlite
-	if first {
-		s.setCurLocked(nil)
-	}
+	r.tog.startsLocked(s) // together_again.go
 	s.mu.Unlock()
-	if first {
-		turnOver() // the old one may take its time
-		r.histStopped(s, tilehist.CauseReload)
-		r.stopGen(old, drainDeadline)
-		old = nil
-	}
 
 	// built (or the artifact was cached): the backend starts and is waited
 	// for — a phase of its own for the shell's window (D196)
 	r.setPhase(s, "starting")
 	r.emitState(s, "backend-starting", "")
-	inst, err := r.startFor(v, dep, bin, gen)
+	var inst *instance
+	way, err := r.makeWay(s, v, tilehist.CauseReload, turnOver) // volumes.go: an old one that has to end may take its time
+	if err == nil {
+		inst, err = r.startFor(v, dep, bin, way.gen, way.hold)
+	}
 	inst, err = r.partSpawned(s, v, inst, err) // a stop that landed meanwhile stops it (partstart.go)
 	if err != nil {
 		g.release()
@@ -392,12 +393,12 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		return r.notTogether(s, inst, g.release, err)
 	}
 	defer s.cameOver(inst)
-	if err := r.awaitHealthy(v, inst, old); err != nil {
+	if err := r.awaitHealthy(v, inst, way.old); err != nil {
 		if s.stoppedOf(inst) { // stopped.go
 			turnOver()
 			return r.notTogether(s, inst, g.release, errStoppedWait)
 		}
-		if !errors.Is(err, errExited) && r.wantsVM(v) {
+		if !errors.Is(err, errExited) && !isNotHad(err) && r.wantsVM(v) {
 			r.dumpVM(inst) // vm.go: what the guest was doing, into the log
 			r.sbxFail(v, sbx.Health, fmt.Errorf("the VM backend never listened: %w — what the VM was doing is in %s", err, deploymentLog(v.Path, r.viewDeployment(v))))
 		}
@@ -428,8 +429,8 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 		g.release()
 		return r.notInstalled(s, c.Path, dep) // removed or stopped while it built
 	}
-	if old != nil {
-		go r.stopReplaced(old, inst) // linger.go
+	if way.old != nil {
+		go r.stopReplaced(way.old, inst) // linger.go
 	} else {
 		inst.letNext() // together_room.go
 	}
@@ -437,13 +438,14 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	go r.watchOwn(c, s, code, inst, g.release) // states.go
 
 	r.emitState(s, "build-ok", "")
-	slog.Info("backend up", "component", c.Path, "gen", gen, "took", time.Since(began).Round(time.Millisecond))
+	slog.Info("backend up", "component", c.Path, "gen", way.gen, "took", time.Since(began).Round(time.Millisecond))
 	return nil
 }
 
 // startDeployment starts generation gen of deployment dep from bin, its view
-// c: with its own run dir, log, env and instance token (spawnSetup).
-func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int) (*instance, error) {
+// c: with its own run dir, log, env and instance token (spawnSetup), and hold,
+// which the instance has from here on; without one it is still the caller's.
+func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int, hold *VolumeHold) (*instance, error) {
 	sp, err := r.spawnSetup(c, dep, gen)
 	if err != nil {
 		return nil, err
@@ -462,7 +464,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		if err != nil {
 			return nil, err
 		}
-		cmd, sb, err = r.sandboxCmd(c, bin, dir, sock, env, pol, envLower)
+		cmd, sb, err = r.sandboxCmd(c, bin, dir, sock, env, pol, envLower, hold)
 		if err != nil {
 			r.vmRelease(sock)
 			r.sbxFail(c, sbx.Start, err)
@@ -530,7 +532,10 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		fmt.Fprintf(logf, "userns setup: %v\n", err)
 	}
 
-	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), leaf: leaf, seat: seat, out: out}
+	inst := &instance{gen: gen, sock: sock, listen: listen, token: token, cmd: cmd, started: time.Now(), egress: pol.Strings(), waitCh: make(chan struct{}), hold: hold, leaf: leaf, seat: seat, out: out}
+	if sb == nil {
+		r.live.keepLoose(c.Path, inst) // no sandbox: its end isn't that of all it started
+	}
 
 	// Network setup: the init handed back its TUN fd(s) — egress first, then one
 	// per provider client-link, then this component's own lan-ingress legs. The
@@ -639,7 +644,7 @@ func (r *Runner) startDeployment(c *registry.Component, dep, bin string, gen int
 		cleanup()                      // remove the sandbox spec temp file (init self-removes; this is a backstop)
 		logf.Close()
 		r.Auth.RevokeInstance(token)
-		close(inst.waitCh)
+		inst.over() // the last of it: who waits for its end wants what it had
 	}()
 	return inst, nil
 }

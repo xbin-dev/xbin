@@ -74,7 +74,7 @@ func main() {
 		t.Helper()
 		env := []string{"PATH=/usr/bin:/bin", "PROBE_SRC=" + filepath.Join(tile, "f"), "PROBE_GW=" + filepath.Join(runDir, "gateway.sock")}
 		cmd, h, err := r.sandboxCmd(c, bin, filepath.Join(runDir, "apps~x"), filepath.Join(runDir, "apps~x", "g1.sock"),
-			env, sandbox.EgressPolicy{}, envLower)
+			env, sandbox.EgressPolicy{}, envLower, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

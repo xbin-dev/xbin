@@ -1,0 +1,348 @@
+package runner
+
+// A version that can't have its volumes now (ErrHeld): nothing of that is its
+// code's fault, so nobody has to save the tile to have it back, and who serves
+// goes on (volumes.go, retry.go). Each retry's timer is the test's.
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/registry"
+)
+
+const heldWord = "component apps/x is held: it uses the encrypted resource res:apps/x/db, and gocryptfs said no"
+
+// cant has every volume refused until the answer is called.
+func (g *volRig) cant() (can func()) {
+	var no atomic.Bool
+	no.Store(true)
+	g.vs.mu.Lock()
+	defer g.vs.mu.Unlock()
+	g.vs.refuse = func(string) error {
+		if no.Load() {
+			return errors.New("gocryptfs said no")
+		}
+		return nil
+	}
+	return func() { no.Store(false) }
+}
+
+// Nothing serves: whoever asks is told why, each time after another try. The
+// tile isn't failed, its window says neither that it is built nor that it
+// failed, nothing is compiled, and it works with the first request after the
+// cause is gone.
+func TestATileWhoseVolumeCantBeHad(t *testing.T) {
+	g := newVolRig(t, goMan, "db")
+	timers := &fakeTimers{}
+	g.r.engine.after = timers.after
+	can := g.cant()
+	for range 3 {
+		if got := g.ensure(); got != "error: "+heldWord {
+			t.Errorf("a request is answered %s", got)
+		}
+	}
+	if got := statusOf(g.r, "apps/x"); got != "idle g0" {
+		t.Errorf("the status: %s", got)
+	}
+	g.r.Changed(g.c) // a save: nothing runs, so nothing is built, as ever
+	res := g.r.BuildNow(t.Context(), g.c, "main")
+	if res.OK || !res.Stopped || res.Error != heldWord || res.Phase != PhaseStart || res.Log != nil {
+		t.Errorf("a build now: %+v", res)
+	}
+	g.settle()
+	g.expectTape(nil)
+	want := slices.Repeat([]string{"apps/x, waiting 10s: refused"}, 4)
+	g.expectLog(want, false)
+	if live := timers.live(); len(live) != 0 {
+		t.Errorf("%d tries are set though nobody asks for the tile", len(live))
+	}
+	can()
+	if got := g.ensure(); got != "g1" {
+		t.Errorf("once it can be had a request is answered %s", got)
+	}
+	g.expectTape([]string{bs, bo})
+	g.end()
+}
+
+// The same where it is found out later: after a build, or by a restart. Who
+// heard that a build began hears of its end, and not of a failure.
+func TestAVolumeThatGoesMeanwhile(t *testing.T) {
+	t.Run("while it is built", func(t *testing.T) {
+		g := newVolRig(t, goMan, "db")
+		build := g.r.engine.build
+		can := func() {}
+		g.r.engine.build = func(c *registry.Component) (string, error) {
+			can = g.cant()
+			g.r.engine.build = build
+			return build(c)
+		}
+		if got := g.ensure(); got != "error: "+heldWord {
+			t.Errorf("answered %s", got)
+		}
+		g.settle()
+		g.expectTape([]string{bs, bo})
+		if got := statusOf(g.r, "apps/x"); got != "idle g0" {
+			t.Errorf("the status: %s", got)
+		}
+		can()
+		if got := g.ensure(); got != "g1" {
+			t.Errorf("the next request is answered %s", got)
+		}
+		g.end()
+	})
+	t.Run("a restart", func(t *testing.T) {
+		g := newVolRig(t, goMan, "db")
+		can := g.cant()
+		if err := g.r.Restart(t.Context(), g.c, "main", nil); err == nil || err.Error() != heldWord {
+			t.Errorf("the restart: %v", err)
+		}
+		g.settle()
+		g.expectTape([]string{bs, bo})
+		if got := statusOf(g.r, "apps/x"); got != "idle g0" {
+			t.Errorf("the status: %s", got)
+		}
+		can()
+		if got := g.ensure(); got != "g1" {
+			t.Errorf("the next request is answered %s", got)
+		}
+		g.end()
+	})
+}
+
+// Something serves: it goes on, every request is its own, and the reason
+// stands beside it. Nobody would try again, so xbind does: after 10 s, a
+// minute, five, and then every five minutes, asking each time whether the
+// volumes can be had before anything is built or said.
+func TestTheOldVersionServesMeanwhile(t *testing.T) {
+	g := newVolRig(t, goMan, "db")
+	timers := &fakeTimers{}
+	g.r.engine.after = timers.after
+	g.up()
+	can := g.cant()
+	g.save(goMan, "db", "files")
+	g.settle()
+	g.expectLog([]string{bld, refused}, false)
+	g.expectTape([]string{bs, "build-error apps/x: " + heldWord, "backend-retry apps/x"})
+	row := func() (*StartRetry, string) {
+		e := g.r.Status()["apps/x"].(map[string]any)
+		rt, _ := e["retry"].(*StartRetry)
+		return rt, statusOf(g.r, "apps/x")
+	}
+	const serves = "healthy g1 · " + heldWord
+	for i, d := range []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute, 5 * time.Minute, 5 * time.Minute} {
+		rt, status := row()
+		if status != serves || rt == nil || rt.Attempt != min(i+1, 3) || rt.Of != 3 || rt.InSec != int64(d.Seconds()) {
+			t.Fatalf("before try %d: %s, %+v", i+1, status, rt)
+		}
+		if got := g.ensure(); got != "g1" {
+			t.Fatalf("before try %d a request is answered %s", i+1, got)
+		}
+		if i == 4 {
+			break
+		}
+		g.takeAll()
+		fire(t, g.f, timers, d)
+		g.settle()
+		g.expectLog([]string{refused}, false)
+		g.expectTape([]string{"backend-retry apps/x"})
+	}
+	if got := g.r.DeploymentStatus("apps/x", "main"); got.State != "healthy" || got.Error != heldWord {
+		t.Errorf("the deployment's status: %+v", got)
+	}
+	can()
+	g.takeAll()
+	fire(t, g.f, timers, 5*time.Minute)
+	g.settle()
+	g.expectLog([]string{asks, bld, asks, st(2), sp(1)}, false)
+	g.expectTape([]string{bs, bo})
+	if _, status := row(); status != "healthy g2" || len(timers.live()) != 0 {
+		t.Errorf("at last: %s, %d tries set", status, len(timers.live()))
+	}
+	g.end()
+}
+
+// What ends the waiting: a stop, a save (whose own build tries), and the end of
+// what served meanwhile, after which the next request tries.
+func TestWaitingForAVolumeEnds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		do    func(g *volRig, timers *fakeTimers)
+		tries int    // set afterwards
+		row   string // the status
+	}{
+		"a stop": {func(g *volRig, _ *fakeTimers) { g.r.StopAsked("apps/x", "main") }, 0, "idle g1"},
+		"a save": {func(g *volRig, _ *fakeTimers) { g.r.Changed(g.c) }, 1, "healthy g1 · " + heldWord},
+		"what serves ends": {func(g *volRig, timers *fakeTimers) {
+			g.f.crash("apps/x", "main")
+			g.settle()
+			fire(g.t, g.f, timers, 10*time.Second)
+		}, 0, "idle g1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newVolRig(t, goMan, "db")
+			timers := &fakeTimers{}
+			g.r.engine.after = timers.after
+			g.up()
+			can := g.cant()
+			g.r.Changed(g.c)
+			g.settle()
+			if len(timers.live()) != 1 {
+				t.Fatal("no try is set")
+			}
+			tc.do(g, timers)
+			g.settle()
+			if got := statusOf(g.r, "apps/x"); got != tc.row || len(timers.live()) != tc.tries {
+				t.Errorf("%s, %d tries set; want %s, %d", got, len(timers.live()), tc.row, tc.tries)
+			}
+			can()
+			if got := g.ensure(); !strings.HasPrefix(got, "g") {
+				t.Errorf("a request is answered %s", got)
+			}
+			g.end()
+		})
+	}
+	t.Run("what served ended, and it can be had", func(t *testing.T) {
+		g := newVolRig(t, goMan, "db")
+		timers := &fakeTimers{}
+		g.r.engine.after = timers.after
+		g.up()
+		can := g.cant()
+		g.r.Changed(g.c)
+		g.settle()
+		g.f.crash("apps/x", "main")
+		g.settle()
+		can()
+		g.takeAll()
+		fire(t, g.f, timers, 10*time.Second)
+		g.settle()
+		g.expectLog([]string{asksOwn}, false) // asked, and left for the next request
+		g.end()
+	})
+}
+
+// A backend that is to stay up has no requests: xbind tries again by itself,
+// also while its tile may not run for a moment (a data operation), and until
+// then the tile is idle, not failed.
+func TestOneThatStaysUpWaitsForItsVolumes(t *testing.T) {
+	g := newVolRig(t, registry.Manifest{Runtime: "go", AlwaysOn: true}, "db")
+	timers := &fakeTimers{}
+	g.r.engine.after = timers.after
+	can := g.cant()
+	tried := func(n int) {
+		t.Helper()
+		waitFor(t, "a try to be set", func() bool { return len(timers.live()) == n })
+		g.settle()
+		if got := statusOf(g.r, "apps/x"); got != "idle g0" {
+			t.Errorf("the status: %s", got)
+		}
+		if e := g.r.Status()["apps/x"].(map[string]any); e["retry"] != nil {
+			t.Errorf("an idle tile's row has a retry: %+v", e)
+		}
+	}
+	g.r.WakeAlwaysOn() // the boot's, the unseal's
+	tried(1)
+	if got := g.ensure(); got != "error: "+heldWord { // somebody asks all the same: that is no second series
+		t.Errorf("a request is answered %s", got)
+	}
+	tried(1)
+	fire(t, g.f, timers, 10*time.Second)
+	tried(1)
+	g.f.seal("apps/x", true)
+	fire(t, g.f, timers, time.Minute)
+	tried(1)
+	g.f.seal("apps/x", false)
+	g.expectTape(nil)
+	can()
+	fire(t, g.f, timers, 5*time.Minute)
+	waitFor(t, "it to serve", func() bool { return g.served() == "healthy g1 work-tree" })
+	g.settle()
+	if n := len(timers.live()); n != 0 {
+		t.Errorf("%d tries are still set", n)
+	}
+	g.end()
+}
+
+// A person's instance: their request says why and is no 502 of the tile's
+// (ErrHeld, boot's partitionRunnerOf), the next one tries, and a version of
+// theirs that serves goes on until the next one can have its volumes.
+func TestAPersonsVolumeThatCantBeHad(t *testing.T) {
+	w := newPartWorld(t, userOnly, registry.Manifest{})
+	timers := &fakeTimers{}
+	w.r.engine.after = timers.after
+	vs := giveVolumes(t, w.r)
+	vs.sandboxes(w.r.engine, &w.f.ends)
+	canon, own := vs.view("apps~x", "db"), vs.view(".partitions/apps~x/main/"+fakePkey("user:ana")+"/fs", "db")
+	w.r.PartitionEnv = func(*registry.Component, string, string) []string {
+		return []string{"XBIN_RES_DB=" + canon + "/db.sqlite"}
+	}
+	vs.behind = func(*registry.Component, string) map[string]ResBind { return map[string]ResBind{canon: {Src: own}} }
+	g := &volRig{vs: vs}
+
+	can := g.cant()
+	_, err := w.r.EnsurePartition(t.Context(), w.c, "main", "user:ana", StartInteractive)
+	if !errors.Is(err, ErrHeld) || err.Error() != heldWord {
+		t.Errorf("her first request: %v", err)
+	}
+	can()
+	if got := w.ensure("user:ana"); got != "g1" {
+		t.Fatalf("her next request is answered %s", got)
+	}
+	w.settleParts()
+	can = g.cant()
+	w.r.Changed(w.c)
+	waitFor(t, "a try to be set", func() bool {
+		return slices.ContainsFunc(timers.live(), func(t *fakeTimer) bool { return t.d == startRetryDelays[0] })
+	})
+	if got := w.ensure("user:ana"); got != "g1" {
+		t.Errorf("a request meanwhile is answered %s", got)
+	}
+	can()
+	for _, timer := range timers.live() {
+		if timer.d == startRetryDelays[0] {
+			timers.fire(w.f, timer)
+		}
+	}
+	w.settleParts()
+	if got := w.ensure("user:ana"); got != "g2" {
+		t.Errorf("once it can be had a request is answered %s", got)
+	}
+	w.settleParts()
+	w.r.StopPartition("apps/x", "main", "user:ana")
+	vs.nobody()
+}
+
+// One of a group that can't have its volumes at first keeps nobody waiting and
+// is started once more when the others have taken over, as one that fails for
+// another's old version is; nobody hears of the first try.
+func TestAVolumeInAGroup(t *testing.T) {
+	g := newTogRig(t, "a", "b")
+	vs := giveVolumes(t, g.r)
+	vs.sandboxes(g.r.engine, &g.f.ends)
+	g.r.EnvForComponent = func(c *registry.Component) []string { return []string{"XBIN_RES_DB=" + vs.view("workspace", short(c))} }
+	g.up("a", "b")
+	var refused atomic.Int32
+	vs.mu.Lock()
+	vs.refuse = func(dir string) error {
+		if strings.HasSuffix(dir, "/b") && refused.Add(1) == 1 {
+			return errors.New("not yet")
+		}
+		return nil
+	}
+	vs.mu.Unlock()
+	g.tp.take()
+	run := g.change(true, "a", "b")
+	run.wait(2)
+	run.ends(map[string]string{"a": "ok g2", "b": "ok g2"})
+	for _, e := range g.tp.take() {
+		if strings.HasPrefix(e, "build-error") {
+			t.Errorf("told of %s", e)
+		}
+	}
+	settle(t, g.r, g.f)
+	g.r.StopAll()
+	vs.nobody()
+}

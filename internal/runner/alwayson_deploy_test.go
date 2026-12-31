@@ -116,21 +116,18 @@ func TestDeploymentEdgeSeamRows(t *testing.T) {
 		c := f.comps["apps/x"]
 		c.Manifest.VM = &registry.VMOpt{On: true}
 		c.Scope = "apps/x"
-		canon := filepath.Join(f.root, ".xbin", "resenc", "apps~x", "db")
-		setMounted(t, canon, true) // main binds a view only when it is mounted (D257)
-		devNS := filepath.Join(f.root, ".xbin", "resenc", ".deployments", "dev", "db")
-		for _, d := range []string{canon, devNS} {
-			if err := os.MkdirAll(d, 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}
+		vs := giveVolumes(t, f.r)
+		vs.sandboxes(f.r.engine, &f.ends)
+		canon, devNS := vs.view("apps~x", "db"), vs.view(".deployments/apps~x/dev/fs", "db")
 		omit := false
-		f.r.EnvFor = func(c *registry.Component, dep string) ([]string, map[string]ResBind) {
-			env := []string{"XBIN_RES_DB=" + filepath.Join(canon, "db.sqlite")}
+		f.r.EnvFor = func(*registry.Component, string) []string {
+			return []string{"XBIN_RES_DB=" + filepath.Join(canon, "db.sqlite")}
+		}
+		vs.behind = func(_ *registry.Component, dep string) map[string]ResBind {
 			if dep == "main" {
-				return env, nil
+				return nil
 			}
-			return env, map[string]ResBind{canon: {Src: devNS, Omit: omit}}
+			return map[string]ResBind{canon: {Src: devNS, Omit: omit}}
 		}
 		f.ensure("apps/x", "main")
 		f.ensure("apps/x", "dev")

@@ -282,7 +282,8 @@ func (r *Runner) deployStatic(c *registry.Component, s *state, p *deployPlan, co
 		if s.cur == old {
 			s.setCurLocked(nil)
 		}
-		s.lastErr, s.crashes, s.dirty = nil, nil, false
+		s.failedLocked(nil)
+		s.crashes, s.dirty = nil, false
 		s.mu.Unlock()
 	}
 	if old != nil {
@@ -348,29 +349,21 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	runs := false
 	defer func() { ended(runs) }()
 
-	s.mu.Lock()
-	gen, old := r.nextGen(s), s.cur
-	first := old != nil && r.stopFirst(p.view) // vm.go: no two guests on one sqlite
-	if first {
-		s.setCurLocked(nil)
-	}
-	s.mu.Unlock()
-	if first {
-		r.histStopped(s, tilehist.CauseDeploy) // hist.go (D386)
-		r.stopGen(old, drainDeadline)
-	}
-
 	var inst *instance
-	if !r.shouldRun(tile, dep) { // disabled while it built
+	way, err := r.makeWay(s, g.view, tilehist.CauseDeploy, func() {}) // volumes.go
+	switch {
+	case err != nil:
+	case !r.shouldRun(tile, dep): // disabled while it built
+		way.hold.Release()
 		err = r.notRunning(tile, dep)
-	} else {
-		inst, err = r.spawnFor(g.view, dep, g.bin, gen, old)
+	default:
+		inst, err = r.spawnFor(g.view, dep, g.bin, way.gen, way.old, way.hold)
 	}
 	if err != nil {
 		g.release()
 		err = r.deployFailed(c, s, p, err, rep)
-		if first {
-			r.restorePrevious(c, s, dep, old)
+		if way.ended != nil {
+			r.restorePrevious(c, s, dep, way.ended)
 		}
 		return err
 	}
@@ -387,8 +380,8 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		back := false
 		s.mu.Lock()
 		if s.cur == inst {
-			if back = old != nil && !first && alive(old); back {
-				s.setCurLocked(old)
+			if back = way.old != nil && alive(way.old); back {
+				s.setCurLocked(way.old)
 			} else {
 				s.setCurLocked(nil)
 				s.dirty = true // the next request starts what the record names
@@ -396,7 +389,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 		}
 		s.mu.Unlock()
 		if back {
-			r.linger(old) // linger.go: the new one served for a moment
+			r.linger(way.old) // linger.go: the new one served for a moment
 		}
 		r.stopGen(inst, 2*time.Second)
 		g.release()
@@ -404,10 +397,11 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	}
 	runs = true
 	s.mu.Lock()
-	s.lastErr, s.crashes = nil, nil
+	s.failedLocked(nil)
+	s.crashes = nil
 	s.mu.Unlock()
-	if old != nil && !first {
-		go r.stopReplaced(old, inst) // linger.go
+	if way.old != nil {
+		go r.stopReplaced(way.old, inst) // linger.go
 	}
 	r.watchGen(c, s, dep, inst, g.release)
 	if p.loud() {
@@ -417,25 +411,21 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	if changed {
 		r.emit(tile, dep, "reload", "")
 	}
-	slog.Info("backend deployed", "component", tile, "deployment", dep, "gen", gen, "code", codeName(p.code))
+	slog.Info("backend deployed", "component", tile, "deployment", dep, "gen", way.gen, "code", codeName(p.code))
 	return nil
 }
 
-// spawn is spawnFor the deployment view names.
-func (r *Runner) spawn(view *registry.Component, bin string, gen int) (*instance, error) {
-	return r.spawnFor(view, r.viewDeployment(view), bin, gen, nil)
-}
-
-// spawnFor starts generation gen of deployment dep from bin and waits until
-// it answers; one that never does is stopped, and so is one too big to replace
-// old, the generation that serves (nil: none; tooBig).
-func (r *Runner) spawnFor(view *registry.Component, dep, bin string, gen int, old *instance) (*instance, error) {
-	inst, err := r.startFor(view, dep, bin, gen)
+// spawnFor starts generation gen of deployment dep from bin, with hold
+// (startFor), and waits until it answers; one that never does is stopped, and
+// so is one too big to replace old, the generation that serves (nil: none;
+// tooBig).
+func (r *Runner) spawnFor(view *registry.Component, dep, bin string, gen int, old *instance, hold *VolumeHold) (*instance, error) {
+	inst, err := r.startFor(view, dep, bin, gen, hold)
 	if err != nil {
 		return nil, err
 	}
 	if err := r.awaitHealthy(view, inst, old); err != nil {
-		if !errors.Is(err, errExited) && r.wantsVM(view) {
+		if !errors.Is(err, errExited) && !isNotHad(err) && r.wantsVM(view) {
 			r.sbxFail(view, sbx.Health, fmt.Errorf("the VM backend never listened: %w", err))
 		}
 		err = r.unhealthy(view, inst, err) // health.go: what it was doing, before the stop ends its calls
@@ -496,18 +486,31 @@ func checkpointEntry(v *registry.Component) error {
 	return &BuildError{Output: fmt.Sprintf("entry %s not found in the checkpoint (set \"entry\" in xbin.json)", entry)}
 }
 
+// keepFailure keeps err, why no new version of s serves, and tells of it
+// where the build was told of. Where the tile only waits for its volumes that
+// is no failure, and who heard of the build hears of its end alone
+// (volumes.go).
+func (r *Runner) keepFailure(s *state, err error, tell bool) {
+	s.mu.Lock()
+	s.failedLocked(err)
+	waits := s.waitsLocked(err)
+	s.mu.Unlock()
+	switch {
+	case !tell:
+	case waits:
+		r.emitState(s, "build-ok", "")
+	default:
+		r.emitState(s, "build-error", err.Error())
+	}
+}
+
 // deployFailed ends a deploy that didn't swap. The previous generation keeps
 // serving; the error stays on the state, for the status; a checkpoint's
 // failure and compiler output go to the deployment's log, and only a
 // work-tree build or a restart reports build-error (for the primary, as
 // today).
 func (r *Runner) deployFailed(c *registry.Component, s *state, p *deployPlan, err error, rep *deployReport) error {
-	s.mu.Lock()
-	s.lastErr = err
-	s.mu.Unlock()
-	if p.loud() {
-		r.emit(c.Path, p.dep, "build-error", err.Error())
-	}
+	r.keepFailure(s, err, p.loud())
 	if !p.code.WorkTree {
 		r.logDeployFailure(c.Path, p.dep, p.code, err)
 	}

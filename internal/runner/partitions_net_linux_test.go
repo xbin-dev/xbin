@@ -104,9 +104,7 @@ func TestPartitionHostNetIsolated(t *testing.T) {
 	x := filepath.Join(ws, "apps/x")
 	ckWrite(t, filepath.Join(x, "xbin.json"), `{"runtime":"go"}`)
 	r.NetHost = func(*registry.Component) bool { return true } // net → host
-	r.PartitionEnv = func(*registry.Component, string, string) ([]string, map[string]ResBind) {
-		return nil, map[string]ResBind{}
-	}
+	r.PartitionEnv = func(*registry.Component, string, string) []string { return nil }
 	c := &registry.Component{Path: "apps/x", Dir: x, Manifest: registry.Manifest{Runtime: "go"}}
 	alice := partitionView(c, "user:alice", fakePkey("user:alice"))
 	bob := partitionView(c, "user:bob", fakePkey("user:bob"))
@@ -141,7 +139,7 @@ func TestPartitionHostNetIsolated(t *testing.T) {
 		if v.Partition != "" && spec.HostNet {
 			t.Fatalf("%s's partition was given the host network", v.Partition)
 		}
-		cmd, h, err := r.sandboxCmd(v, probe, dir, filepath.Join(dir, "g1.sock"), append(env, "XBIN_COMPONENT=apps/x"), pol, "")
+		cmd, h, err := r.sandboxCmd(v, probe, dir, filepath.Join(dir, "g1.sock"), append(env, "XBIN_COMPONENT=apps/x"), pol, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

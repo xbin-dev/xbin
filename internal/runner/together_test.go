@@ -1175,11 +1175,9 @@ func TestTogetherOnADeploymentThatIsRemoved(t *testing.T) {
 func TestTogetherAVMWithFiles(t *testing.T) {
 	f, _ := newDepFake(t, "apps/x", "apps/b", "apps/c")
 	vmBooks(t, f, 4, true)
-	db := filepath.Join(f.root, ".xbin", "resenc", "workspace", "db")
-	if err := os.MkdirAll(db, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	setMounted(t, db, true)
+	vs := giveVolumes(t, f.r)
+	vs.sandboxes(f.r.engine, &f.ends)
+	db := vs.view("workspace", "db")
 	f.r.EnvForComponent = func(c *registry.Component) []string {
 		if c.Path == "apps/x" {
 			return []string{"XBIN_RES_DB=" + filepath.Join(db, "db.sqlite")}
@@ -1188,7 +1186,7 @@ func TestTogetherAVMWithFiles(t *testing.T) {
 	}
 	x, _ := f.r.Reg.Component("apps/x") // its manifest says vm
 	f.comps["apps/x"] = x
-	if !f.r.stopFirst(x) {
+	if !f.r.wantsVM(x) || !f.r.namesFiles(x) {
 		t.Fatal("the fixture isn't a VM with files")
 	}
 	for _, tile := range []string{"apps/x", "apps/b", "apps/c"} {

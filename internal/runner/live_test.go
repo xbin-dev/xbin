@@ -67,7 +67,7 @@ func TestStopAllLeavesNothingStarting(t *testing.T) {
 func TestStopAllStopsWhatWasSpawned(t *testing.T) {
 	c := &registry.Component{Path: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
 	r, f, _ := newSeamRunner(t, c)
-	inst, err := r.startFor(c, "main", "bin", 1) // spawned; nothing made it current
+	inst, err := r.startFor(c, "main", "bin", 1, nil) // spawned; nothing made it current
 	if err != nil {
 		t.Fatal(err)
 	}

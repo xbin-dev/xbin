@@ -2,7 +2,6 @@ package runner
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -23,12 +22,7 @@ func TestDeployPreparesBeforeTheStart(t *testing.T) {
 		if vm {
 			man := registry.Manifest{Runtime: "go", VM: &registry.VMOpt{On: true}}
 			g.mans["c1"], g.mans["c2"] = man, man
-			db := filepath.Join(g.f.root, ".xbin", "resenc", "workspace", "db", "db.sqlite")
-			if err := os.MkdirAll(filepath.Dir(db), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			setMounted(t, filepath.Dir(db), true)
-			g.r.EnvForComponent = func(*registry.Component) []string { return []string{"XBIN_RES_DB=" + db} }
+			g.oneDatabase()
 		}
 		return g
 	}

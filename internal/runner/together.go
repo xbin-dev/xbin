@@ -25,7 +25,7 @@ package runner
 //     waiting (later);
 //   - one whose old version ends while it waits goes on at once. That is
 //     also why one whose old version has to stop before it starts (a VM's,
-//     stopFirst) waits once: compiled, while the old one serves, not up;
+//     makeWay) waits once: compiled, while the old one serves, not up;
 //   - a person's partition is never a member;
 //   - a deploy or a restart asked for meanwhile doesn't wait behind a wait:
 //     the new version starts and takes over at once, then the deploy has its
@@ -579,10 +579,8 @@ func (r *Runner) awaitCompiled(s *state, v *registry.Component, turnOver func())
 		}
 		return turnOver, nil
 	}
-	if r.Isolate && sandboxable(v.Manifest.Runtime) {
-		if _, err := r.ensureEnvLayer(v); err != nil { // its setup script; its start finds that done
-			return turnOver, err
-		}
+	if err := r.setupFirst(v); err != nil {
+		return turnOver, err
 	}
 	s.mu.Lock()
 	m, others, err := r.arrive(s, compiled)

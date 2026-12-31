@@ -21,12 +21,14 @@ func lingers(r *Runner) *fakeTimers {
 	return ft
 }
 
-// oneLinger waits for the timer of the one version that lingers.
+// oneLinger waits for the timer of the one version that lingers. (A person's
+// new version may have its place among those that start for a moment longer,
+// which is a timer, too: startPlace.)
 func oneLinger(t *testing.T, ft *fakeTimers) *fakeTimer {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-		live := ft.live()
-		if len(live) == 1 && live[0].d == lingerFor {
+		live := slices.DeleteFunc(ft.live(), func(t *fakeTimer) bool { return t.d != lingerFor })
+		if len(live) == 1 {
 			return live[0]
 		}
 		if len(live) > 1 || time.Now().After(deadline) {

@@ -15,13 +15,14 @@ import (
 var errRetryStart = errors.New("this start failed")
 
 // built records the end of the build s's caller took, and reports a
-// failure that is no verdict on the code (errRetryStart): the state is
-// left dirty, so the next request starts again.
+// failure that is no verdict on the code (errRetryStart, and volumes that
+// can't be had while nothing serves): the state is left dirty, so the next
+// request starts again.
 func (r *Runner) built(s *state, err error) (retry bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	stopped := errors.Is(err, errStoppedWait)
-	if (err == errGivenBack || stopped) && s.tog.said {
+	stopped, waits := errors.Is(err, errStoppedWait), s.waitsLocked(err) // volumes.go
+	if (err == errGivenBack || stopped || waits) && s.tog.said {
 		r.emitState(s, "build-ok", "") // no failure to tell, but whoever heard of a build hears of its end
 	}
 	if err == errGivenBack { // together.go: nothing was built, all is as it was
@@ -33,11 +34,12 @@ func (r *Runner) built(s *state, err error) (retry bool) {
 	if err != nil {
 		s.failedIn = s.phase // the phase it failed in, for BuildNow's result (buildnow.go)
 	}
-	s.building, s.phase, s.lastErr = false, "", err
+	s.building, s.phase = false, ""
+	s.failedLocked(err)
 	if stopped { // stopped.go: no failure, and none of its code's
 		s.lastErr, s.failedIn = nil, "starting"
 	}
-	if retry = errors.Is(err, errRetryStart); retry {
+	if retry = errors.Is(err, errRetryStart) || waits; retry {
 		s.dirty = true
 	}
 	close(s.buildDone)

@@ -129,8 +129,8 @@ func (r *Runner) inspectStates(states []*state, named bool) []Backend {
 			b.Isolated = r.Isolate && sandboxable(c.Manifest.Runtime)
 			b.Sandbox = string(r.intendedMode(c))
 		}
-		if s.lastErr != nil {
-			b.Error = s.lastErr.Error()
+		if err := s.shownLocked(); err != nil {
+			b.Error = err.Error()
 		}
 		b.Retry = retryInfoLocked(s, r.now())
 		if !s.lastReq.IsZero() {

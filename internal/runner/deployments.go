@@ -171,6 +171,13 @@ func (r *Runner) discardGen(s *state, inst *instance) {
 // live: a generation runs, or one is being built; callers hold s.mu.
 func (s *state) live() bool { return s.cur != nil || s.building }
 
+// idle: nothing serves s.
+func (s *state) idle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur == nil
+}
+
 // ensureOther is EnsureDeployment for a deployment that isn't the primary:
 // a healthy generation answers at once; otherwise the record must hold the
 // deployment and its own code must have a backend, which then builds and
@@ -244,8 +251,14 @@ func (r *Runner) viewOf(c *registry.Component, dep string, code Code, root strin
 
 // startFor starts generation gen of deployment dep from bin, its view c
 // (07-runtime §9): past the admission caps, through the engine's start in
-// tests, startDeployment otherwise.
-func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int) (*instance, error) {
+// tests, startDeployment otherwise. hold is its volumes (volumes.go): with the
+// instance they are the instance's, and with an error they are let go here.
+func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int, hold *VolumeHold) (inst *instance, err error) {
+	defer func() {
+		if inst == nil {
+			hold.Release()
+		}
+	}()
 	if c.Partition == "" && c.Deployment == "" && r.noGlobal(c.Path, dep) { // every path's one door (partitions.go)
 		return nil, globalRefusal(c.Path)
 	}
@@ -264,12 +277,12 @@ func (r *Runner) startFor(c *registry.Component, dep, bin string, gen int) (*ins
 	if !r.live.beginSpawn() {
 		return nil, errStopping
 	}
-	var inst *instance
-	var err error
 	if e := r.engine; e != nil && e.start != nil {
-		inst, err = r.startGen(c, bin, gen)
+		if inst, err = e.start(c, bin, gen); inst != nil {
+			inst.hold = hold
+		}
 	} else {
-		inst, err = r.startDeployment(c, dep, bin, gen)
+		inst, err = r.startDeployment(c, dep, bin, gen, hold)
 	}
 	if inst != nil {
 		inst.tile, inst.dep, inst.part, inst.key = c.Path, dep, c.Partition, stateKey(c.Path, dep)
@@ -499,6 +512,7 @@ func (r *Runner) stopState(s *state) {
 	insts := r.takeDown(s)
 	key := s.key()
 	r.endAll(r.andLeaving(insts, func(i *instance) bool { return i.key == key }), stopWait)
+	r.live.letLooseGo(s.comp)
 }
 
 // takeDown takes out of service what serves s and what its build has spawned

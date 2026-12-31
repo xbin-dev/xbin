@@ -25,13 +25,22 @@ func (r *Runner) stop(inst *instance, deadline time.Duration) {
 		return
 	}
 	_ = inst.cmd.Process.Signal(syscall.SIGTERM)
+	r.awaitEnd(inst, deadline)
+	_ = os.Remove(inst.sock)
+}
+
+// awaitEnd waits until inst, which was told to stop, has ended, and kills it
+// at the deadline.
+func (r *Runner) awaitEnd(inst *instance, deadline time.Duration) {
 	select {
 	case <-inst.waitCh:
 	case <-time.After(deadline):
+		if inst.cmd == nil || inst.cmd.Process == nil {
+			return // an engine's generation (tests): its stopper is all there is
+		}
 		_ = inst.cmd.Process.Kill()
 		<-inst.waitCh
 	}
-	_ = os.Remove(inst.sock)
 }
 
 // Stop terminates a component's running backends, every deployment's, if any
@@ -49,6 +58,7 @@ func (r *Runner) Stop(comp string) {
 	wg.Go(func() { r.endAll(insts, stopWait) })
 	r.stopParts(func(tile, _, _ string) bool { return tile == comp }, true) // people's partitions (partstop.go)
 	wg.Wait()
+	r.live.letLooseGo(comp)
 }
 
 // StopAll terminates all backends (xbind shutdown): starting ends first —
@@ -118,8 +128,8 @@ func (r *Runner) statusRow(s *state) map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := map[string]any{"state": stateName(s), "gen": s.gen}
-	if s.lastErr != nil {
-		e["error"] = s.lastErr.Error()
+	if err := s.shownLocked(); err != nil {
+		e["error"] = err.Error()
 	}
 	if rt := retryInfoLocked(s, r.now()); rt != nil {
 		e["retry"] = rt
@@ -154,8 +164,8 @@ func (r *Runner) DeploymentStatus(tile, dep string) DeploymentState {
 			d.Serving = code.Tree
 		}
 	}
-	if s.lastErr != nil {
-		d.Error = s.lastErr.Error()
+	if err := s.shownLocked(); err != nil {
+		d.Error = err.Error()
 	}
 	return d
 }

@@ -61,6 +61,7 @@ func (r *Runner) stopPartIf(s *state, wait bool, may func() bool, then func()) b
 	r.parts.table.drains(s, 1) // PartitionRunning answers true until the drain is done
 	r.mu.Unlock()
 	s.gone = true
+	resetRetryLocked(s) // retry.go
 	if s.cur != nil {
 		r.histStopped(s, tilehist.CauseStop) // hist.go (D386)
 	}

@@ -108,6 +108,10 @@ func (r *Runner) waitingOnXbind(inst *instance) func() bool {
 // its calls are still in flight. Never the log's content: the error reaches
 // every build-error subscriber, and output can carry secrets.
 func (r *Runner) unhealthy(v *registry.Component, inst *instance, err error) error {
+	if isNotHad(err) { // volumes.go: it is healthy
+		stoppedLine(inst, err)
+		return err
+	}
 	var big *tooBigError
 	if errors.As(err, &big) {
 		stoppedLine(inst, err)
