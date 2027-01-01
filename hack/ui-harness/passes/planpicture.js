@@ -71,6 +71,11 @@ async function planPicture(browser) {
     const top = await page.evaluate(() => { const b = document.getElementById('bx-tip'), r = b.getBoundingClientRect(); b.style.pointerEvents = 'auto'; const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && b.contains(h); });
     check(top, `[${width}] …over the sheet, not behind it`);
     check(true, `[${width}] xbind's whole sentence and what a host is, on hover`);
+    // the keyboard: from a line's tick to its verb, which has xbind's sentence, then to its warning — not through every element
+    await page.mouse.move(1, 1); await page.focus(`${DLG} ${L(5)} input`);
+    const stops = [];
+    for (let i = 0; i < 2; i++) { await page.keyboard.press('Tab'); stops.push(await page.evaluate(() => { const a = document.querySelector('bx-agent-changes').shadowRoot.activeElement; return [a.className.split(' ')[0], document.getElementById('bx-tip').textContent].join(': '); })); }
+    check(stops[0].startsWith("vb: Bind apps/news's net to internet:") && /^mk: EGRESS: |^mk: .*send anything it can read there/.test(stops[1]), `[${width}] Tab: a line's tick, its verb with xbind's sentence, its warning (${stops.join(' | ')})`);
     // a contents entry shows its line
     await page.click(`${DLG} .toc [data-goto="9"]`);
     await page.waitForFunction(() => { const r = document.querySelector('bx-agent-changes').shadowRoot, b = r.querySelector('.item[data-n="9"]').getBoundingClientRect(), o = r.querySelector('.in').getBoundingClientRect(); return b.top >= o.top - 1 && b.bottom <= o.bottom + 1; });

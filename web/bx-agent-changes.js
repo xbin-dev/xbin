@@ -6,8 +6,10 @@
  * workspace (the whole screen when it is narrow), never inside the dock's
  * frame.
  *
- * Every line, its before and after, its effects, its warnings and its
- * notes are xbind's own (written from the change itself); the agent's title
+ * Every line is drawn once, as elements (agent-plan-picture.js,
+ * agent-plan-draw.js, D471), from what xbind applies; its sentences, effects,
+ * warnings and notes are xbind's own, on the line or a hover away, and a
+ * plan of some length begins with its contents by tile; the agent's title
  * and its reason for an item are quoted, labelled as unchecked. An item
  * with a warning starts unticked (a note leaves it ticked: D294); one xbind
  * blocked is shown with its reason and cannot be ticked. Nothing is
@@ -44,7 +46,7 @@
  * them (set.from on the admin's side: the same dialog, saying who asks). A
  * line of a kind this page doesn't know is shown and can't be ticked.
  * A binding of one provider tile to an http slot that xbind marks
- * pickable carries a quiet Change… at the end of its After row (D280):
+ * pickable carries a quiet Change… at the end of its line (D280):
  * the tiles the slot could take instead (…/choices), the proposed one
  * marked; picking one draws xbind's description of that binding in the
  * line's place (…/describe), says "Changed by you — your agent proposed
@@ -106,7 +108,7 @@ import { el, pictureLine, marksRow, contentsEl, drawCss } from '/vendor/agent-pl
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { SET, isSet } from '/vendor/agent-several-words.js';
 import { RowsSeen, planTiles, planKeys, severalCssText } from '/vendor/agent-several-rows.js';
-import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, lengthNote, briefShown } from '/vendor/agent-chrome-words.js';
+import { CHOICES, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, lengthNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startReq, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
   PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles, appliedScreens } from '/vendor/agent-plan-words.js';
 
@@ -506,7 +508,7 @@ export class BxAgentChanges extends LitElement {
       e.preventDefault(); this._reject(e); return; // a review that disables or deletes a tile: Enter declines (D353)
     }
     if (e.key !== 'Tab' || this.docked) return; // (docked: no trap — it is the input's place, not a modal)
-    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea')].filter((x) => x.offsetParent !== null);
+    const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea, [tabindex="0"]')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
     const at = this.renderRoot.activeElement, first = f[0], last = f[f.length - 1];
     if (e.shiftKey && (at === first || !f.includes(at))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
@@ -566,7 +568,7 @@ export class BxAgentChanges extends LitElement {
 
   /** _show(n): line n in view, marked for a moment (its contents entry, or a line that hangs on it). */
   _show(n) {
-    const at = this.renderRoot.querySelector(`.item[data-n="${n}"], [data-danger-card="${n}"]`);
+    const at = this.renderRoot.querySelector(`.item[data-n="${n}"], [data-danger="${n}"]`);
     if (!at) return;
     at.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     (at.querySelector('input:not([disabled])') || at.querySelector('.vb'))?.focus({ preventScroll: true });
@@ -631,6 +633,7 @@ export class BxAgentChanges extends LitElement {
         ${dangerHeading(cs, lines)}
         ${cs.replaces && cs.replaces.line ? html`<div class="banner" data-replaces><bx-icon name="info"></bx-icon><span>${shown(cs.replaces.line)}</span></div>` : nothing}
         ${cs.title ? html`<div class="quote"><span class="ql">The agent's title, not checked by xbin</span>${hiddenLine(cs.title)}<span class="qt">${shown(cs.title)}</span></div>` : nothing}
+        ${this._contents(cs)}
         ${this._stale ? html`<div class="banner bad" role="alert" data-danger-stale><bx-icon name="refresh"></bx-icon><span>${DANGER.stale}</span></div>` : nothing}
         ${lines.map((it) => dangerCard(it, { given: this._given, set: (n, v) => this._give(n, v), review: true, busy: this._busy || this.hold, by: this.hold ? 'held' : '', adminTag: lineNotes(cs, it).tag,
     button: it === last ? button : null }))}
