@@ -163,3 +163,43 @@ func TestWsSessionEndPersons(t *testing.T) {
 		t.Errorf("its kind: %s", got)
 	}
 }
+
+// A session's id is sixteen random hex digits, and one in some 1,800 has no
+// letter among them: it is that session's id still, never a tile agent's
+// number (session_end said of such a terminal that it isn't open).
+func TestWsSessionIDOfDigits(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	const term, agent = "0347518468578851", "0000000000000001"
+	fx.x.term(term, "apps/invoices", "", time.Now().Add(-time.Hour))
+	first, _ := fx.idleAgent(t, s, "apps/orders", time.Now().Add(-time.Hour)) // #1, what the digits of the other's id say as a number
+	row, sid := fx.idleAgent(t, s, "apps/invoices", time.Now().Add(-time.Hour))
+	fx.x.mu.Lock()
+	a := fx.x.agents[sid]
+	delete(fx.x.agents, sid)
+	a.ID = agent
+	fx.x.agents[agent] = a
+	fx.x.mu.Unlock()
+	if _, err := fx.ag.db.q.Exec(`UPDATE ws_agents SET session=? WHERE id=?`, agent, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if first.ID != 1 {
+		t.Fatalf("the first tile agent is #%d", first.ID)
+	}
+	for name, want := range map[string]int64{agent: row.ID, "1": first.ID, "#1": first.ID, fmt.Sprintf("#%d", row.ID): row.ID} {
+		if got, err := fx.ag.db.wsAgentOf(s.Run, name); err != nil || got.ID != want {
+			t.Errorf("tile agent %q: %+v %v, want #%d", name, got, err, want)
+		}
+	}
+	got := fx.tool(t, s, "session_end", map[string]any{"sessions": []any{term, agent}, "dry_run": true})
+	if !strings.Contains(got, fmt.Sprintf("nobody asked: #%d (Claude Code session on apps/invoices)", row.ID)) || !strings.Contains(got, term+" (terminal on apps/invoices)") {
+		t.Fatalf("named by their ids: %s", got)
+	}
+	got = fx.tool(t, s, "session_end", map[string]any{"sessions": []any{term}, "why": "an old terminal holds a slot"})
+	if !strings.Contains(got, "one request asks them") {
+		t.Fatalf("the person's terminal: %s", got)
+	}
+	if r := fx.x.pending(t); r.Kind != "end" || string(r.call.Body) != `{"ids":["`+term+`"]}` {
+		t.Fatalf("the request: %+v %s", r.wsRequest, r.call.Body)
+	}
+}

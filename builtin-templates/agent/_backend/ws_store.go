@@ -642,16 +642,14 @@ func (d *DB) wsAgents(where string, args ...any) []*wsAgentRow {
 	return out
 }
 
-// wsAgentOf is run's tile agent named by its number (#3) or its xbind
-// session id.
+// wsAgentOf is run's tile agent named by its number (#3, 3) or its xbind
+// session id. The id first: it is sixteen hex digits, and one in some 1,800
+// has no letter among them and reads as a number.
 func (d *DB) wsAgentOf(runID int64, name string) (*wsAgentRow, error) {
 	name = strings.TrimSpace(name)
-	var a *wsAgentRow
-	var err error
-	if n := toInt(strings.TrimPrefix(name, "#")); n > 0 {
+	a, err := scanWsAgent(d.q.QueryRow(`SELECT `+wsAgentCols+` FROM ws_agents WHERE run_id=? AND session=?`, runID, name).Scan)
+	if n := toInt(strings.TrimPrefix(name, "#")); err != nil && n > 0 {
 		a, err = scanWsAgent(d.q.QueryRow(`SELECT `+wsAgentCols+` FROM ws_agents WHERE run_id=? AND id=?`, runID, n).Scan)
-	} else {
-		a, err = scanWsAgent(d.q.QueryRow(`SELECT `+wsAgentCols+` FROM ws_agents WHERE run_id=? AND session=?`, runID, name).Scan)
 	}
 	if err != nil {
 		return nil, err
