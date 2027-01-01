@@ -133,10 +133,10 @@ func TestBackendSeccompProgram(t *testing.T) {
 }
 
 // A backend's filter differs from a network provider's, which every backend had
-// before 2026-12-30, in two answers: no socket of the kernel's ciphers, and no
-// key for one that came another way (a ring of io_uring makes it, and no filter
-// sees that). Every other call, whatever its arguments, is answered as before.
-func TestBackendProgramRefusesTheKernelsCiphers(t *testing.T) {
+// through v0.3.111, in these answers: no socket of the kernel's ciphers and no
+// key for one, no io_uring, no user namespace, and no clone3, which could make
+// one unseen. Every other call, whatever its arguments, is answered as before.
+func TestBackendProgramClosesKernelInterfaces(t *testing.T) {
 	arch, ok := nativeAuditArch()
 	if !ok {
 		t.Skipf("no audit arch for GOARCH=%s", runtime.GOARCH)
@@ -149,7 +149,9 @@ func TestBackendProgramRefusesTheKernelsCiphers(t *testing.T) {
 		}
 	}
 	const high = 1 << 40 // (what stands in an int's upper half: the kernel doesn't look)
-	words := []uint64{0, 1, unix.AF_ALG - 1, unix.AF_ALG, unix.AF_ALG | high, unix.SOL_ALG, unix.SOL_ALG | high, unix.SOL_ALG + 1, ^uint64(0)}
+	words := []uint64{0, 1, unix.AF_ALG - 1, unix.AF_ALG, unix.AF_ALG | high, unix.SOL_ALG, unix.SOL_ALG | high, unix.SOL_ALG + 1, ^uint64(0),
+		unix.CLONE_NEWUSER, unix.CLONE_NEWUSER | high, unix.CLONE_NEWUSER | unix.CLONE_NEWPID | uint64(unix.SIGCHLD), uint64(unix.SIGCHLD),
+		unix.CLONE_VM | unix.CLONE_THREAD | unix.CLONE_SIGHAND, unix.CLONE_NEWNS, unix.CLONE_NEWUSER << 1, unix.CLONE_NEWUSER >> 1}
 	for nr := range 1024 {
 		for _, a := range words {
 			for _, b := range words {
@@ -160,10 +162,21 @@ func TestBackendProgramRefusesTheKernelsCiphers(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := uint32(before)
-				if nr == unix.SYS_SOCKET && uint32(a) == unix.AF_ALG {
-					want = retErrno(unix.EAFNOSUPPORT)
-				} else if nr == unix.SYS_SETSOCKOPT && uint32(b) == unix.SOL_ALG {
-					want = retErrno(unix.ENOPROTOOPT)
+				switch nr {
+				case unix.SYS_SOCKET:
+					if uint32(a) == unix.AF_ALG {
+						want = retErrno(unix.EAFNOSUPPORT)
+					}
+				case unix.SYS_SETSOCKOPT:
+					if uint32(b) == unix.SOL_ALG {
+						want = retErrno(unix.ENOPROTOOPT)
+					}
+				case unix.SYS_CLONE, unix.SYS_UNSHARE:
+					if a&unix.CLONE_NEWUSER != 0 {
+						want = retErrno(unix.EPERM)
+					}
+				case unix.SYS_CLONE3, unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER:
+					want = retErrno(unix.ENOSYS)
 				}
 				if uint32(now) != want {
 					t.Fatalf("call %d(%#x, %#x): answered %#x, want %#x", nr, a, b, now, want)
