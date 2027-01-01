@@ -20,10 +20,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   upgrade; there is nothing to change. A tile that sets its own target keeps it. One that serves without `xbin.Serve` and
   needs more than 80 % of its limit for good collects all the time now: raise its limit, or call `debug.SetMemoryLimit`.
 
-- **Still announced, and not in this release: a tile's backend may no longer use io_uring or user namespaces of its own**
-  ([changes/2026-12-30-kernel-interfaces.md](changes/2026-12-30-kernel-interfaces.md)). v0.3.112 began to say which tiles use
-  them, hours before this one. Both go on working here; it is the release after this that refuses them. `bx doctor` names
-  the tiles.
+- **The base image of a release has every tool it should, or there is no release.** A step of its build that couldn't
+  download something was passed over, and only the build's log said so. Operators who build the image themselves: as before,
+  what can't be had is left out and named at the end; `XBIN_ROOTFS_BEST_EFFORT=0` has the build end there instead.
 
 ## 2026-12-31
 
