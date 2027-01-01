@@ -43,6 +43,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - **The base image of a release has every tool it should, or there is no release.** A step of its build that couldn't
   download something was passed over, and only the build's log said so. Operators who build the image themselves: as before,
   what can't be had is left out and named at the end; `XBIN_ROOTFS_BEST_EFFORT=0` has the build end there instead.
+- A plan's line on one of your own screens stays good when you only open that
+  screen or bring a window to the front before you press Apply. It used to say
+  the screen had changed.
+- The workspace agent finds a session whose id has no letters in it, and can
+  end it.
 
 ## 2026-12-31
 
