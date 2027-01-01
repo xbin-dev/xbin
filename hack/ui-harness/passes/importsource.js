@@ -81,7 +81,7 @@ async function importSource(browser) {
     waiting: { box: 'First seen 5 hours ago. It waits for you.', buttons: ['Update now', 'What changes'], chip: 'Update waiting for you' },
     review: { box: '8c1d2aa asks for another partition mode.', buttons: ['Review and update'], chip: 'Update waiting for you' },
     failed: { box: '8c1d2aa: the backend didn\'t build. main keeps running 3f2a1c9.', buttons: ['Show the log', 'Try again'], chip: 'Update failed' },
-    held: { box: /^Updates are held at 3f2a1c9 since \d+ December \(rolled back by ana\)\.$/, buttons: ['Resume updates'], chip: 'Updates held' },
+    held: { box: /^Updates are held at 3f2a1c9 since \d+ December( \d{4})? \(rolled back by ana\)\.$/, buttons: ['Resume updates'], chip: 'Updates held' },
     pinned: { box: 'Pinned to v1.2.0: it doesn\'t update.', buttons: ['Follow version tags'], chip: 'Imported' },
     checkFailed: { box: /^The last check failed 3 hours ago: couldn't reach github\.com\. Next try in (1 hour|59 minutes|60 minutes)\.$/, chip: 'Imported' },
   };
