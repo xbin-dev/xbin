@@ -270,7 +270,6 @@ struct PlanContents: View {
     let workspace: WorkspaceModel
     let rows: [PlanPicture.Contents]
     let show: (Int) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

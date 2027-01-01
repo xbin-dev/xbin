@@ -114,6 +114,10 @@ final class XbinPlanPictureTests: XCTestCase {
 
     @MainActor
     func test02LargestText() throws {
+        let once = try E2E(self) // (signed in at the ordinary size)
+        once.launch()
+        once.ensureWorkspace()
+        once.app.terminate()
         for mode in ["light", "dark"] {
             let e = try review(mode, Self.largest)
             let width = e.app.windows.firstMatch.frame.width
