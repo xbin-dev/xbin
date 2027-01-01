@@ -59,6 +59,7 @@ func Serve(h http.Handler) {
 	defer stop()
 	stopping, stopNow := context.WithCancel(context.Background())
 	srv := newServer(serveWaits(ctx, endsLasting(stopping, h))) // what waits for people is kept told (waits.go)
+	keepSmall()                                                 // memory.go
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
