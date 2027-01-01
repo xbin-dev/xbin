@@ -9,8 +9,12 @@ import XbinRenderer
 //
 // Every line, its before and after, its effects, its warnings and notes are
 // xbind's, written from the change itself; the agent's title and reasons
-// are quoted as the agent's. Before sits above after (a phone is narrow),
-// in fixed places, never told apart by colour alone. An item with a warning
+// are quoted as the agent's. Each line is drawn as elements, a fact once
+// (D471; AgentPlanPicture.swift), xbind's whole sentences behind the card's
+// info button; before and after stand under it only where the picture
+// doesn't say them — before above after (a phone is narrow), in fixed
+// places, never told apart by colour alone. A plan of three lines or more
+// has its contents at the top, a row for each tile. An item with a warning
 // starts unticked (a note leaves it ticked, D294); one xbind would refuse is
 // shown with the reason and can't be ticked. Applying asks Face ID here, and
 // still shows xbind's own recent-sign-in step when the server asks for it.
@@ -70,6 +74,15 @@ struct AgentChangeSetSheet: View {
 
     /// The tiles of start lines on several that have been on screen (SeveralWords.planKey).
     @State private var seenTiles: Set<String> = []
+
+    /// The lines whose Details are open, and the one the contents (or a line
+    /// that needs it) just showed: edged for a moment, and where VoiceOver goes.
+    @State private var details: Set<Int> = []
+    @State private var shown: Int?
+    @AccessibilityFocusState private var spokenLine: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A line's first row: the tick and the number stand on the picture's.
+    @ScaledMetric(relativeTo: .subheadline) private var row: CGFloat = 26
 
     /// Briefs shown whole (a start line's "Show all").
     @State private var wholeBriefs: Set<Int> = []
@@ -156,6 +169,7 @@ struct AgentChangeSetSheet: View {
             seenTiles = []
             given = [:] // (a path typed for one set is never another's)
             stale = false
+            details = []
             if let s {
                 ticks = Set(s.plan ? PlanWords.planTicks(s) : DelegationWords.initialTicks(s))
                 // the person's own names for the sign-ins its start lines name
@@ -185,7 +199,7 @@ struct AgentChangeSetSheet: View {
         let others = s.items.filter { !DangerWords.isDanger($0) }
         let ticked = order.filter { n in others.contains { $0.n == n } }
         let last = danger.last { $0.blocked.isEmpty }
-        ScrollView {
+        ScrollViewReader { at in ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 AgentDangerHeadline(set: s)
                 if let line = s.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
@@ -195,17 +209,20 @@ struct AgentChangeSetSheet: View {
                         .font(.callout.weight(.semibold)).foregroundStyle(XbinColor.danger)
                         .accessibilityIdentifier("danger-stale")
                 }
+                contents(s, at)
                 ForEach(danger) { item in
                     AgentDangerCard(item: item, given: Binding(get: { given[item.n] ?? "" }, set: { given[item.n] = $0 }),
                                     adminTag: PlanWords.lineNotes(s, item: item).tag, working: working,
                                     go: item.n == last?.n ? AgentDangerGo(label: DangerWords.button(s, given: given, others: ticked.count),
                                                                          ready: DangerWords.armed(s, given: given), armed: goArming.armed && stop.isEmpty && !unseen(s),
                                                                          go: { decide(s, apply: true, danger: true) }) : nil)
+                        .overlay { shownEdge(item.n) }
+                        .id(lineID(item.n))
                 }
                 Text(verbatim: DangerWords.tap).font(.caption).foregroundStyle(XbinColor.muted)
                 if !others.isEmpty {
                     Text("THE OTHER LINES OF THIS PLAN").font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted).padding(.top, 4)
-                    ForEach(others) { item in itemCard(item, in: s) }
+                    ForEach(others) { item in itemCard(item, in: s) { show($0, at) } }
                 }
                 if let a = PlanWords.planWords(s, ticks: order).ask { askRow(s, a) }
                 if let problem {
@@ -215,7 +232,7 @@ struct AgentChangeSetSheet: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        } }
         let asks = workspace.agent.takesNote
         if asks, note != nil {
             AgentNoteBox(text: Binding(get: { note ?? "" }, set: { note = $0 }), label: DecideWords.Note.reject, working: working, id: "changeset") { words in
@@ -233,17 +250,20 @@ struct AgentChangeSetSheet: View {
     @ViewBuilder private func plainReview(_ s: AdminChangeSet) -> some View {
         let plan = s.plan ? PlanWords.planWords(s, ticks: order) : nil
         let w = DelegationWords.reviewWords(s, ticked: ticks.count)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: plan?.heading ?? w.heading).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("changeset-heading")
+        ScrollViewReader { at in ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: plan?.heading ?? w.heading).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("changeset-heading")
+                    Text(verbatim: plan?.intro ?? w.intro).font(.footnote).foregroundStyle(XbinColor.muted)
+                }
                 // it replaced an earlier proposal in one step (D265): xbind's sentence, as it is
                 if let line = s.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
                 if !s.title.isEmpty {
                     AgentQuote(label: asked(s) ? "Their agent's title, not checked by xbin" : "The agent's title, not checked by xbin", text: s.title)
                 }
-                Text(verbatim: plan?.intro ?? w.intro).font(.callout).foregroundStyle(XbinColor.muted)
-                ForEach(s.items) { item in itemCard(item, in: s) }
+                contents(s, at)
+                ForEach(s.items) { item in itemCard(item, in: s) { show($0, at) } }
                 if let hand = plan?.byHand, !hand.isEmpty {
                     Label { Text(verbatim: "Not undone by this. " + hand.joined(separator: ". ") + ".") } icon: { Image(systemName: "info.circle") }
                         .font(.callout).foregroundStyle(XbinColor.muted)
@@ -261,7 +281,7 @@ struct AgentChangeSetSheet: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        } }
         // the ticked lines on the person's sign-in, said once more beside Apply (D268): Apply is the acceptance for each
         if onSignin > 0 {
             VStack(alignment: .leading, spacing: 4) {
@@ -318,99 +338,150 @@ struct AgentChangeSetSheet: View {
         }
     }
 
-    /// One change: a tick box, xbind's line and kind, before above after,
-    /// effects, warnings as prominent as the line, the agent's reason last.
-    @ViewBuilder private func itemCard(_ item: AdminChangeSet.Item, in s: AdminChangeSet) -> some View {
+    private func lineID(_ n: Int) -> String { "line-\(n)" }
+
+    /// The plan by tile, where it has enough lines to lose one's way in.
+    @ViewBuilder private func contents(_ s: AdminChangeSet, _ at: ScrollViewProxy) -> some View {
+        if s.plan, s.items.count >= PlanPicture.contentsFrom {
+            PlanContents(workspace: workspace, rows: PlanPicture.contents(s, ticks: order)) { show($0, at) }
+        }
+    }
+
+    @ViewBuilder private func shownEdge(_ n: Int) -> some View {
+        if shown == n { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.accent, lineWidth: 2).allowsHitTesting(false).accessibilityHidden(true) }
+    }
+
+    /// Line n in view, edged for a moment (its entry in the contents, or a line that needs it).
+    private func show(_ n: Int, _ at: ScrollViewProxy) {
+        withAnimation(reduceMotion ? nil : .default) { at.scrollTo(lineID(n), anchor: .top) }
+        shown = n
+        spokenLine = n
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            if shown == n { shown = nil }
+        }
+    }
+
+    /// One change: a tick box, its number and the line as elements (PlanPicture), one button; its info button; then
+    /// what comes with it and the agent's reason (``lineRest``).
+    @ViewBuilder private func itemCard(_ item: AdminChangeSet.Item, in s: AdminChangeSet, show: @escaping (Int) -> Void) -> some View {
         let total = s.items.count
         let on = ticks.contains(item.n)
         let notes = s.plan ? PlanWords.lineNotes(s, item: item) : (tag: "", needs: "", neededBy: "", why: "")
         // a ticked line can always be unticked; an unticked one only when nothing stands in its way
         let canTick = s.plan ? on || PlanWords.canTick(s, ticks: order, item: item) : DelegationWords.tickable(item)
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                guard canTick else { return }
-                if s.plan {
-                    ticks = Set(PlanWords.setTick(s, ticks: order, item.n, on: !on))
-                } else if on { ticks.remove(item.n) } else { ticks.insert(item.n) }
-                arming.arm() // the Apply button's meaning just changed
-            } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: !canTick ? "square.slash" : on ? "checkmark.square.fill" : "square")
-                        .font(.title3)
-                        .foregroundStyle(!canTick ? XbinColor.muted : on ? XbinColor.accent : XbinColor.text)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: item.line).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
-                        HStack(spacing: 6) {
-                            AgentTag(text: DelegationWords.kindTag(item.kind))
-                            if !notes.tag.isEmpty { AgentTag(text: notes.tag, symbol: "person.badge.key", tone: "warn") }
-                            // its tile changed on the web's review before it was applied (D280): the line is the binding as applied
-                            if item.picked { AgentTag(text: PlanWords.appPickWord(item)).accessibilityIdentifier("changeset-picked-\(item.n)") }
-                        }
+        let p = PlanPicture(item, in: s)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 4) {
+                Button {
+                    guard canTick else { return }
+                    if s.plan {
+                        ticks = Set(PlanWords.setTick(s, ticks: order, item.n, on: !on))
+                    } else if on { ticks.remove(item.n) } else { ticks.insert(item.n) }
+                    arming.arm() // the Apply button's meaning just changed
+                } label: {
+                    numbered(item.n, p) {
+                        Image(systemName: !canTick ? "square.slash" : on ? "checkmark.square.fill" : "square")
+                            .font(.title3)
+                            .foregroundStyle(!canTick ? XbinColor.muted : on ? XbinColor.accent : XbinColor.text)
                     }
-                    Spacer(minLength: 0)
+                    .contentShape(Rectangle().inset(by: -7)) // (one row of elements is less than a finger)
                 }
-                .frame(minHeight: 44, alignment: .top)
+                .buttonStyle(.plain)
+                // one element a change: its number, whether it is ticked, xbind's line, its warnings, before and after
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: spoken(item, of: total, on: on, canTick: canTick, notes: [notes.tag, notes.why, notes.needs, notes.neededBy])))
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                .accessibilityHint(canTick ? Text(on ? "Leaves it out" : "Includes it") : Text(verbatim: ""))
+                .accessibilityIdentifier("changeset-tick-\(item.n)")
+                .accessibilityFocused($spokenLine, equals: item.n)
+                // (outermost: the element made above is the one that is dimmed)
+                .disabled(!canTick)
+                if !typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details).frame(minHeight: row) }
             }
-            .buttonStyle(.plain)
-            // one element a change: its number, whether it is ticked, xbind's line, its warnings, before and after
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: spoken(item, of: total, on: on, canTick: canTick, notes: [notes.tag, notes.why, notes.needs, notes.neededBy])))
-            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityHint(canTick ? Text(on ? "Leaves it out" : "Includes it") : Text(verbatim: ""))
-            .accessibilityIdentifier("changeset-tick-\(item.n)")
-            // (outermost: the element made above is the one that is dimmed)
-            .disabled(!canTick)
-            if !notes.why.isEmpty { Text(verbatim: notes.why).font(.callout).foregroundStyle(XbinColor.muted).accessibilityIdentifier("changeset-why-\(item.n)") }
-            if item.kind == "agent.start", let r = PlanWords.startRows(item) { startRows(item, r, in: s) }
-            if item.before != nil || item.after != nil {
-                VStack(alignment: .leading, spacing: 0) {
-                    beforeAfter("Before", item.before, fill: XbinColor.dangerBackground, id: "changeset-before-\(item.n)")
-                    Image(systemName: "arrow.down").font(.caption2).foregroundStyle(XbinColor.muted).padding(.leading, 10).padding(.vertical, 2)
-                        .accessibilityHidden(true)
-                    beforeAfter("After", item.after, fill: XbinColor.okBackground, id: "changeset-after-\(item.n)")
-                }
-            }
-            ForEach(item.effects, id: \.self) { e in Text(verbatim: e).font(.callout) }
-            ForEach(item.warnings, id: \.self) { raw in
-                let w = DelegationWords.warning(raw)
-                VStack(alignment: .leading, spacing: 3) {
-                    AgentTag(text: w.tag, symbol: XbinIcons.symbol(w.icon) ?? "exclamationmark.triangle", tone: "danger")
-                    Text(verbatim: w.text).font(.callout.weight(.semibold))
-                }
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(XbinColor.dangerBackground, in: .xbinPlate)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("changeset-warning-\(item.n)")
-            }
-            // xbind's notes (D294: an import's "CODE: …"): the warning's words in a note's quiet tag — the line stays ticked;
-            // one with no caps tag of its own (a screen line's, D362) is a NOTE
-            ForEach(item.notes, id: \.self) { raw in
-                let w = DelegationWords.note(raw)
-                // (its tag above its words at an accessibility text size: beside, the words had a column a word wide)
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
-                layout {
-                    AgentTag(text: w.tag, symbol: XbinIcons.symbol(w.icon) ?? "info.circle")
-                    Text(verbatim: w.text).font(.callout).foregroundStyle(XbinColor.muted)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("changeset-note-\(item.n)")
-            }
-            if !item.blocked.isEmpty {
-                Label { Text(verbatim: "Can't be applied. \(item.blocked)") } icon: { Image(systemName: "lock") }
-                    .font(.callout).foregroundStyle(XbinColor.warn)
-            }
-            let needs = [notes.needs, notes.neededBy].filter { !$0.isEmpty }
-            if !needs.isEmpty { FactsRow(needs).font(.caption).foregroundStyle(XbinColor.muted) }
-            if !item.why.isEmpty {
-                AgentHiddenNote(text: item.why)
-                Text(AgentReveal.attributed("Agent's reason: “\(item.why)”", font: .caption.italic())).foregroundStyle(XbinColor.muted)
-                    .accessibilityLabel(Text(verbatim: "Agent's reason: \(DelegationWords.revealed(item.why))"))
-            }
+            .overlay(alignment: .topTrailing) { if typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details) } }
+            lineRest(item, p, in: s, show: show)
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .xbinCard()
+        .overlay { shownEdge(item.n) }
+        .id(lineID(item.n))
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("changeset-line-\(item.n)")
+    }
+
+    /// The line's first row: what stands before it (its tick), its number, its picture — at an accessibility text size
+    /// the picture under them, across the card.
+    @ViewBuilder private func numbered(_ n: Int, _ p: PlanPicture, result: (word: String, icon: String, tone: String) = ("", "", ""), @ViewBuilder lead: () -> some View) -> some View {
+        let number = Text(verbatim: "\(n)").font(.subheadline.monospacedDigit()).foregroundStyle(XbinColor.muted)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) { lead(); number; Spacer(minLength: 0) }
+                PlanPictureLine(workspace: workspace, picture: p, result: result)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 7) {
+                lead().frame(minHeight: row)
+                number.frame(minHeight: row)
+                PlanPictureLine(workspace: workspace, picture: p, result: result)
+            }
+        }
+    }
+
+    /// What is under a line's picture: its marks and whole warnings, its Details while they are open, xbind's notes, why it
+    /// can't be applied, a start's rows, before and after where the picture doesn't say them, the other effects, and the
+    /// agent's reason last.
+    @ViewBuilder private func lineRest(_ item: AdminChangeSet.Item, _ p: PlanPicture, in s: AdminChangeSet, review: Bool = true, show: @escaping (Int) -> Void = { _ in }) -> some View {
+        let notes = s.plan ? PlanWords.lineNotes(s, item: item) : (tag: "", needs: "", neededBy: "", why: "")
+        let start = item.kind == "agent.start" ? PlanWords.startRows(item) : nil, mode = start?.modeText ?? ""
+        PlanMarks(picture: p, n: item.n, admin: notes.tag, needs: review && s.plan ? item.needs : [], show: show)
+        // its tile changed on the web's review before it was applied (D280): the line is the binding as applied
+        if review, item.picked { AgentTag(text: PlanWords.appPickWord(item)).accessibilityIdentifier("changeset-picked-\(item.n)") }
+        if details.contains(item.n) { PlanDetails(workspace: workspace, rows: p.details(item, in: s, mode: mode), n: item.n) }
+        // xbind's notes (D294: an import's "CODE: …"): a warning's place, a note's quiet look — the line stays ticked
+        ForEach(item.notes, id: \.self) { raw in
+            let w = DelegationWords.note(raw)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: XbinIcons.symbol(w.icon) ?? "info.circle").font(.caption)
+                Text(verbatim: w.text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(XbinColor.muted)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: w.tag == "NOTE" ? "Note: \(w.text)" : "Note, \(w.tag.lowercased()): \(w.text)"))
+            .accessibilityIdentifier("changeset-note-\(item.n)")
+        }
+        if review, !item.blocked.isEmpty {
+            Label { Text(verbatim: "Can't be applied. \(item.blocked)") } icon: { Image(systemName: "lock") }
+                .font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.warn)
+        }
+        if review, s.plan, PlanWords.lineState(item) == .unknown, !notes.why.isEmpty {
+            Text(verbatim: notes.why).font(.footnote).foregroundStyle(XbinColor.muted).accessibilityIdentifier("changeset-why-\(item.n)")
+        }
+        if let start { startRows(item, start, in: s) }
+        if p.states {
+            VStack(alignment: .leading, spacing: 0) {
+                beforeAfter("Before", item.before, fill: XbinColor.dangerBackground, id: "changeset-before-\(item.n)")
+                Image(systemName: "arrow.down").font(.caption2).foregroundStyle(XbinColor.muted).padding(.leading, 10).padding(.vertical, 2)
+                    .accessibilityHidden(true)
+                beforeAfter("After", item.after, fill: XbinColor.okBackground, id: "changeset-after-\(item.n)")
+            }
+        }
+        // (a start line's mode is its row's tag)
+        ForEach(Array(p.facts.filter { $0 != mode || mode.isEmpty }.enumerated()), id: \.offset) { _, e in
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: "•").accessibilityHidden(true)
+                Text(verbatim: e).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.footnote).foregroundStyle(XbinColor.muted)
+        }
+        if !item.why.isEmpty {
+            AgentHiddenNote(text: item.why)
+            Text(AgentReveal.attributed("Agent’s reason, unchecked: ", font: .footnote, color: XbinColor.muted) + AgentReveal.attributed(item.why, font: .footnote))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Text(verbatim: "Agent’s reason, unchecked: \(DelegationWords.revealed(item.why))"))
+                .accessibilityIdentifier("changeset-reason-\(item.n)")
+        }
     }
 
     /// An agent.start line: the mode first, the coding agent, the network,
@@ -421,7 +492,7 @@ struct AgentChangeSetSheet: View {
                 AgentTag(text: r.modeTag) // a fact, never a warning (D251)
                 if !r.modeName.isEmpty { Text(verbatim: r.modeName).font(XbinFont.code).foregroundStyle(XbinColor.muted) }
             }
-            Text(verbatim: r.modeText).font(.callout)
+            // (what the mode means is in the card's Details)
             let start = item.start ?? .object([:]), several = SeveralWords.tiles(start: start)
             if several.count > 1 { AgentTileRows(rows: several, seen: { seenTiles.insert(SeveralWords.planKey(item.n, $0)) }) }
             Text(verbatim: "Coding agent: \(r.agent)").font(.callout)
@@ -661,26 +732,7 @@ struct AgentChangeSetSheet: View {
                 if s.plan, !PlanWords.askedWords(s).isEmpty {
                     Text(verbatim: PlanWords.askedWords(s)).font(.callout).foregroundStyle(XbinColor.muted).accessibilityIdentifier("changeset-asked")
                 }
-                ForEach(s.items) { item in
-                    let r = DelegationWords.resultOf(item)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: item.line).font(.body.weight(.semibold))
-                        if !r.word.isEmpty {
-                            AgentTag(text: r.word, symbol: XbinIcons.symbol(r.icon) ?? "", tone: r.tone)
-                        }
-                        // applied with the tile the person picked on the web (D280): the line above is the binding as applied
-                        if item.picked { AgentTag(text: PlanWords.appPickWord(item)).accessibilityIdentifier("changeset-picked-\(item.n)") }
-                        if !r.text.isEmpty { Text(verbatim: r.text).font(.callout).foregroundStyle(XbinColor.muted) }
-                        if !DangerWords.text(item).isEmpty { // where a deleted tile is held, how it comes back (D353)
-                            Text(verbatim: DangerWords.text(item)).font(.callout).accessibilityIdentifier("danger-done-\(item.n)")
-                        } else if item.result == "applied", !item.undoByHand.isEmpty {
-                            Text(verbatim: item.undoByHand + ".").font(.caption).foregroundStyle(XbinColor.muted)
-                        }
-                    }
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .xbinCard()
-                    .accessibilityElement(children: .combine)
-                }
+                ForEach(s.items) { item in resultCard(item, in: s) }
                 if s.plan, decided, let a = PlanWords.planWords(s, ticks: []).ask { askRow(s, a) }
                 if let problem {
                     Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
@@ -711,6 +763,39 @@ struct AgentChangeSetSheet: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(XbinColor.surface)
         .onDisappear { closeTask?.cancel() }
+    }
+
+    /// A decided line: its picture with its outcome, and xbind's text about that. One applied, or approved and waiting,
+    /// is what the person read a moment ago: no more of it. Any other keeps all the review showed.
+    @ViewBuilder private func resultCard(_ item: AdminChangeSet.Item, in s: AdminChangeSet) -> some View {
+        let r = DelegationWords.resultOf(item), p = PlanPicture(item, in: s), told = item.result == "applied" || item.result == "waiting"
+        let back = DangerWords.text(item), picked = PlanWords.appPickWord(item)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 4) {
+                numbered(item.n, p, result: (r.word, r.icon, r.tone)) { EmptyView() }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: [item.line, r.word, picked].filter { !$0.isEmpty }.joined(separator: ". ")))
+                    .accessibilityIdentifier("changeset-result-\(item.n)")
+                if !typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details).frame(minHeight: row) }
+            }
+            .overlay(alignment: .topTrailing) { if typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details) } }
+            // applied with the tile the person picked on the web (D280): the line above is the binding as applied
+            if item.picked { AgentTag(text: picked).accessibilityIdentifier("changeset-picked-\(item.n)") }
+            if !r.text.isEmpty { Text(verbatim: r.text).font(.footnote).foregroundStyle(r.tone == "danger" ? XbinColor.danger : XbinColor.muted) }
+            if !back.isEmpty { // where a deleted tile is held, how it comes back (D353)
+                Text(verbatim: back).font(.callout).accessibilityIdentifier("danger-done-\(item.n)")
+            } else if item.result == "applied", !item.undoByHand.isEmpty {
+                Text(verbatim: item.undoByHand + ".").font(.footnote).foregroundStyle(XbinColor.muted)
+            }
+            if !told {
+                lineRest(item, p, in: s, review: false)
+            } else if details.contains(item.n) {
+                PlanDetails(workspace: workspace, rows: p.details(item, in: s, mode: item.kind == "agent.start" ? PlanWords.startRows(item)?.modeText ?? "" : ""), n: item.n)
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .xbinCard()
+        .accessibilityElement(children: .contain)
     }
 
     private func stateTitle(_ s: AdminChangeSet) -> String {

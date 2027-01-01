@@ -1869,7 +1869,9 @@ plans/wsagent/ux.md):
   from an overlay AFTER the panel's content, at `.primaryAction`: a bar
   lays its items out in the order their views come, and an ancestor's item
   would land before the panel's own Edit or ⋯.
-  **`AgentApproval.swift`**, **`AgentChangeSet.swift`** — the grants;
+  **`AgentApproval.swift`**, **`AgentChangeSet.swift`** — the grants; a
+  plan's lines as elements, its contents and a card's Details are
+  **`AgentPlanPicture.swift`** ("A plan's lines as elements" below);
   **`AgentPanels.swift`** — What my agent did, Preferences, and what is
   always allowed: the second part of Approvals, whose first is Needs you's
   own list held to this agent (`InboxView(approvals:)`);
@@ -1929,12 +1931,40 @@ plans/wsagent/ux.md):
   delay (never shortens it); `-XbinAgentDemo <state>` answers the chrome's
   own reads from canned xbind JSON with no network (`App/Model/
   AgentDemo.swift`; states: setup, setup-who, off, nomodel, locked, older,
-  held, none, paused, grants, offline, followups) for what a test xbind can't be put
+  held, none, paused, grants, offline, followups, plan, plan-nine, …: the
+  file's head has them all) for what a test xbind can't be put
   in — the data is the delegation words' corpus, generated (`node
   native/tools/delegation-words.mjs --demo-swift >
   native/ios/App/Model/AgentDemoData.swift`; `make js-test` fails while it
   is stale); `-XbinAgentDebugAsk prefs|approvals|needs|draft` sends an ask
   as the view would. A Release build has none of them.
+
+### A plan's lines as elements (D471)
+
+- **The model** is XbinCore's `PlanPicture` (`Client/
+  DelegationPlanPicture.swift`), a port of `web/agent-plan-picture.js`: a
+  line's verb, tile, slot, what was there, what comes, its risks and marks
+  in few words, and the plan's contents by tile. After a change there run
+  `node native/tools/delegation-words.mjs --plan-pictures >
+  native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/plan-pictures.json`
+  and port it (`make js-test` fails while the vectors are stale,
+  `DelegationPlanPictureTests` while the port differs). The plans are the
+  words' own and those of `native/tools/plan-pictures.mjs`, whose lines have
+  real arguments for every kind: a new kind, warning or effect of xbind's
+  gets a line there. Patterns are NSRegularExpression's with `\z` for the
+  web's `$` and `[0-9]` for its `\d`.
+- **The view** is `App/Shell/AgentPlanPicture.swift`; `AgentChangeSet.swift`
+  lays the cards out. `PlanPicture.details` is what the web shows on hover,
+  under the card's info button (`changeset-details-<n>` opens
+  `changeset-detail-<n>`); a test holds that all xbind says of a line is on
+  the card or in there. The line's one accessibility element is its tick
+  (`changeset-tick-<n>`: xbind's whole sentence and warnings); its few words
+  are one more (`changeset-marks-<n>`), a warning without few words its own
+  (`changeset-warning-<n>`), a line it needs a button
+  (`changeset-needs-<n>-<k>`). The contents: `changeset-contents:<tile>` and
+  a button a line, `changeset-step-<n>`.
+- **UI tests**: `XbinPlanPictureTests` on `-XbinAgentDemo plan-nine` (light,
+  dark, the largest text size; pictures `planpicture-*`).
 
 ### Screens the workspace agent proposes (D362, D363)
 

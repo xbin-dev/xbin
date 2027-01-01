@@ -54,6 +54,10 @@ import XbinCore
 //               person's sign-ins, one an older xbind filed, a call, a long
 //               body, a start only its sheet decides, a tool, a message — in
 //               runs of one conversation — and a plan
+//   plan-nine   a plan of nine lines with the arguments xbind keeps of them
+//               (D471): its contents at the top, each line as elements
+//   plan-kinds  …and one line of each look: a wait, an import, a screen,
+//               hidden characters, one it can't draw
 //   plan-signin a plan whose start lines run on the person's sign-in (D268):
 //               Apply accepts it for each; its `signin` and `seen` are held
 //               to the lines as xbind holds them

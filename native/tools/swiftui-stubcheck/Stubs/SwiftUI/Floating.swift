@@ -7,11 +7,16 @@ public struct LinearGradient: ShapeStyle, View {
     public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {}
     public var body: Never { fatalError() }
 }
-extension UnitPoint { public static let leading = UnitPoint(), trailing = UnitPoint() }
+extension Text { public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text { self } }
+
+extension UnitPoint {
+    public static let leading = UnitPoint(), trailing = UnitPoint()
+}
 
 @propertyWrapper
 public struct AccessibilityFocusState<Value: Hashable>: DynamicProperty {
     public init() where Value == Bool {}
+    public init<T: Hashable>() where Value == T? {}
     public var wrappedValue: Value { get { fatalError() } nonmutating set {} }
     public var projectedValue: Binding { Binding() }
     public struct Binding {}
@@ -22,6 +27,7 @@ extension Glass { public func tint(_ color: Color?) -> Glass { self } }
 extension View {
     public func mask<M: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> M) -> some View { _V(self) }
     public func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> some View { _V(self) }
+    public func accessibilityFocused<Value: Hashable>(_ binding: AccessibilityFocusState<Value>.Binding, equals value: Value) -> some View { _V(self) }
     public func scrollClipDisabled(_ disabled: Bool = true) -> some View { _V(self) }
 }
 

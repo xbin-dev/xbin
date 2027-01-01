@@ -10,7 +10,7 @@ import XCTest
 ///   line unticked and theirs to tick ("applied as you") with no switch to
 ///   turn on; a line says what it needs and what needs it, and unticking
 ///   it unticks those; a start line shows the coding agent, the mode and
-///   the brief; after Apply (and xbind's recent-sign-in step) the results
+///   the brief (what the mode means is in its Details); after Apply (and xbind's recent-sign-in step) the results
 ///   show in place and the sheet closes itself;
 /// - a person who is no admin: "needs an admin", xbind's line only, never
 ///   tickable; Ask an admin after the rest is applied;
