@@ -30,7 +30,6 @@ package runner
 // processors), a container host, a tile with a GPU.
 
 import (
-	"cmp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -38,7 +37,6 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
-	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // backendProcs is how many processors a Go backend starts with at most.
@@ -67,7 +65,7 @@ func (r *Runner) light(c *registry.Component, spec *sandbox.Spec, gpu bool) {
 		tell("GOMAXPROCS", strconv.Itoa(backendProcs))
 	}
 	if cg := r.cgroups(); cg != nil { // without cgroups nothing holds it to a limit
-		if most := r.leafLimits(cg, c.Path, cmp.Or(c.Deployment, util.MainDeployment)).MemMax; most > 0 {
+		if most := r.leafLimits(cg, c.Path, r.viewDeployment(c)).MemMax; most > 0 {
 			tell("XBIN_MEMORY_LIMIT", strconv.FormatInt(most, 10))
 		}
 	}

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -108,9 +109,11 @@ func TestGoBackendIsToldItsMemoryLimit(t *testing.T) {
 		name, manifest string
 		limit          int64
 		noCgroups      bool
+		primary        string // "": main
 		told           string
 	}{
 		{name: "go", manifest: `{"runtime":"go"}`, limit: 2 * gib, told: "2147483648"},
+		{name: "another primary", manifest: `{"runtime":"go"}`, limit: 1 * gib, primary: "prod", told: "1073741824"},
 		{name: "no limit", manifest: `{"runtime":"go"}`},
 		{name: "no cgroups", manifest: `{"runtime":"go"}`, limit: 2 * gib, noCgroups: true},
 		{name: "node", manifest: `{"runtime":"node"}`, limit: 2 * gib},
@@ -122,8 +125,10 @@ func TestGoBackendIsToldItsMemoryLimit(t *testing.T) {
 			if !tc.noCgroups {
 				r.cgOps = newFakeCgroup(cgroup.Limits{})
 			}
+			primary := cmp.Or(tc.primary, util.MainDeployment)
+			r.Primary = func(string) string { return primary }
 			r.LimitsFor = func(tile, dep string) cgroup.Limits {
-				if tile != c.Path || dep != util.MainDeployment {
+				if tile != c.Path || dep != primary {
 					t.Errorf("the limit of %s, deployment %s is asked for", tile, dep)
 				}
 				return cgroup.Limits{MemMax: tc.limit}
