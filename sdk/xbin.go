@@ -43,6 +43,9 @@ import (
 // is told to end, by its request's context: a page's event stream at once, so
 // that it reconnects to the generation that took over, any other GET after
 // 5 s. A WebSocket is nobody's request any more and ends with the process.
+//
+// While it serves, it keeps the program's memory small: what an idle one
+// doesn't need goes back to the system (memory.go).
 func Serve(h http.Handler) {
 	sock := os.Getenv("XBIN_SOCKET")
 	if sock == "" {
@@ -59,6 +62,7 @@ func Serve(h http.Handler) {
 	defer stop()
 	stopping, stopNow := context.WithCancel(context.Background())
 	srv := newServer(serveWaits(ctx, endsLasting(stopping, h))) // what waits for people is kept told (waits.go)
+	keepSmall()                                                 // memory.go
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)

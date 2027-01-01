@@ -600,8 +600,8 @@ a time, sub-paths traversal-stripped. The native runtime document
   (`GET /api/xbin/logs?deployment=`), setup output included.
 - Env: `XBIN_SOCKET`, `XBIN_COMPONENT`, `XBIN_GATEWAY`, `XBIN_TOKEN`
   (per-generation), `XBIN_RES_*` (grants), `XBIN_IFACE_<slot>_URL`
-  (http interfaces); `GOMAXPROCS=16` for a Go backend on a server with more
-  processors ([elements.md](/docs/elements.md) §Runtimes & backend
+  (http interfaces); for a Go backend `GOMAXPROCS=16` on a server with more
+  processors, and `GOMEMLIMIT` at 80 % of its memory limit ([elements.md](/docs/elements.md) §Runtimes & backend
   lifecycle, *Small by default*). Ingress wiring (docs/ingress.md):
   `XBIN_IFACE_<slot>_ADDR` (bound stream interface — dial it),
   `XBIN_IFACE_<slot>_IP` (lan-ingress leg — the address you own),
