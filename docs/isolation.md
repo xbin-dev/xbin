@@ -97,37 +97,35 @@ Two things always work regardless of the network:
 ### Kernel interfaces closed to a backend
 
 Many of the kernel's holes of the last years were in three of its interfaces, or
-were reached through them, and a server needs none of the three. **The kernel's
-ciphers (`AF_ALG`) are refused from this release on, io_uring and user namespaces
-from the next one.**
+were reached through them, and a server needs none of the three. They are refused to
+a tile's backend and to all it starts:
 
-| What a program asks for | It is told | When |
-|---|---|---|
-| the kernel's ciphers: `socket(AF_ALG, …)` | `EAFNOSUPPORT`, as by a kernel without them | now |
-| a key for such a socket: `setsockopt(…, SOL_ALG, …)` | `ENOPROTOOPT` | now |
-| io_uring (`io_uring_setup`, `io_uring_enter`, `io_uring_register`) | `ENOSYS`, as by a kernel without it | from the next release |
-| a user namespace of its own: `clone` or `unshare` with `CLONE_NEWUSER` | `EPERM`, as on a system that doesn't allow them | from the next release |
-| `clone3`, whose flags can't be looked at | `ENOSYS`; the C library then uses `clone` | from the next release |
+| What a program asks for | It is told |
+|---|---|
+| io_uring (`io_uring_setup`, `io_uring_enter`, `io_uring_register`) | `ENOSYS`, as by a kernel without it |
+| a user namespace of its own: `clone` or `unshare` with `CLONE_NEWUSER` | `EPERM`, as on a system that doesn't allow them |
+| `clone3`, whose flags can't be looked at | `ENOSYS`; the C library then uses `clone`, so threads and child processes are made as ever |
+| the kernel's ciphers: `socket(AF_ALG, …)` | `EAFNOSUPPORT`, as by a kernel without them |
+| a key for such a socket: `setsockopt(…, SOL_ALG, …)` | `ENOPROTOOPT` |
+
+Under the filter that answers, the kernel's own limit for user namespaces
+(`/proc/sys/user/max_user_namespaces`) is 0 in a backend, and `setns`, which enters
+one that is there, is in the block-list (**Backend hardening**, below). And without io_uring
+nobody gets a cipher socket past the filter: a ring makes one, too, where no filter
+looks.
 
 A tile with `cap:net-admin` or `cap:containers` keeps all of them, and so does a
 backend in a VM ([VM sandboxes](#vm-sandboxes--a-kernel-of-your-own-d89)),
 whose kernel is its own. Terminals, agent sessions and tile sandboxes have
 their own rules ([Terminal isolation](#terminal-isolation-ownerediting-plane))
 and keep those. The programs xbind runs on a tile's files (git, go, the browser of
-a preview) lose the ciphers too; none of them uses any. A tile's `setup` script
-keeps all three: this is about a backend, which serves people for months, and
-`setup` is run by whoever writes the tile.
-
-**io_uring and user namespaces work in this release as before, and xbind says which
-tiles use them**: a line of `bx doctor`, one alert to administrators for all of
-them together, and a line in xbind's log for each tile and each of the two. It
-looks at the processes of the running backends, every ten minutes and when `bx
-doctor` asks, so a program that lives for seconds can be missed. A tile stays named
-until it has started again without them, or in a VM, or until xbind restarts.
+a preview) and the part of a VM that runs on the server lose them too, and need none.
+A tile's `setup` script keeps all three: this is about a backend, which serves people
+for months, and `setup` is run by whoever writes the tile.
 
 Nearly every program does without by itself: Docker refuses all three by default,
-too. Which don't, how to try yours, what to do if it is one of them, and why the
-ciphers went at once is in the migration note:
+too. Which don't, what to do if yours is one of them, and why this is so is in the
+migration note:
 [changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md).
 
 ### Sealed components run here too
@@ -1641,10 +1639,10 @@ stays until a decision on that kind or an approver dismisses it.
 **Backend hardening.** A tile backend needs no privilege, so it runs with **all
 capabilities dropped** and a **seccomp block-list** of system-damaging syscalls
 (mount family, module load, kexec, reboot, ptrace, bpf, keyrings, device nodes,
-clock/quota), and gets no socket of the kernel's ciphers (`AF_ALG`). A wedged or
-buggy tile can't reach past its own process. The next release adds io_uring and
-new user namespaces to the list ([Kernel interfaces closed to a
-backend](#kernel-interfaces-closed-to-a-backend)). Terminals
+clock/quota), and has no io_uring, no user namespace of its own and no socket of
+the kernel's ciphers ([Kernel interfaces closed to a
+backend](#kernel-interfaces-closed-to-a-backend)). A wedged or
+buggy tile can't reach past its own process. Terminals
 are different — they keep capabilities (for `apt`, nested namespaces) and rely on
 the narrower mount/read guards above.
 

@@ -161,10 +161,11 @@ tier 3 strips everything (`Spec.Unprivileged`, `internal/sandbox/seccomp_linux.g
   keyring calls, `acct`/`quotactl`, and the clock-setting calls. A call on a
   foreign ABI is killed outright, and one through amd64's x32 numbering is
   answered `ENOSYS`, so the block can't be dodged via another syscall table.
-- **No kernel ciphers** (`backendProgram`): an `AF_ALG` socket is refused as by a
-  kernel without them, and so is a key for one. io_uring and new user namespaces
-  follow with the next release; until then xbind says which tiles use them
-  ([isolation.md](/docs/isolation.md#kernel-interfaces-closed-to-a-backend)).
+- **No io_uring, no user namespaces of its own, no kernel ciphers**
+  (`backendProgram`): the io_uring calls and `clone3` are `ENOSYS`, `clone` and
+  `unshare` with `CLONE_NEWUSER` are `EPERM` (and `max_user_namespaces` is 0 under
+  that), an `AF_ALG` socket is refused as by a kernel without them, and so is a key
+  for one ([isolation.md](/docs/isolation.md#kernel-interfaces-closed-to-a-backend)).
 
 ### The one exception: net-provider tiles (`cap:net-admin`, D18a)
 
