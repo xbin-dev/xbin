@@ -43,6 +43,13 @@ test("the log's vectors are what agent-chrome-words.js says of each audit row no
     'run: node native/tools/delegation-words.mjs --audit-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/audit-words.json');
 });
 
+test('the plan pictures are what agent-plan-picture.js draws of each line now (D471)', async () => {
+  const { planPictures } = await import('../native/tools/delegation-words.mjs');
+  const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/plan-pictures.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(planPictures)),
+    'run: node native/tools/delegation-words.mjs --plan-pictures > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/plan-pictures.json');
+});
+
 test('the screen words vectors are what the web says of screen lines now (D362)', async () => {
   const { screenWords } = await import('../native/tools/screen-words.mjs');
   const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/screen-words.json', import.meta.url);

@@ -342,6 +342,12 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
         public var line: String
         public var before: String?
         public var after: String?
+        /// The same two as xbind keeps them, and its own words for the
+        /// second ("" none): what the line's picture is drawn from (D471,
+        /// ``PlanPicture``).
+        public var beforeValue: JSONValue?
+        public var afterValue: JSONValue?
+        public var afterSaid: String
         public var effects: [String]
         public var warnings: [String]
         /// xbind's notes (D294): read as a warning is ("CODE: …" of an
@@ -417,6 +423,9 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             line = json["line"]?.stringValue ?? ""
             before = AdminChangeSet.shown(json["before"], said: json["beforeText"])
             after = AdminChangeSet.shown(json["after"], said: json["afterText"])
+            beforeValue = json["before"]
+            afterValue = json["after"]
+            afterSaid = json["afterText"]?.stringValue ?? ""
             effects = (json["effects"]?.arrayValue ?? []).compactMap(\.stringValue)
             warnings = (json["warnings"]?.arrayValue ?? []).compactMap(\.stringValue)
             notes = (json["notes"]?.arrayValue ?? []).compactMap(\.stringValue)

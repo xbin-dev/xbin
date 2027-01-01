@@ -1647,6 +1647,251 @@ enum AgentDemoData {
      }
     }
    ]
+  },
+  "plan-nine": {
+   "id": "pl_nine",
+   "user": "ana",
+   "agent": "xbin/wsagent",
+   "plan": true,
+   "session": "h1",
+   "title": "A dice tool, an assistant, and room for the news tile",
+   "state": "proposed",
+   "created": "2026-11-16T09:00:00Z",
+   "expires": "2026-11-23T09:00:00Z",
+   "items": [
+    {
+     "n": 1,
+     "kind": "tile.create",
+     "args": {
+      "template": "starter",
+      "path": "apps/dice"
+     },
+     "line": "Create the tile apps/dice from the template Starter (starter) — yours",
+     "before": {
+      "tile": null
+     },
+     "after": {
+      "tile": "apps/dice",
+      "owner": "user:ana"
+     },
+     "beforeText": "nothing at apps/dice",
+     "afterText": "a new tile, yours",
+     "why": "The tool the assistant calls."
+    },
+    {
+     "n": 2,
+     "kind": "tile.create",
+     "args": {
+      "template": "agent",
+      "path": "apps/assistant"
+     },
+     "line": "Create the tile apps/assistant from the template AI Agent (agent) — yours",
+     "before": {
+      "tile": null
+     },
+     "after": {
+      "tile": "apps/assistant",
+      "owner": "user:ana"
+     },
+     "beforeText": "nothing at apps/assistant",
+     "afterText": "a new tile, yours",
+     "effects": [
+      "it keeps each person's data apart (conversations)"
+     ]
+    },
+    {
+     "n": 3,
+     "kind": "binding.set",
+     "args": {
+      "component": "apps/assistant",
+      "slot": "llm",
+      "provider": "xbin:llm"
+     },
+     "line": "Bind apps/assistant's llm to xbin:llm",
+     "admin": true,
+     "deferred": true,
+     "needs": [
+      2
+     ],
+     "before": {
+      "binding": []
+     },
+     "after": {
+      "binding": [
+       {
+        "provider": "xbin:llm"
+       }
+      ]
+     },
+     "beforeText": "not bound",
+     "afterText": "the workspace's LLM connector (xbin:llm)",
+     "effects": [
+      "apps/assistant's backend restarts",
+      "apps/assistant's code, and everyone who can change it, can call the workspace's LLM connector"
+     ],
+     "warnings": [
+      "SPEND: apps/assistant's calls to the LLM connector spend the workspace's LLM quota, on the models the connector serves — and send them whatever apps/assistant sends"
+     ],
+     "why": "It needs a model."
+    },
+    {
+     "n": 4,
+     "kind": "binding.set",
+     "args": {
+      "component": "apps/assistant",
+      "slot": "mcp",
+      "provider": "apps/dice"
+     },
+     "line": "Bind apps/assistant's mcp to apps/dice",
+     "deferred": true,
+     "needs": [
+      1,
+      2
+     ],
+     "before": {
+      "binding": []
+     },
+     "after": {
+      "binding": [
+       {
+        "provider": "apps/dice"
+       }
+      ]
+     },
+     "beforeText": "not bound",
+     "afterText": "apps/dice",
+     "effects": [
+      "apps/assistant's backend restarts",
+      "apps/assistant's code, and everyone who can change it, can call apps/dice"
+     ]
+    },
+    {
+     "n": 5,
+     "kind": "binding.set",
+     "args": {
+      "component": "apps/news",
+      "slot": "net",
+      "provider": "internet:news.example.com:443,*.cdn.example.net"
+     },
+     "line": "Bind apps/news's net to internet:news.example.com:443,*.cdn.example.net",
+     "admin": true,
+     "before": {
+      "binding": [
+       {
+        "provider": "personal"
+       }
+      ]
+     },
+     "after": {
+      "binding": [
+       {
+        "provider": "internet:news.example.com:443,*.cdn.example.net"
+       }
+      ]
+     },
+     "beforeText": "personal",
+     "afterText": "internet:news.example.com:443,*.cdn.example.net",
+     "effects": [
+      "apps/news's backend restarts"
+     ],
+     "warnings": [
+      "EGRESS: apps/news's code can reach news.example.com:443,*.cdn.example.net on the internet — and send anything it can read there"
+     ],
+     "why": "The headlines come from there; the pictures from its CDN."
+    },
+    {
+     "n": 6,
+     "kind": "limits.set",
+     "args": {
+      "tile": "apps/news",
+      "kind": "memoryMiB",
+      "value": 1024
+     },
+     "line": "Raise apps/news's memory limit to 1 GiB",
+     "admin": true,
+     "before": {
+      "value": 512,
+      "default": 512
+     },
+     "after": {
+      "value": 1024
+     },
+     "beforeText": "512 MiB (the default)",
+     "afterText": "1 GiB",
+     "effects": [
+      "apps/news may use up to 1 GiB of memory (now 512 MiB)",
+      "it applies when apps/news's backend next starts"
+     ]
+    },
+    {
+     "n": 7,
+     "kind": "org.share",
+     "args": {
+      "org": "finance",
+      "tile": "apps/news",
+      "level": "write"
+     },
+     "line": "Share apps/news with the org finance at write",
+     "before": {
+      "level": "read"
+     },
+     "after": {
+      "level": "write"
+     },
+     "beforeText": "shared at read",
+     "afterText": "shared at write",
+     "effects": [
+      "the 12 member(s) of finance get write on apps/news"
+     ],
+     "warnings": [
+      "write level lets them change apps/news's code — and every tile inside it",
+      "NEWER: a warning this page has no short words for stays as xbind wrote it."
+     ]
+    },
+    {
+     "n": 8,
+     "kind": "grant.add",
+     "args": {
+      "from": "apps/assistant",
+      "target": "apps/calendar",
+      "role": "reader"
+     },
+     "line": "Let apps/assistant use apps/calendar as reader",
+     "needs": [
+      2
+     ],
+     "deferred": true,
+     "before": [],
+     "after": [
+      "reader"
+     ],
+     "beforeText": "no access",
+     "afterText": "reader",
+     "effects": [
+      "apps/assistant's code, and everyone who can change it, can use apps/calendar as reader"
+     ]
+    },
+    {
+     "n": 9,
+     "kind": "builtin.update",
+     "args": {
+      "id": "tile:gw"
+     },
+     "line": "Update the builtin tile gw (apps/gw) from v1 to v2: 1 file change — no file here was edited",
+     "admin": true,
+     "before": {
+      "version": 1
+     },
+     "after": {
+      "version": 2
+     },
+     "beforeText": "v1",
+     "afterText": "v2",
+     "effects": [
+      "apps/gw's backend rebuilds and restarts"
+     ]
+    }
+   ]
   }
  },
  "followups": [
