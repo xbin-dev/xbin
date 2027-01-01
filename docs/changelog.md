@@ -10,6 +10,21 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2027-01-01
+
+- **A Go tile uses its memory limit, and gives memory back when it is idle** ([elements.md](elements.md), *Small by
+  default*). Go knows no limit by itself and lets its memory double before it collects, so a backend with more than half of
+  its limit in use was ended for garbage: with 2 GB, one that needed 1.2. xbind tells it 80 % of the tile's limit now
+  (`GOMEMLIMIT`). And one that had needed much for a moment kept it for about five minutes; with `xbin.Serve` it has given it
+  back after some ten seconds of doing nothing: 420 MB came down to 20. Go tiles have both with the build that follows the
+  upgrade; there is nothing to change. A tile that sets its own target keeps it. One that serves without `xbin.Serve` and
+  needs more than 80 % of its limit for good collects all the time now: raise its limit, or call `debug.SetMemoryLimit`.
+
+- **Still announced, and not in this release: a tile's backend may no longer use io_uring or user namespaces of its own**
+  ([changes/2026-12-30-kernel-interfaces.md](changes/2026-12-30-kernel-interfaces.md)). v0.3.112 began to say which tiles use
+  them, hours before this one. Both go on working here; it is the release after this that refuses them. `bx doctor` names
+  the tiles.
+
 ## 2026-12-31
 
 - **Security: a caller can't pose as somebody else with `X_XBin_User`**
