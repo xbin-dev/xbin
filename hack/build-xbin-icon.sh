@@ -79,9 +79,11 @@ FROM scratch AS deny-out
 COPY --from=deny /deny.log /deny.log
 EOF
 
-# run <target>: the stage's file(s) land in $ctx/out
+# run <target>: the stage's file(s) land in $ctx/out. Both stages are made
+# anew: the verdict is read from the file, and the one that only copies it was
+# taken from the cache at times, with the file of an earlier run.
 run() {
-  DOCKER_BUILDKIT=1 "$DOCKER" build --progress=plain --no-cache-filter "$1" -f "$ctx/Dockerfile" \
+  DOCKER_BUILDKIT=1 "$DOCKER" build --progress=plain --no-cache-filter "$1" --no-cache-filter "$1-out" -f "$ctx/Dockerfile" \
     --target "$1-out" -o "type=local,dest=$ctx/out" "$ctx" > "$ctx/build.log" 2>&1 || {
     tail -40 "$ctx/build.log" >&2
     echo "build-xbin-icon: the docker build failed" >&2
