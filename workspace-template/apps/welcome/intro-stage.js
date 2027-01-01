@@ -397,7 +397,7 @@ function planItemHTML(it, n, res) {
       ${it.slot ? `<div class="sm mu rt" data-m="4">${WAITING.text(WB, it.slot)}</div>` : ''}${it.byHand ? `<div class="sm mu bh" data-m="2">${it.byHand}</div>` : ''}`);
   }
   return li(`<span class="tick on">${I('check', 10)}</span>`, `<div class="head">${pictureHTML(it, it.slot ? `<span class="pb q">${WAITING.change}</span>` : '', `plan-l${n}`)}${marksHTML(it)}</div>
-      ${it.start ? `${startRows(it.start)}<ul class="facts" data-m="2"><li><i class="ln w0"></i></li></ul>` : ''}
+      ${it.start ? startRows(it.start) : ''}
       <div class="why sm" data-m="3"><span>Agent’s reason, unchecked:</span> <span class="qt">${it.why}</span></div>`);
 }
 function planHTML(id) {

@@ -399,8 +399,6 @@
 .s-plan .marks { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--bx-muted); }
 .s-plan .mk { display: inline-flex; align-items: center; gap: 4px; line-height: 18px; }
 .s-plan .mk .ref { padding: 0 4px; line-height: 14px; border: 1px solid var(--bx-border-strong); font-variant-numeric: tabular-nums; }
-.s-plan .facts { margin: 0; padding: 0 0 0 16px; color: var(--bx-muted); list-style: circle; }
-.s-plan .facts .ln { height: 5px; margin: 0; display: inline-block; vertical-align: middle; }
 .s-plan .why { color: var(--bx-muted); }
 .s-plan .why .qt { color: var(--bx-text); }
 /* the contents: the plan by tile, a button for each of its lines (the ticked ones filled) */
