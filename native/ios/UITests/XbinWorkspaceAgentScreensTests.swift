@@ -94,7 +94,8 @@ final class XbinWorkspaceAgentScreensTests: XCTestCase {
         XCTAssertEqual(line(e, "changeset-after-1-1").label, "2. apps/wide (2×3)")
         let note = line(e, "changeset-note-1")
         XCTAssertTrue(note.exists && note.label.hasPrefix("Note: ") && !note.label.contains("Warning"), "xbind's tagless note reads Note: \(note.label)")
-        XCTAssertFalse(e.element("new screen").exists, "the line's kind is its verb, no tag beside it")
+        XCTAssertFalse(e.element("changeset-line-1").descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "new screen")).firstMatch.exists,
+                       "the line's kind is its verb, no tag beside it")
         shot(e, "review-phone-screen")
         let two = tick(e, 2)
         XCTAssertTrue(two.label.hasPrefix("Change 2 of 3, selected. Arrange your screen “\(E2EServer.tiledScreenName)”"), two.label)

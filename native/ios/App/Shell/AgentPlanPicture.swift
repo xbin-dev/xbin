@@ -87,6 +87,7 @@ struct PlanPictureLine: View {
                     Image(systemName: PlanPictureGlyph.symbol(p.icon)).font(.footnote).foregroundStyle(XbinColor.muted)
                     Text(verbatim: p.verb).font(.subheadline.weight(.bold))
                 }
+                .padding(.vertical, 3) // (as tall as an element: on the tick's and the number's line)
                 if let e = p.from { PlanElement(workspace: workspace, element: e) }
                 if !p.slot.isEmpty { Text(AgentReveal.attributed(p.slot, font: XbinFont.mono(.subheadline))) }
                 if let e = p.source { join("from", e) }
@@ -112,6 +113,7 @@ struct PlanPictureLine: View {
                     Image(systemName: PlanPictureGlyph.symbol(p.icon)).font(.footnote).foregroundStyle(XbinColor.muted)
                     Text(AgentReveal.attributed(p.plain, font: .subheadline.weight(.semibold), names: true)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.vertical, 3)
             }
             if !result.word.isEmpty { AgentTag(text: result.word, symbol: XbinIcons.symbol(result.icon) ?? "", tone: result.tone) }
         }
@@ -205,16 +207,17 @@ struct PlanMarks: View {
 struct PlanDetailsButton: View {
     let n: Int
     @Binding var open: Set<Int>
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let on = open.contains(n)
+        let on = open.contains(n), large = typeSize.isAccessibilitySize
         Button { if on { open.remove(n) } else { open.insert(n) } } label: {
             Image(systemName: on ? "info.circle.fill" : "info.circle").font(.body).foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        // a 44 pt target that takes no more room than its glyph
-        .padding(.vertical, -9).padding(.horizontal, -10)
+        // a 44 pt target that takes no more room than its glyph (at an accessibility size the glyph is the target)
+        .padding(.vertical, large ? 0 : -9).padding(.horizontal, large ? 0 : -10)
         .accessibilityLabel(Text(verbatim: "Details of line \(n)"))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("changeset-details-\(n)")

@@ -399,7 +399,7 @@ struct AgentChangeSetSheet: View {
                 .disabled(!canTick)
                 if !typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details).frame(minHeight: row) }
             }
-            .overlay(alignment: .topTrailing) { if typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details).frame(minHeight: row) } }
+            .overlay(alignment: .topTrailing) { if typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details) } }
             lineRest(item, p, in: s, show: show)
         }
         .padding(10)
@@ -778,7 +778,7 @@ struct AgentChangeSetSheet: View {
                     .accessibilityIdentifier("changeset-result-\(item.n)")
                 if !typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details).frame(minHeight: row) }
             }
-            .overlay(alignment: .topTrailing) { if typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details).frame(minHeight: row) } }
+            .overlay(alignment: .topTrailing) { if typeSize.isAccessibilitySize { PlanDetailsButton(n: item.n, open: $details) } }
             // applied with the tile the person picked on the web (D280): the line above is the binding as applied
             if item.picked { AgentTag(text: picked).accessibilityIdentifier("changeset-picked-\(item.n)") }
             if !r.text.isEmpty { Text(verbatim: r.text).font(.footnote).foregroundStyle(r.tone == "danger" ? XbinColor.danger : XbinColor.muted) }
