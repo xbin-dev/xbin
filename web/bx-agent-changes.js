@@ -101,8 +101,8 @@ import { uncovered, onUnsettled, signinRow, WidenGuard, noteBox, standingEl, hel
 import { shown, hiddenLine } from '/vendor/agent-shown.js';
 import { dangerCss, band, heading as dangerHeading, card as dangerCard } from '/vendor/agent-danger.js';
 import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dangerText } from '/vendor/agent-danger-words.js';
-import { picture, contents, CONTENTS_FROM } from '/vendor/agent-plan-picture.js';
-import { pictureLine, marksRow, contentsEl, drawCss } from '/vendor/agent-plan-draw.js'; // each line as elements, the contents at the top (D471)
+import { picture, contents, tileEl, CONTENTS_FROM } from '/vendor/agent-plan-picture.js';
+import { el, pictureLine, marksRow, contentsEl, drawCss } from '/vendor/agent-plan-draw.js'; // each line as elements, the contents at the top (D471)
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { SET, isSet } from '/vendor/agent-several-words.js';
 import { RowsSeen, planTiles, planKeys, severalCssText } from '/vendor/agent-several-rows.js';
@@ -162,7 +162,7 @@ export class BxAgentChanges extends LitElement {
     .item > input { margin-top: 5px; }
     @media (max-width: 640px) { .item { gap: 6px; padding: 8px; } }
     .item.shown { outline: 2px solid var(--bx-accent, #8C9BFF); outline-offset: -1px; }
-    .why { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--bx-muted, #A3A6B6); } .why .qt { color: var(--bx-text, #E9EAF0); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+    .why { color: var(--bx-muted, #A3A6B6); } .why .qt { color: var(--bx-text, #E9EAF0); white-space: pre-wrap; overflow-wrap: anywhere; }
     .facts { margin: 0; padding: 0 0 0 16px; color: var(--bx-muted, #A3A6B6); } .facts li { padding: 1px 0; }
     .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } }
@@ -196,7 +196,6 @@ export class BxAgentChanges extends LitElement {
     .picklist .pickrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; min-height: 0; padding: 6px 8px; font-weight: 400; }
     .picklist .pickrow.on { border-color: var(--bx-accent, #8C9BFF); }
     .picklist .pickrow .pk { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-    .picklist .pickrow .pk b { font-weight: 600; }
     .pickline { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
     /* docked in the dock's foot (D302): the input's place, the dock's width — no scrim, no shadow, it scrolls inside */
     :host([docked]) { position: static; inset: auto; z-index: auto; display: flex; flex-direction: column; min-height: 0; }
@@ -386,8 +385,8 @@ export class BxAgentChanges extends LitElement {
     const cur = (this._picks[n] && this._picks[n].provider) || o.proposed;
     return html`<div class="picklist" data-picks=${n} role="group" aria-label=${PICK.heading}><div class="small muted">${PICK.heading}</div>
       ${o.choices.map((c) => { const r = pickRow(c, o.proposed); return html`<button class="pickrow ${r.provider === cur ? 'on' : ''}" data-pick=${r.provider} aria-pressed=${r.provider === cur ? 'true' : 'false'} ?disabled=${this._busy}
-          @click=${() => this._pick(n, r.provider)}><span class="pk"><b class="mono">${r.provider}</b>${r.marks.map((m) => html`<span class="tag" data-mark=${m}>${m}</span>`)}</span>
-          ${r.line ? html`<span class="small muted">${r.line}</span>` : nothing}${r.blocked ? html`<span class="small" data-pick-blocked>${r.blocked}</span>` : nothing}</button>`; })}
+          @click=${() => this._pick(n, r.provider)}><span class="pk" data-tip=${r.line || nothing}>${el(tileEl(r.provider, null))}${r.marks.map((m) => html`<span class="tag" data-mark=${m}>${m}</span>`)}</span>
+          ${r.blocked ? html`<span class="small" data-pick-blocked>${r.blocked}</span>` : nothing}</button>`; })}
       ${o.choices.length < 2 ? html`<div class="small muted" data-picks-none>${PICK.none}</div>` : nothing}${o.more ? html`<div class="small muted" data-picks-more>${PICK.more}</div>` : nothing}</div>`;
   }
 
@@ -541,7 +540,7 @@ export class BxAgentChanges extends LitElement {
     const st = plan ? lineState(it) : (it.blocked ? 'blocked' : 'ok');
     const notes = plan ? lineNotes(cs, it) : { tag: '', needs: '', neededBy: '', why: '' };
     const can = plan ? canTick(cs, this._ticks, it) : tickable(it);
-    const p = picture(mode ? { ...it, effects } : it, cs);
+    const p = picture(mode ? { ...it, effects } : it, cs), told = !review && ['applied', 'waiting'].includes(it.result); // (done as approved: what it is and what came of it)
     const end = html`${change}${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}`;
     return html`<li class="item ${it.blocked ? 'blocked' : ''} ${st !== 'ok' && st !== 'blocked' ? 'off' : ''}" data-n=${it.n} data-kind=${it.kind} data-line=${st} role="group"
         aria-label=${`Change ${i + 1} of ${total}${review ? (on ? ', selected' : ', not selected') : ''}`}>
@@ -550,18 +549,18 @@ export class BxAgentChanges extends LitElement {
       <span class="n" aria-hidden="true">${it.n}</span>
       <div class="ix">
         <div class="head">${pictureLine(p, end)}
-        ${marksRow(p, { admin: notes.tag ? { tag: notes.tag, full: st === 'ok' || st === 'needs-admin' ? notes.why || notes.tag : 'Takes an admin’s rights' } : null, needs: review && plan ? it.needs : [], later: it.deferred, go: (n) => this._show(n) })}</div>
-        ${/* xbind's notes (D294): a warning's place, a note's quiet look — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = noteOf(w); return html`<div class="note small" data-note=${x.tag}><bx-icon name=${x.icon}></bx-icon><span>${x.text}</span></div>`; })}
+        ${told ? nothing : marksRow(p, { admin: notes.tag ? { tag: notes.tag, full: st === 'ok' || st === 'needs-admin' ? notes.why || notes.tag : 'Takes an admin’s rights' } : null, needs: review && plan ? it.needs : [], later: it.deferred, go: (n) => this._show(n) })}</div>
+        ${/* xbind's notes (D294): a warning's place, a note's quiet look — they leave the line ticked */ ''}${(told ? [] : it.notes || []).map((w) => { const x = noteOf(w); return html`<div class="note small" data-note=${x.tag}><bx-icon name=${x.icon}></bx-icon><span>${x.text}</span></div>`; })}
         ${it.blocked && review ? html`<div class="banner warn" data-blocked><bx-icon name="lock"></bx-icon><span><b>Can't be applied.</b> ${it.blocked}</span></div>` : nothing}
         ${review && st === 'unknown' ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}
-        ${it.kind === 'agent.start' && it.start ? this._start(it) : nothing}
-        ${p.states ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}</div></div>` : nothing}
+        ${it.kind === 'agent.start' && it.start && !told ? this._start(it) : nothing}
+        ${p.states && !told ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}</div></div>` : nothing}
         ${pick && this._pickOpen && this._pickOpen.n === it.n ? this._pickList(it.n) : nothing}
         ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy || this.hold} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
-        ${p.facts.length ? html`<ul class="facts small" data-effects>${p.facts.map((x) => html`<li>${x}</li>`)}</ul>` : nothing}
+        ${p.facts.length && !told ? html`<ul class="facts small" data-effects>${p.facts.map((x) => html`<li>${x}</li>`)}</ul>` : nothing}
         ${!review && dangerText(it) ? html`<div class="small" data-danger-done>${dangerText(it)}</div>` : !review && it.result === 'applied' && it.undoByHand ? html`<div class="small muted" data-byhand>${it.undoByHand}.</div>` : nothing}
-        ${it.why ? html`<div class="why small" data-reason><span>Agent’s reason, unchecked:</span>${hiddenLine(it.why)}<span class="qt">${shown(it.why)}</span></div>` : nothing}
+        ${it.why && !told ? html`<div class="why small" data-reason>${hiddenLine(it.why)}<span>Agent’s reason, unchecked: </span><span class="qt">${shown(it.why)}</span></div>` : nothing}
       </div></li>`;
   }
 
@@ -583,7 +582,7 @@ export class BxAgentChanges extends LitElement {
     const all = this._briefs.includes(it.n);
     const brief = briefShown(r, all); // (the box: the text above xbin's standing lines where xbind marked them, D270)
     return html`<dl class="rows small" data-start>
-        <dt>Mode</dt><dd data-row="mode"><span class="tag ${r.mode.tone}">${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div>${r.mode.text}</div></dd>
+        <dt>Mode</dt><dd data-row="mode"><span class="tag ${r.mode.tone}" tabindex="0" data-tip=${r.mode.text}>${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}</dd>
         <dt>Coding agent</dt><dd data-row="agent">${r.agent}</dd>
         ${isSet(req) ? planTiles(req, it.n) : nothing}
         ${signinRow(r, this._view === 'review' && !this._busy && !this.hold ? { ...(this._signins[it.n] || {}), guard: this._widen,

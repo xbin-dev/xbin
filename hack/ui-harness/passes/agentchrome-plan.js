@@ -313,8 +313,8 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
   const rows = await page.$$eval(`${L4} .picklist [data-pick]`, (bs) => bs.map((b) => [b.dataset.pick, [...b.querySelectorAll('[data-mark]')].map((m) => m.textContent.trim()).join('|'), b.getAttribute('aria-pressed')]));
   const listText = await text(`${L4} .picklist`);
   check(JSON.stringify(rows) === JSON.stringify([['apps/dice', 'proposed', 'true'], ['apps/dice2', '', 'false'], ['apps/pw', 'admin', 'false'], ['apps/multi', 'can’t be applied', 'false']])
-    && /Bind it to another tile instead/.test(listText) && /Bind apps\/assistant's mcp to apps\/dice2/.test(listText) && !listText.includes('·'),
-  `[${width}] the list: the proposed one marked, each tile with xbind's line and its marks apart (${JSON.stringify(rows)})`);
+    && /Bind it to another tile instead/.test(listText) && !/Bind apps/.test(listText) && (await page.getAttribute(`${L4} .picklist [data-pick="apps/dice2"] .pk`, 'data-tip')) === "Bind apps/assistant's mcp to apps/dice2" && !listText.includes('·'),
+  `[${width}] the list: the proposed one marked, each tile an element, xbind's line behind it, its marks apart (${JSON.stringify(rows)})`);
   await shot(page, `agent-plan-pick${tag}`, { fullPage: false });
   await page.keyboard.press('Escape');
   check(!(await page.$(`${L4} .picklist`)) && !!(await page.$('bx-agent-changes')), `[${width}] Escape closes the list first, not the review`);

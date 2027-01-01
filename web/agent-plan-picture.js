@@ -149,12 +149,12 @@ const DRAW = {
     const what = a.tile ? after1(str(it.line), `${a.tile}: `) : '';
     return what ? { verb: 'Updates', icon: 'settings', tile: a.tile, from: tileEl(a.tile, cs, it.n), facts: [what], label: 'updates' } : null;
   },
-  'import.attach': (a, it, cs) => (a.tile && a.source ? { verb: 'Follow', icon: 'branch', tile: a.tile, from: tileEl(a.tile, cs, it.n), to: [repoEl(a.source)], facts: [after1(str(it.line), ' from now on: ')].filter(Boolean), label: 'follow' } : null),
+  'import.attach': (a, it, cs) => (a.tile && a.source ? { verb: 'Follow', icon: 'branch', tile: a.tile, from: tileEl(a.tile, cs, it.n), to: [repoEl(a.source)], facts: [after1(str(it.line), ', pinned to ')].filter(Boolean).map((v) => `pinned to ${v}`), label: 'follow' } : null),
   'import.detach': (a, it, cs) => (a.tile ? { verb: 'Stop following', icon: 'branch', tile: a.tile, from: tileEl(a.tile, cs, it.n), was: [value(between(str(it.line), ' stops following ', '; ') || 'its repository', 'branch')], to: [], facts: [after1(str(it.line), '; ')].filter(Boolean), label: 'stop following' } : null),
   'builtin.update': (a, it, cs) => {
     const path = (/\(([^()\s]+\/[^()\s]+)\)/.exec(str(it.line)) || /\b(tiles\/[^\s:]+)/.exec(str(it.line)) || [])[1];
     if (!path) return null;
-    return { verb: /^Install /.test(it.line) ? 'Install' : 'Update', icon: 'refresh', tile: path, from: tileEl(path, cs, it.n), ...versions(it), facts: [after1(str(it.line), ': ')].filter(Boolean), label: 'update' };
+    return { verb: /^Install /.test(it.line) ? 'Install' : 'Update', icon: 'refresh', tile: path, from: tileEl(path, cs, it.n), ...versions(it, true), facts: [after1(str(it.line), ': ')].filter(Boolean), label: 'update' };
   },
   'agent.start': (a, it, cs) => {
     const s = obj(it.start), tile = str(s.tile) || str(a.tile);
@@ -169,7 +169,13 @@ const DRAW = {
 const tail = (ref) => { const s = String(ref); return isTile(s) ? s.slice(s.lastIndexOf('/') + 1) : s.replace(/^cap:/, ''); };
 const repoEl = (source) => ({ t: 'repo', icon: 'branch', name: source, tip: { title: source, text: 'The git repository its code comes from.' } });
 const short = (t) => t.replace(/^runs /, '');
-const versions = (it) => { const b = stateText(it, 'before'), a = stateText(it, 'after'); return { was: b && !NOTHING.test(b) ? [value(short(b))] : [], to: a ? [value(short(a))] : [] }; };
+const isVersion = (t) => /^\S{1,40}$/.test(t) && /\d/.test(t); // v1.3.0, a commit — what reads as one element
+// from one version to another; states that are no versions are said as xbind says them, both sides (or, where its line says it all, behind it)
+const versions = (it, told) => {
+  const b = short(stateText(it, 'before') || ''), a = short(stateText(it, 'after') || '');
+  if (!isVersion(a) || (b && !NOTHING.test(b) && !isVersion(b))) return told ? { more: [b, a].filter(Boolean) } : { states: true };
+  return { was: isVersion(b) ? [value(b)] : [], to: [value(a)] };
+};
 
 // the tiles a line is about, by its own arguments (a tile's tip: "Also in line 4")
 function tilesOf(it) {
@@ -215,7 +221,8 @@ const MARKS = [
   [/^it applies when .+'s backend next starts$/s, () => ({ id: 'later', icon: 'clock', text: 'from its next start' })],
   [/^the (\d+) member\(s\) of .+ (?:get|lose) .+$/s, (m) => ({ id: 'people', icon: 'people', text: m[1] === '1' ? '1 person' : `${m[1]} people` })],
 ];
-const SAID = [/^.+'s code, and everyone who can change it, can (?:use|call) .+$/s, /^.+ may use up to .+ of .+ \(now .+\)$/s, /^.+ can no longer use .+ as .+$/s, /^they can use .+ — their own entry, which overrides .+$/s, /^they are excluded from .+$/s];
+const SAID = [/^.+'s code, and everyone who can change it, can (?:use|call) .+$/s, /^.+ may use up to .+ of .+ \(now .+\)$/s, /^.+ can no longer use .+ as .+$/s, /^they can use .+ — their own entry, which overrides .+$/s, /^they are excluded from .+$/s,
+  /^it starts with nothing bound, and with no access to another tile$/s];
 
 // what xbind says of a line that waits for a tile to declare its end (D279, D336): the first sentence is the mark, the rest stands behind it
 const WAIT = /^applies once (.+); nothing is bound until then$/s;
@@ -234,7 +241,7 @@ export function picture(item, cs) {
   try { p = DRAW[item.kind] ? DRAW[item.kind](obj(item.args), item, cs) : null; } catch { p = null; }
   const said = str(item.line) || str(item.kind);
   const out = { verb: '', icon: 'pencil', tile: '', from: null, slot: '', source: null, was: [], to: [], through: [], role: null, roleWas: '', ratio: 0, plain: '', label: kindTag(item.kind), facts: [], marks: [], more: [], states: false, said, ...(p || { verb: kindTag(item.kind), plain: said, states: true }) };
-  const marks = [...out.marks], facts = [...out.facts], more = [];
+  const marks = [...out.marks], facts = [...out.facts], more = [...out.more];
   const wait = waiting(list(item.effects));
   if (wait) marks.push(wait.mark);
   for (const e of list(item.effects)) {

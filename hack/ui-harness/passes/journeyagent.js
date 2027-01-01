@@ -119,7 +119,7 @@ async function journeyAgent(browser) {
       && /^Start a tile agent in apps\/dice — Fake agent \(tests\), in its mode/.test(lines[1]) && lines[2] === `Create the tile ${ASSISTANT} from the template AI Agent (agent) — yours`
       && lines[3] === `Bind ${ASSISTANT}'s llm to xbin:llm` && lines[4] === `Bind ${ASSISTANT}'s mcp to ${J0.DICE}`,
     `xbin's review of the plan: five lines in xbind's words (${JSON.stringify(lines)})`);
-    check(!/\[object Object\]/.test(review) && !/Before|not bound/.test(review), 'a binding is drawn as what it joins: what was not there is not said (G11, D471)');
+    check(!/\[object Object\]/.test(review) && !(await page.$(`${DLG} .ba`)), 'a binding is drawn as what it joins: what was not there is not said (G11, D471)');
     check((await ticksOf()) === '1+ 2+ 3+ 4- 5+', `the person's own lines start ticked — the line that waits among them; the model's (an admin's, with its SPEND warning) doesn't (${await ticksOf()})`);
     const notes = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${(e.querySelector('[data-admin]') || { dataset: {} }).dataset.admin || '-'}|${((e.querySelector('[data-needs]') || {}).textContent || '').replace(/\s+/g, '')}`));
     check(JSON.stringify(notes) === JSON.stringify(['-|', '-|needs1', '-|', 'admin|needs3', '-|needs123']),
