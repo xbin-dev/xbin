@@ -56,6 +56,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the screen had changed.
 - The workspace agent finds a session whose id has no letters in it, and can
   end it.
+- A tile sandbox that is stopped in the instant its network comes up (its tile
+  switched off, a policy, a seal) could keep its start for good: it could be
+  neither started nor stopped again until xbind was restarted. It answers and
+  ends stopped now.
 
 ## 2026-12-31
 

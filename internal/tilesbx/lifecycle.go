@@ -549,17 +549,19 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	if err != nil {
 		return fail("its network", err)
 	}
-	if !r.attach(func() { r.tunFD = fd }) {
-		_ = syscall.Close(fd)
-		return fail("its network", errEnded)
-	}
+	// (the TUN is the start's own until its relay runs, and the run has both at
+	// once: a teardown that closed it while the relay started left its number to
+	// the next file, the relay's own stop among them, whose readers then never
+	// ended, nor did this start)
 	if fd >= 0 {
 		rl, err := relay.Start(m.relayConfig(fd, pol, d.Net.LLM))
 		if err != nil {
+			_ = syscall.Close(fd)
 			return fail("its relay", err)
 		}
-		if !r.attach(func() { r.relay = rl }) {
+		if !r.attach(func() { r.tunFD, r.relay = fd, rl }) {
 			rl.Close()
+			_ = syscall.Close(fd) // after Close: nothing reads it any more
 			return fail("its relay", errEnded)
 		}
 	}

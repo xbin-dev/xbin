@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/sandbox/agentcore"
 	"github.com/xbin-dev/xbin/internal/sandbox/vm/proto"
+	"golang.org/x/sys/unix"
 )
 
 // startAll starts every name at once and reports which ran and which were
@@ -300,6 +302,48 @@ func TestPolicyOffDuringStart(t *testing.T) {
 		t.Fatalf("it runs, or never launched (%d)", fe.l.count())
 	}
 	fe.assertBookEmpty()
+}
+
+// A start whose run ends between its TUN and its relay: the TUN is still the
+// one the relay is started on, then closed, and the start answers. (The run's
+// teardown closed it: its number went to the next file, the stop of the
+// relay's own readers once, and then they never ended, nor did the start.)
+func TestEndedAsItsRelayStarts(t *testing.T) {
+	var fe *fakeEnv
+	var armed atomic.Bool
+	file := func(fd int) uint64 { // which file the number stands for (0: none)
+		var st unix.Stat_t
+		if unix.Fstat(fd, &st) != nil {
+			return 0
+		}
+		return st.Ino
+	}
+	tun, ino := -1, uint64(0)
+	fe = newFakeEnv(t, func(o *Options) {
+		o.Deps.LLMSock = func() string { // asked between the two (relayConfig)
+			if armed.CompareAndSwap(true, false) {
+				r := fe.runOf("sb-1")
+				tun = r.proc.(*fakeProc).tunFD
+				ino = file(tun)
+				fe.m.end(r, "switched off")
+				<-r.done
+				if file(tun) != ino {
+					t.Error("the relay is started on a TUN that is closed already")
+				}
+			}
+			return ""
+		}
+	})
+	fe.create(ns("sb-1"))
+	armed.Store(true)
+	if err := fe.m.Start(fe.k, "sb-1"); err == nil || ino == 0 {
+		t.Fatalf("a start whose run had ended: %v (its TUN: %d)", err, ino)
+	}
+	if file(tun) == ino {
+		t.Error("its TUN is left open")
+	}
+	fe.want(fe.do(mgr, "POST", "/sandboxes/sb-1/start", nil), http.StatusOK, "")
+	fe.waitState("sb-1", StateRunning)
 }
 
 // A definition is checked again at every start: a mount the tile no
