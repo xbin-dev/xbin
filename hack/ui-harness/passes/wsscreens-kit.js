@@ -118,6 +118,24 @@ async function apply(page, pw) {
 const closed = (page) => page.waitForSelector(`${DLG} [role="dialog"]`, { state: 'detached', timeout: 20000 });
 
 // ---- the shell ----
+/**
+ * holdSave(page, is): a save of the shell's whole layout that is(body) picks stays on its way until land() — so what a
+ * pass does meanwhile comes before it, in every run. → {sent: resolves once one is on its way, land, order: what came,
+ * in turn: 'landed' per save, and what the pass adds}.
+ */
+async function holdSave(page, is) {
+  let sent, land;
+  const held = { order: [], sent: new Promise((r) => { sent = r; }) }, landing = new Promise((r) => { land = r; });
+  await page.route('**/api/xbin/prefs/layout', async (route) => {
+    if (route.request().method() !== 'PUT' || !is(route.request().postDataJSON() || {})) return route.fallback();
+    sent();
+    await landing;
+    const response = await route.fetch();
+    held.order.push('landed');
+    await route.fulfill({ response });
+  });
+  return Object.assign(held, { land });
+}
 const active = (page) => sh(page, (t) => t.activeScreen);
 const screenOf = (page, id) => sh(page, (t, i) => { const s = t.screens.find((x) => x.id === i); return s ? JSON.parse(JSON.stringify(s)) : null; }, id);
 /** boxes(page, paths): each tile's card box on the Tiled screen in view (its pane), rounded. */
@@ -132,4 +150,4 @@ async function themes(page, shoot) {
   await page.emulateMedia({ colorScheme: null });
 }
 
-module.exports = { asAgent, propose, openDock, review, ticks, itemText, lineOf, outline, apply, closed, active, screenOf, boxes, themes, DLG, tokens };
+module.exports = { asAgent, propose, openDock, review, ticks, itemText, lineOf, outline, apply, closed, holdSave, active, screenOf, boxes, themes, DLG, tokens };

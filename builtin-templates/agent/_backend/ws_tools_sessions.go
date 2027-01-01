@@ -314,7 +314,8 @@ func wsSessionEndTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall)
 		name := strings.TrimSpace(fmt.Sprint(v))
 		id := name
 		var row *wsAgentRow
-		if n := strings.TrimPrefix(name, "#"); n != "" && strings.Trim(n, "0123456789") == "" {
+		// (an open session's id is that, also one with no letter among its digits)
+		if n := strings.TrimPrefix(name, "#"); open[name].ID == "" && n != "" && strings.Trim(n, "0123456789") == "" {
 			r, err := ag.db.wsAgentOf(s.Run, n)
 			if err != nil {
 				unknown = append(unknown, name)

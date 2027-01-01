@@ -1525,8 +1525,9 @@ export class BxShell extends LitElement {
       get activeScreen() { return s._active; },
       setScreen(id) { s._active = id; s._save(); },
       // the layout save is debounced (400 ms): await this before closing a
-      // browser context, or the last change never reaches the server
-      flushSave: () => s._saveTimer ? s._saveNow() : Promise.resolve(),
+      // browser context, or the last change never reaches the server (one
+      // that is on its way already is waited for too)
+      flushSave: async () => { if (s._saveTimer) s._saveNow(); await s._saving; },
       // the first personal (unparked) screen — where passes start so a shared
       // org screen never opens a draft by accident; returns its id
       usePersonalScreen() { const p = s._screens.find((x) => !x.parked); if (p) { s._active = p.id; s._save(); } return p?.id ?? null; },

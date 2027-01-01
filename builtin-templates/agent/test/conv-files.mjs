@@ -228,8 +228,9 @@ part('a picture\'s preview', async () => {
   await page.evaluate(() => { window.__slow = (q) => (q === 'thumb logo.png v1' ? 500 : 0); });
   await go(page, 'logo.png'); await page.waitForTimeout(50); await write(page, 'logo.png', 2); await page.waitForSelector('#fl-img.fvnight', { timeout: 2000 }).catch(() => {}); await page.waitForTimeout(600);
   ok('an older one that comes late isn\'t taken for the newer', (await night()) === true, String(await night()));
-  await fail(3, 503); await write(page, 'logo.png', 3); await page.waitForFunction(() => document.querySelector('#fl-err')?.textContent, null, { timeout: 1500 }).catch(() => {});
-  const says = await page.textContent('#fl-err', { timeout: 100 }).catch(() => ''), kept = await night(); await fail(0);
+  // (what it says is read as it is found: a second question may be answered late)
+  await fail(3, 503); await write(page, 'logo.png', 3);
+  const says = await page.waitForFunction(() => document.querySelector('#fl-err')?.textContent, null, { timeout: 1500 }).then((e) => e.jsonValue(), () => ''), kept = await night(); await fail(0);
   await page.waitForFunction(() => !document.querySelector('#fl-err')?.textContent, null, { timeout: 4000 }).catch(() => {});
   ok('…a newer one that doesn\'t come: what there is stays, and says so until it does', says === 'A newer version didn’t load' && kept === true && !(await page.$('#fl-err')) && (await night()) === true, `${says}, ${kept}`);
   await fail(4, 422); await write(page, 'logo.png', 4); await page.waitForFunction(() => document.querySelector('#fl-pic').textContent.trim(), null, { timeout: 1500 }).catch(() => {});
@@ -270,8 +271,8 @@ part('a text beside its view', async () => {
   await go(page, 'mark.svg'); await page.waitForSelector('#conv .fvpic img'); await page.evaluate(() => { window.__fail = (q) => (/^file /.test(q) ? 'net' : null); window.__files['table.csv'].version = 5; });
   await go(page, 'table.csv'); await page.waitForSelector('#conv .shc[data-r="2"]'); await page.click('#fl-view'); await page.waitForSelector('#conv .shsay'); await page.click('#fl-view'); await page.waitForSelector('#conv .shc[data-r="2"]');
   ok('…of a text that doesn\'t come nothing is said beside its view', !(await page.$('#conv .shsay')) && !(await page.$('#fl-err')) && !!(await page.$('#fl-dl')));
-  // written twice while it is on its way: the first answer isn't waited for, which is no failure; its head is whole meanwhile
-  await page.evaluate(() => { window.__fail = () => null; window.__slow = (q) => (/^file notes/.test(q) ? 150 : 0); window.__says = []; new MutationObserver(() => { const t = document.querySelector('#conv #fl-err, #conv .shsay')?.textContent; if (t) window.__says.push(t); }).observe(document.querySelector('#conv'), { subtree: true, childList: true, characterData: true }); });
+  // written twice while it is on its way (only the last is answered): the first answer isn't waited for, which is no failure; its head is whole meanwhile
+  await page.evaluate(() => { window.__fail = () => null; window.__slow = (q) => (/^file notes/.test(q) && window.__files['notes.md'].version < 3 ? 60000 : 0); window.__says = []; new MutationObserver(() => { const t = document.querySelector('#conv #fl-err, #conv .shsay')?.textContent; if (t) window.__says.push(t); }).observe(document.querySelector('#conv'), { subtree: true, childList: true, characterData: true }); });
   await go(page, 'notes.md'); const head = !!(await page.$('#fl-dl')) && !(await page.$('#fl-body'));
   for (const v of [2, 3]) { await page.evaluate((v) => { Object.assign(window.__files['notes.md'], { version: v, content: `# v${v}` }); }, v); await again(page); }
   await page.waitForFunction(() => document.querySelector('#fl-body')?.value === '# v3');

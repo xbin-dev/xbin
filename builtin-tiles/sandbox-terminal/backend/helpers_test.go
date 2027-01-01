@@ -303,6 +303,19 @@ func (r *rig) forget() {
 	r.tile.accMu.Unlock()
 }
 
+// upListener closes up when its first connection is asked for: serveSSH has
+// said by then that it listens, and with which host keys.
+type upListener struct {
+	net.Listener
+	once sync.Once
+	up   chan struct{}
+}
+
+func (l *upListener) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.up) })
+	return l.Listener.Accept()
+}
+
 // newRig: opts adjust the tile before its SSH server starts.
 func newRig(t *testing.T, opts ...func(*Tile)) *rig {
 	t.Helper()
@@ -331,8 +344,10 @@ func newRig(t *testing.T, opts ...func(*Tile)) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = tile.serveSSH(ln, hostKeys) }()
+	up := &upListener{Listener: ln, up: make(chan struct{})}
+	go func() { _ = tile.serveSSH(up, hostKeys) }()
 	t.Cleanup(func() { ln.Close() })
+	<-up.up // (GET /me says so, and the host keys, from here on)
 	api := httptest.NewServer(tile.routes())
 	t.Cleanup(api.Close)
 	return &rig{t: t, tile: tile, mgr: m, front: fr, tg: sandboxcontract.Target{URL: srv.URL, Grace: m.Grace},

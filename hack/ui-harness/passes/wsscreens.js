@@ -14,7 +14,10 @@
 //     review closes, the shell shows the new screen (the new tile is not also
 //     opened on the screen that was in view), and the three cards are where
 //     the arrangement says (measured: side by side, stacked, 2:1). Then
-//     screen.layout on the screen in view: the cards move, it stays in view.
+//     screen.layout on the screen in view: the cards move, it stays in view
+//     (proposed while the shell's own save that it shows the screen is on
+//     its way, in every run: that save is no change the line was not
+//     proposed on).
 //     Then a phone screen: in the shell's mobile group and editor, and on
 //     /xbin/mobile with its cards in order and their sizes.
 //   org   — an org's screen: dev1 (the screen's editor) gets a line that
@@ -167,6 +170,8 @@ async function made(browser, check) {
     await settle(page);
 
     // ---- one Apply: the screen appears, the shell shows it, the cards where the arrangement says ----
+    // (the save that says the shell shows it stays on its way until the agent's next plan is in: an agent that proposes at once)
+    const save = await K.holdSave(page, (l) => (l.screens || []).some((x) => x.id === l.active && x.name === name));
     const res = await K.apply(page, 'admin');
     check(res.results === 'applied applied', `both lines applied (${res.results}: ${res.text.slice(0, 200)})`);
     await K.closed(page);
@@ -188,19 +193,25 @@ async function made(browser, check) {
     check(near(N.y, Ab.y, 2) && near(N.y + N.h, Bb.y + Bb.h, 2), 'the new tile as tall as the two together');
     check(near(N.w / Ab.w, 2, 0.15), `the size ratio 2:1 within 7 % (${(N.w / Ab.w).toFixed(2)})`);
     await K.themes(page, (s) => keep(page, `ws-screens-applied-${s}`));
-    await sh(page, (t) => t.flushSave());
-    const pref = (await call('GET', '/prefs/layout')).data || {};
-    const saved = (pref.screens || []).find((x) => x.id === id);
-    check(saved && saved.mode === 'tiled' && pref.active === id, `the layout holds the screen, and the shell's own save after it (the screen in view) stood (${pref.active})`);
 
-    // ---- screen.layout on the screen in view: the cards move, the screen stays in view ----
+    // ---- screen.layout on the screen in view, proposed before the shell's own save of it landed: the cards move, the screen stays in view ----
+    await save.sent;
     const L = await K.propose(agent, 'Put the new tile under the two', [
       { kind: 'screen.layout', args: { screen: ref, layout: { col: [{ row: [a, b] }, n] } }, why: 'the notes under the two' }]);
     check(L.status === 200 && L.set && /^Arrange your screen “.+”: rearranges it$/.test(L.set.items[0].line), `screen.layout's line (${L.status} ${L.set && L.set.items[0].line})`);
+    const flushed = sh(page, (t) => t.flushSave()).then(() => save.order.push('flushed'));
+    await page.evaluate(() => 0); // (a flush that doesn't wait for the save has answered by now)
+    save.land();
+    await flushed;
+    check(save.order.join(' ') === 'landed flushed', `flushSave waits for a save that is on its way already (${save.order.join(' ')})`);
+    const pref = (await call('GET', '/prefs/layout')).data || {};
+    const saved = (pref.screens || []).find((x) => x.id === id);
+    check(saved && saved.mode === 'tiled' && pref.active === id, `the layout holds the screen, and the shell's own save after it (the screen in view) stood (${pref.active})`);
     await K.review(page, L.set.id);
     check((await K.ticks(page)) === '1+' && (await K.outline(page, 1, 'before')).length === 5 && (await K.outline(page, 1, 'after')).length === 5, 'its review: ticked, the arrangement before and after as outlines');
     await K.themes(page, (s) => keep(page, `ws-screens-layout-review-${s}`));
-    check((await K.apply(page, 'admin')).results === 'applied', 'applied');
+    const moved = await K.apply(page, 'admin');
+    check(moved.results === 'applied', `applied: that the shell shows the screen is no change of it (${moved.results}: ${moved.text.slice(0, 200)})`);
     await K.closed(page);
     await waitFor(page, (t, a2) => { const r = (p) => t.query(`.ttile[data-path="${p}"]`)?.getBoundingClientRect(); const A2 = r(a2.a), N2 = r(a2.n); return A2 && N2 && N2.y >= A2.y + A2.height - 2; },
       { a, n }, { timeout: 20000, label: 'the cards move where the new arrangement says' });

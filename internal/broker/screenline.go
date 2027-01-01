@@ -295,12 +295,36 @@ func (d *screenDesc) rights(t screenTarget, pv *delegation.ChangePreview, meta b
 }
 
 // pin is what a line on t was described from: the screen as stored, hashed
-// (an org's row with its revision) — the line is stale once it moves.
+// (an org's row with its revision) — the line is stale once it moves. Of a
+// person's own screen all but what the shell writes when they only look at
+// it, which no line says or changes: whether it is among their tabs
+// (parked: bx-shell.js _openScreen sets it, also right after the Apply that
+// made the screen; a phone screen is always parked), and which window is in
+// front (a floating one's z: a click in it).
 func (t screenTarget) pin() string {
 	if t.org != nil {
 		return delegation.BodyHash(mustJSON(*t.org))
 	}
-	return delegation.BodyHash(mustJSON(t.s))
+	if t.ref.Whose != "me" {
+		return delegation.BodyHash(mustJSON(t.s))
+	}
+	s := t.s.Clone()
+	if !s.Phone() {
+		s.Del("parked")
+	}
+	tiles, lifted := s.Tiles(), false
+	for _, x := range tiles {
+		var f map[string]json.RawMessage
+		if json.Unmarshal(x.Raw["float"], &f) != nil || f["z"] == nil {
+			continue
+		}
+		delete(f, "z")
+		x.Raw["float"], lifted = mustJSON(f), true
+	}
+	if lifted {
+		s.SetTiles(tiles)
+	}
+	return delegation.BodyHash(mustJSON(s))
 }
 
 // shared warns of a line on a screen other people see: it starts unticked.

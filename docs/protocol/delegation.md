@@ -3584,7 +3584,10 @@ screen.set    {screen: <ref>, name?, icon?, mode?}
   columns with sizes; a phone screen's cards with their sizes; the other
   modes' tiles in reading order; "and n more tiles your agent can't see").
   A screen line whose screen moved since it was proposed is stale ("ask
-  your agent to propose it again"). An applied line's `out` is `{screen:
+  your agent to propose it again"); what the shell writes when the person
+  only looks at a screen of theirs isn't that: whether it is among their
+  tabs (`parked`), which window on it is in front (a floating tile's `z`).
+  An applied line's `out` is `{screen:
   <ref>}` (a new own screen's id included).
 - **Undo**: `screen.set` — the old values; `screen.layout` on a Tiled or
   phone screen whose every tile the conversation saw — the same kind with
