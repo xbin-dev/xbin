@@ -84,20 +84,44 @@ import Testing
         }
     }
 
-    /// Nothing xbind says of a line is lost for want of a shorter form: each
-    /// effect is a mark, a fact or behind the picture, each warning is there,
-    /// and one this app doesn't know is shown as xbind wrote it.
-    @Test func nothingIsDropped() throws {
+    /// Nothing xbind says of a line is lost for want of a shorter form: its
+    /// sentence, each effect, each warning, whose rights it takes and the
+    /// lines it hangs on are on the card or in its Details — and a warning or
+    /// an effect this app doesn't know is on the card, as xbind wrote it.
+    @Test func nothingIsLost() throws {
         for (cs, _) in cases {
             for it in cs.items {
-                let p = PlanPicture(it, in: cs)
-                let held = p.marks.map(\.full) + p.facts + p.more
-                for e in it.effects { #expect(held.contains { $0 == e || $0.contains(e.dropFirst()) }, "\(cs.id) \(it.n): \(e)") }
-                #expect(p.risks.map(\.full) == it.warnings.map { DelegationWords.warning($0).text }, "\(cs.id) \(it.n)")
-                #expect(p.said == it.line || it.line.isEmpty, "\(cs.id) \(it.n)")
+                let p = PlanPicture(it, in: cs), d = p.details(it, in: cs), at = "\(cs.id) \(it.n)"
+                let card = p.facts + p.risks.filter(\.whole).map(\.full) + [p.plain], all = card + d.flatMap { [$0.title, $0.text] }
+                func said(_ s: String) -> Bool { all.contains { $0 == s || $0.contains(s.prefix(1).uppercased() + s.dropFirst()) } }
+                for e in it.effects { #expect(said(e), "\(at): \(e)") }
+                for w in it.warnings { #expect(said(DelegationWords.warning(w).text), "\(at): \(w)") }
+                #expect(p.risks.count == it.warnings.count && said(it.line.isEmpty ? it.kind : it.line), "\(at)")
+                if cs.plan {
+                    let n = PlanWords.lineNotes(cs, item: it)
+                    for x in [n.needs, n.neededBy] + (n.tag.isEmpty ? [] : [n.why]) where !x.isEmpty { #expect(said(x), "\(at): \(x)") }
+                }
+                #expect(d.allSatisfy { !$0.title.isEmpty || !$0.text.isEmpty }, "\(at): no empty row")
+                #expect(!(all + p.marks.map(\.text) + p.risks.map(\.text) + [p.verb, p.label]).contains { $0.contains("\u{00b7}") }, "\(at): no middle dot")
             }
         }
         let new = PlanPicture.risk("NEWER: a warning this page has no short words for stays as xbind wrote it.")
         #expect(new.whole && new.tag == "NEWER" && new.text == "a warning this page has no short words for stays as xbind wrote it.")
+    }
+
+    /// The Details of one line, as they read.
+    @Test func details() throws {
+        let cs = try #require(cases.first { $0.set.id == "pl_nine" }?.set), it = cs.items[4]
+        let d = PlanPicture(it, in: cs).details(it, in: cs)
+        #expect(d.map { $0.title.isEmpty ? $0.text : $0.text.isEmpty ? $0.title : "\($0.title): \($0.text)" } == [
+            "Bind apps/news's net to internet:news.example.com:443,*.cdn.example.net",
+            "apps/news's code can reach news.example.com:443,*.cdn.example.net on the internet — and send anything it can read there",
+            "apps/news: Also in line 6 and 7.",
+            "Its owner’s networks: The personal network sets of the tile’s owner, as they are set now and later.",
+            "news.example.com: On the internet, port 443 (HTTPS) only.",
+            "*.cdn.example.net: Every name under cdn.example.net, any port.",
+            "apps/news's backend restarts",
+            "An admin change, applied as you",
+        ])
     }
 }

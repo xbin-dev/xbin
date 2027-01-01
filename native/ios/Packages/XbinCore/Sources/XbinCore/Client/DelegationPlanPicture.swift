@@ -69,6 +69,8 @@ public struct PlanPicture: Sendable, Equatable {
     public var through: [Element] = []
     public var role: Element?
     public var roleWas = ""
+    /// …as an element, where there was one.
+    public var roleBefore: Element? { roleWas.isEmpty ? nil : Element(t: "role", name: roleWas) }
     /// A limit's share of what it becomes (0 none).
     public var ratio = 0.0
     /// xbind's sentence, where the line can't be drawn ("" else).
@@ -150,7 +152,7 @@ public struct PlanPicture: Sendable, Equatable {
                 let cut = Ref.cut(k)
                 rows.append(Contents(tile: k, name: k.isEmpty ? "The workspace" : cut.name, dir: cut.dir, steps: []))
             }
-            let state = !it.result.isEmpty ? it.result : !it.blocked.isEmpty || it.needsAdmin ? "no" : ticks.contains(it.n) ? "on" : "off"
+            let state = !it.result.isEmpty ? it.result : PlanWords.lineState(it) != .ok ? "no" : ticks.contains(it.n) ? "on" : "off"
             let i = rows.firstIndex { $0.tile == k }!
             rows[i].steps.append(.init(n: it.n, icon: p.icon, label: p.label, verb: p.verb, said: p.said, state: state, risks: p.risks.map(\.text), admin: it.admin || it.needsAdmin))
         }
@@ -165,6 +167,42 @@ public struct PlanPicture: Sendable, Equatable {
         case "no": return "Can’t be ticked"
         default: return state
         }
+    }
+
+    // MARK: What stands behind it
+
+    /// One thing the card's Details say: what an element is, or xbind's own
+    /// sentence where the card has few words for it (what the web shows on
+    /// hover).
+    public struct Detail: Sendable, Equatable {
+        /// The web's icon name, or "admin": whose rights it takes.
+        public var icon: String
+        /// "" | warn | danger.
+        public var tone = ""
+        /// A tile's path, for its icon ("" none).
+        public var tile = ""
+        public var title = ""
+        public var text = ""
+    }
+
+    /// The line behind its picture: xbind's whole sentence with what the
+    /// picture says already, its whole warnings, what each element is, its
+    /// effects, whose rights it takes and which lines hang on it. `mode`: a
+    /// start line's, whose sentence the card has as a tag.
+    public func details(_ item: AdminChangeSet.Item, in set: AdminChangeSet, mode: String = "") -> [Detail] {
+        var out: [Detail] = []
+        func add(_ d: Detail) { if !out.contains(where: { $0.title == d.title && $0.text == d.text }) { out.append(d) } }
+        if plain.isEmpty, !said.isEmpty { add(Detail(icon: icon, title: said)) }
+        for m in more { add(Detail(icon: icon, text: m)) }
+        for r in risks where !r.whole { add(Detail(icon: r.icon, tone: "danger", text: r.full)) }
+        let elements = [from, source].compactMap { $0 } + was + to + through + [role].compactMap { $0 }
+        for e in elements where !e.title.isEmpty { add(Detail(icon: e.icon, tile: e.tile, title: e.title, text: e.text)) }
+        for m in marks { add(Detail(icon: m.icon, title: m.full.contains(m.text) ? "" : m.text, text: m.full)) }
+        if !mode.isEmpty { add(Detail(icon: "agent", text: mode)) }
+        let notes = set.plan ? PlanWords.lineNotes(set, item: item) : (tag: "", needs: "", neededBy: "", why: "")
+        if !notes.tag.isEmpty { add(Detail(icon: "admin", tone: "warn", text: notes.why.isEmpty ? "Takes an admin’s rights" : notes.why)) }
+        for n in [notes.needs, notes.neededBy] where !n.isEmpty { add(Detail(icon: "link", text: n)) }
+        return out
     }
 
     // MARK: Warnings
@@ -241,6 +279,7 @@ private enum Effects {
         Pattern("^.+'s code, and everyone who can change it, can (?:use|call) .+\\z"), Pattern("^.+ may use up to .+ of .+ \\(now .+\\)\\z"),
         Pattern("^.+ can no longer use .+ as .+\\z"), Pattern("^they can use .+ — their own entry, which overrides .+\\z"), Pattern("^they are excluded from .+\\z"),
         Pattern("^it starts with nothing bound, and with no access to another tile\\z"),
+        Pattern("^What runs is this line's coding agent, model and mode\\. To run others, .+\\z"), Pattern("^Its tiles: .+\\z"), // (a start on several: its rows name them)
     ]
     static func said(_ e: String) -> Bool { told.contains { $0.matches(e) } }
 
@@ -412,9 +451,9 @@ private enum Draw {
             about(a("tile"), "Access", "person", "access")
             // who it is: xbind's account id, and the name that account gave itself beside it
             let named = named.match(it.line), id = named?[1] ?? unnamed.match(it.line)?[1] ?? a("user"), own = named?[2] ?? ""
-            p.from = Element(t: "person", icon: "person", name: id, sub: own, title: own.isEmpty ? id : "\(own) (\(id))", text: "The account this is about.")
+            p.from = Element(t: "person", icon: "person", name: id, sub: own.isEmpty ? "" : " \(own)", title: own.isEmpty ? id : "\(own) (\(id))", text: "The account this is about.")
             p.to = [tile(a("tile"))]
-            p.role = a("level").isEmpty ? Ref.value("own entry removed") : Ref.level(a("level"))
+            p.role = a("level").isEmpty ? Ref.value(some(it.after ?? "").first ?? "own entry removed") : Ref.level(a("level"))
             p.roleWas = drop(suffix: " by their own entry", wasText(it))
         case "limits.set":
             guard !a("tile").isEmpty, !a("kind").isEmpty else { return nil }
@@ -513,14 +552,18 @@ private enum Draw {
     private static let your = Pattern("\\byour\\b"), phoneWord = Pattern("\\bphone\\b")
     private static func screen(_ it: Item, _ verb: String, label: String) -> PlanPicture? {
         guard let m = screenLine.match(it.line) else { return nil }
-        let said = m[3].trimmingCharacters(in: .whitespacesAndNewlines), whose = said.isEmpty && your.matches(m[1]) ? "yours" : said, phone = phoneWord.matches(m[1])
+        let rest = m[3].trimmingCharacters(in: .whitespacesAndNewlines), yours = your.matches(m[1]), phone = phoneWord.matches(m[1])
+        // "Make your screen “Home” Tiled (it is a Canvas now)": what follows the name is the change; of an org's, its sentence
+        let mode = m[1].hasPrefix("Make ") ? rest : ""
+        if !mode.isEmpty, !yours { return nil }
+        let whose = !mode.isEmpty || (rest.isEmpty && yours) ? "yours" : rest
         var p = PlanPicture()
         p.verb = verb == "Arrange" ? verb : "\(verb)\(phone ? " phone" : "") screen"
         p.icon = "grid"
         p.label = label
         p.from = Element(t: "screen", icon: "grid", name: m[2], sub: whose.isEmpty ? "" : " \(whose)", title: "The \(phone ? "phone screen" : "screen") \(m[2])")
-        p.facts = some(m[4])
-        p.states = true
+        p.facts = some(mode) + some(m[4])
+        p.states = mode.isEmpty
         return p
     }
 

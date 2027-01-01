@@ -28,7 +28,7 @@
 process.env.TZ = 'UTC';
 const W = await import(new URL('../../web/agent-chrome-words.js', import.meta.url).href);
 const P = await import(new URL('../../web/agent-plan-words.js', import.meta.url).href); // a plan's review (DelegationPlanWords.swift)
-const { nine, pictureVectors } = await import(new URL('./plan-pictures.mjs', import.meta.url).href); // each line as a picture (DelegationPlanPicture.swift)
+const { nine, kinds, pictureVectors } = await import(new URL('./plan-pictures.mjs', import.meta.url).href); // each line as a picture (DelegationPlanPicture.swift)
 const { trustWords, offerWords, dayWords } = await import(new URL('../../web/agent-signins.js', import.meta.url).href); // whose tile it is, for a start's trust need (D230)
 const SW = await import(new URL('../../web/agent-start-words.js', import.meta.url).href); // the start the person picks, a follow-up, a message (D250–D253)
 const { withSeenText } = SW; // how much of a start's brief was on screen (D252)
@@ -1130,8 +1130,9 @@ export const demo = {
     { id: 'gemini', name: 'Gemini CLI', signins: [{ id: 'si_1', harness: 'gemini', name: 'Personal', kind: 'setup-token', default: true }] }] },
 };
 demo.plans['plan-signin'] = byId(plans, 'pl_signin');
-// -XbinAgentDemo plan-nine (D471): a long plan, its contents at the top
+// -XbinAgentDemo plan-nine (D471): a long plan, its contents at the top; plan-kinds: one line of each look
 demo.plans['plan-nine'] = nine;
+demo.plans['plan-kinds'] = kinds;
 // (in a file of its own, plan-pictures.json: `--plan-pictures`)
 export const planPictures = pictureVectors([...plans, ...changesets], (c) => (c.plan ? P.planTicks(c) : W.initialTicks(c)));
 const Q3 = '"'.repeat(3);

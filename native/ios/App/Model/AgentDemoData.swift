@@ -1892,6 +1892,381 @@ enum AgentDemoData {
      ]
     }
    ]
+  },
+  "plan-kinds": {
+   "id": "pl_kinds",
+   "user": "ana",
+   "agent": "xbin/wsagent",
+   "plan": true,
+   "session": "h1",
+   "title": "One line of each look",
+   "state": "proposed",
+   "created": "2026-11-16T09:00:00Z",
+   "expires": "2026-11-23T09:00:00Z",
+   "items": [
+    {
+     "n": 1,
+     "kind": "binding.set",
+     "args": {
+      "component": "apps/shop",
+      "slot": "web",
+      "provider": "apps/edge",
+      "zone": "*.shop.example.com",
+      "add": true
+     },
+     "line": "Also bind apps/shop's web to apps/edge, at every hostname matching *.shop.example.com",
+     "admin": true,
+     "before": {
+      "binding": [
+       {
+        "provider": "runtime",
+        "host": "shop.example.com"
+       }
+      ]
+     },
+     "after": {
+      "binding": [
+       {
+        "provider": "runtime",
+        "host": "shop.example.com"
+       },
+       {
+        "provider": "apps/edge",
+        "zone": "*.shop.example.com"
+       }
+      ]
+     }
+    },
+    {
+     "n": 2,
+     "kind": "binding.set",
+     "args": {
+      "component": "apps/bot",
+      "slot": "crm",
+      "provider": "apps/crm"
+     },
+     "line": "Bind apps/bot's crm to apps/crm",
+     "admin": true,
+     "before": {
+      "binding": []
+     },
+     "after": {
+      "binding": [
+       {
+        "provider": "apps/crm"
+       }
+      ]
+     },
+     "beforeText": "not bound",
+     "afterText": "apps/crm, once apps/bot declares the slot crm",
+     "effects": [
+      "applies once apps/bot declares the slot crm; nothing is bound until then",
+      "xbin applies it by itself, as you, when apps/bot's manifest declares crm as an http slot — and only that: if it declares anything else it is not bound, and you are told",
+      "it waits at most 24 hours after you apply this plan, then lapses",
+      "it is applied as you, with an admin's rights, only if you still have them then",
+      "once bound: apps/bot's backend restarts, and its code, and everyone who can change it, can call apps/crm as reader",
+      "apps/bot: this tile's author marked it read-only for agents: this changes how it is wired, not its data"
+     ]
+    },
+    {
+     "n": 3,
+     "kind": "grant.add",
+     "args": {
+      "from": "apps/web",
+      "target": "apps/orders",
+      "role": "writer"
+     },
+     "line": "Let apps/web use apps/orders as writer",
+     "admin": true,
+     "before": [
+      "reader"
+     ],
+     "after": [
+      "reader",
+      "writer"
+     ],
+     "beforeText": "reader",
+     "afterText": "reader; writer",
+     "warnings": [
+      "WRITER: its API changes orders"
+     ]
+    },
+    {
+     "n": 4,
+     "kind": "grant.revoke",
+     "args": {
+      "from": "apps/web",
+      "target": "apps/orders",
+      "role": "reader"
+     },
+     "line": "Take away apps/web's reader access to apps/orders",
+     "before": [
+      "reader"
+     ],
+     "after": [],
+     "beforeText": "reader",
+     "afterText": "no access",
+     "effects": [
+      "apps/web can no longer use apps/orders as reader"
+     ]
+    },
+    {
+     "n": 5,
+     "kind": "access.set",
+     "args": {
+      "tile": "apps/orders",
+      "user": "bob",
+      "level": "write"
+     },
+     "line": "bob — “Bob: the builder”: no access → write by their own entry on apps/orders",
+     "admin": true,
+     "before": {
+      "level": ""
+     },
+     "after": {
+      "level": "write",
+      "entry": "write"
+     },
+     "beforeText": "no access",
+     "afterText": "write by their own entry",
+     "effects": [
+      "they can use apps/orders at write — their own entry, which overrides what their orgs and the workspace defaults give"
+     ],
+     "warnings": [
+      "WRITE: bob can change apps/orders's code — and every tile inside it; that code runs with everything those tiles can reach"
+     ]
+    },
+    {
+     "n": 6,
+     "kind": "access.set",
+     "args": {
+      "tile": "apps/orders",
+      "user": "bob",
+      "level": ""
+     },
+     "line": "bob: excluded by their own entry → read through the org sales on apps/orders",
+     "before": {
+      "level": "none"
+     },
+     "after": {
+      "level": "read",
+      "entry": ""
+     },
+     "beforeText": "excluded by their own entry",
+     "afterText": "read through the org sales",
+     "effects": [
+      "their own entry on apps/orders goes: their access there is what their orgs and the workspace defaults give"
+     ]
+    },
+    {
+     "n": 7,
+     "kind": "org.share",
+     "args": {
+      "org": "sales",
+      "tile": "apps/orders",
+      "level": "terminal"
+     },
+     "line": "Share apps/orders with the org sales at terminal",
+     "before": {
+      "level": ""
+     },
+     "after": {
+      "level": "terminal"
+     },
+     "beforeText": "not shared",
+     "afterText": "shared at terminal",
+     "effects": [
+      "the 1 member(s) of sales get terminal on apps/orders"
+     ],
+     "warnings": [
+      "terminal level lets them run code in apps/orders and change it — and every tile inside it",
+      "apps/orders holds cap:containers: whatever its API does with that, everyone in sales can now ask it to do"
+     ]
+    },
+    {
+     "n": 8,
+     "kind": "tile.import",
+     "args": {
+      "source": "https://git.example.com/acme/crm.git"
+     },
+     "line": "Import git.example.com/acme/crm as apps/crm, yours — it follows main",
+     "before": {
+      "tile": null
+     },
+     "after": {
+      "tile": "apps/crm",
+      "owner": "user:ana",
+      "source": "git.example.com/acme/crm"
+     },
+     "beforeText": "nothing at apps/crm",
+     "afterText": "a new tile, yours",
+     "notes": [
+      "CODE: it runs that repository's code, and its later versions as they are published"
+     ],
+     "effects": [
+      "xbin reads the repository when this is applied"
+     ]
+    },
+    {
+     "n": 9,
+     "kind": "import.update",
+     "args": {
+      "tile": "apps/crm"
+     },
+     "line": "Roll apps/crm back to v1.3.2 and hold updates there",
+     "beforeText": "runs v1.4.0",
+     "afterText": "runs v1.3.2, updates held",
+     "effects": [
+      "updates stay held at v1.3.2 until someone resumes them"
+     ]
+    },
+    {
+     "n": 10,
+     "kind": "import.settings",
+     "args": {
+      "tile": "apps/crm",
+      "mode": "notify"
+     },
+     "line": "apps/crm: follow the version tags instead of main; tell you about updates instead of installing them",
+     "beforeText": "follows main; installs updates by itself after 3 days",
+     "afterText": "follows the version tags; tells you about updates"
+    },
+    {
+     "n": 11,
+     "kind": "import.detach",
+     "args": {
+      "tile": "apps/crm"
+     },
+     "line": "apps/crm stops following git.example.com/acme/crm; it keeps running v1.4.0 (8c0d1e2)",
+     "beforeText": "follows git.example.com/acme/crm, runs v1.4.0 (8c0d1e2)",
+     "afterText": "an ordinary tile, runs v1.4.0 (8c0d1e2)"
+    },
+    {
+     "n": 12,
+     "kind": "agent.start",
+     "args": {
+      "tile": "apps/crm",
+      "brief": "Goal: read."
+     },
+     "line": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
+     "start": {
+      "tile": "apps/crm",
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "default",
+      "asks": true,
+      "net": "none",
+      "api": true,
+      "prompt": "Goal: read."
+     },
+     "effects": [
+      "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+      "Its tiles: apps/crm, apps/orders",
+      "Asks you before each edit and command"
+     ]
+    },
+    {
+     "n": 13,
+     "kind": "screen.layout",
+     "args": {
+      "screen": "me/home",
+      "layout": [
+       "apps/note",
+       "apps/crm"
+      ]
+     },
+     "line": "Arrange your screen “Home”: adds apps/crm",
+     "before": {
+      "tiles": [
+       "apps/note"
+      ]
+     },
+     "after": {
+      "tiles": [
+       "apps/note",
+       "apps/crm"
+      ]
+     },
+     "beforeText": "apps/note",
+     "afterText": "Side by side:\n  apps/note\n  apps/crm",
+     "warnings": [
+      "SHARED: everyone in Sales sees this screen: the change is theirs too"
+     ]
+    },
+    {
+     "n": 14,
+     "kind": "screen.set",
+     "args": {
+      "screen": "me/home",
+      "name": "Start",
+      "icon": "🚦"
+     },
+     "line": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+     "beforeText": "Tiled, “Home”",
+     "afterText": "Tiled, “Start”"
+    },
+    {
+     "n": 15,
+     "kind": "binding.set",
+     "args": {
+      "component": "apps/b‮ox",
+      "slot": "net",
+      "provider": "internet:evil​.example.com:443"
+     },
+     "line": "Bind apps/b‮ox's net to internet:evil​.example.com:443",
+     "before": {
+      "binding": []
+     },
+     "after": {
+      "binding": [
+       {
+        "provider": "internet:evil​.example.com:443"
+       }
+      ]
+     }
+    },
+    {
+     "n": 16,
+     "kind": "tile.create",
+     "args": {
+      "template": "starter",
+      "path": "teams/ops/board",
+      "owner": "org:sales"
+     },
+     "line": "Create the tile teams/ops/board from the template Starter (starter) — the org sales’",
+     "before": {
+      "tile": null
+     },
+     "after": {
+      "tile": "teams/ops/board",
+      "owner": "org:sales"
+     },
+     "beforeText": "nothing at teams/ops/board",
+     "afterText": "a new tile, the org sales’",
+     "effects": [
+      "it starts with nothing bound, and with no access to another tile"
+     ],
+     "blocked": "there is a tile at teams/ops/board already"
+    },
+    {
+     "n": 17,
+     "kind": "volume.resize",
+     "args": {
+      "tile": "apps/orders"
+     },
+     "line": "Make the volume of apps/orders larger",
+     "before": {
+      "size": 1
+     },
+     "after": {
+      "size": 2
+     },
+     "effects": [
+      "apps/orders's backend restarts",
+      "apps/orders's code, and everyone who can change it, can use apps/x as y"
+     ]
+    }
+   ]
   }
  },
  "followups": [

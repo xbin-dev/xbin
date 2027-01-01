@@ -8,10 +8,10 @@ import XCTest
 ///
 /// - test01PlanMakesAPhoneScreen: a plan of a phone screen (a card's size
 ///   clamped: xbind's note), an arrangement of the person's Tiled web screen
-///   and a new screen of an org. The review: each line's tag, the phone
+///   and a new screen of an org. The review: each line as elements, the phone
 ///   screen's cards and the Tiled outline a line a block with its indents
 ///   (each deeper line further in, also at the largest text size, dark), the
-///   clamp a NOTE not a WARNING, the person's own lines ticked, the org's
+///   clamp a note, not a warning, the person's own lines ticked, the org's
 ///   line unticked with its SHARED warning; one Apply → xbind writes the
 ///   layout, Home lists the phone screen once the layout reloads, its cards
 ///   in order and their sizes, as the layout pref holds them.
@@ -93,19 +93,18 @@ final class XbinWorkspaceAgentScreensTests: XCTestCase {
         XCTAssertEqual(line(e, "changeset-after-1-0").label, "1. apps/counter (4×2)")
         XCTAssertEqual(line(e, "changeset-after-1-1").label, "2. apps/wide (2×3)")
         let note = line(e, "changeset-note-1")
-        XCTAssertTrue(note.exists && note.label.contains("NOTE") && !note.label.contains("WARNING"), "xbind's tagless note reads NOTE: \(note.label)")
-        XCTAssertTrue(e.element("new screen").exists || e.element("NEW SCREEN").exists, "the line's tag")
+        XCTAssertTrue(note.exists && note.label.hasPrefix("Note: ") && !note.label.contains("Warning"), "xbind's tagless note reads Note: \(note.label)")
+        XCTAssertFalse(e.element("new screen").exists, "the line's kind is its verb, no tag beside it")
         shot(e, "review-phone-screen")
         let two = tick(e, 2)
         XCTAssertTrue(two.label.hasPrefix("Change 2 of 3, selected. Arrange your screen “\(E2EServer.tiledScreenName)”"), two.label)
         outlineHolds(e, "at the default size")
         XCTAssertEqual((0..<3).map { line(e, "changeset-before-2-\($0)").label }, ["Side by side:", "apps/welcome", "apps/counter"])
-        XCTAssertTrue(e.element("screen layout").exists || e.element("SCREEN LAYOUT").exists, "the arrangement's tag")
         shot(e, "review-outline")
         let three = tick(e, 3)
         let shared = line(e, "changeset-warning-3")
         e.wsScrollTo(shared)
-        XCTAssertTrue(shared.label.contains("SHARED") && shared.label.contains("everyone in \(orgName) sees this screen"), shared.label)
+        XCTAssertTrue(shared.label.contains("Warning, shared:") && shared.label.contains("everyone in \(orgName) sees this screen"), shared.label)
         XCTAssertTrue(three.label.hasPrefix("Change 3 of 3, not selected. Add the screen “\(board)” to"), "a shared screen's line starts unticked: \(three.label)")
         XCTAssertTrue(three.label.contains("Warning, shared: everyone in \(orgName) sees this screen"), three.label)
         shot(e, "review-shared-warning")

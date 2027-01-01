@@ -96,6 +96,7 @@ const people = PLAN('pp_people', [
     warnings: ['TERMINAL: bob can run code in apps/orders and change it — and every tile inside it — and with it everything those tiles can reach'] },
   { kind: 'access.set', args: { tile: 'apps/orders', user: 'bob', level: 'none' }, line: 'bob: write by their own entry → excluded by their own entry on apps/orders', before: { level: 'write' }, after: { level: 'none' }, beforeText: 'write by their own entry', afterText: 'excluded by their own entry', effects: ['they are excluded from apps/orders, whatever their orgs and the workspace defaults give'] },
   { kind: 'access.set', args: { tile: 'apps/orders', user: 'bob', level: '' }, line: 'bob: excluded by their own entry → read through the org sales on apps/orders', before: { level: 'none' }, after: { level: 'read', entry: '' }, beforeText: 'excluded by their own entry', afterText: 'read through the org sales', effects: ['their own entry on apps/orders goes: their access there is what their orgs and the workspace defaults give'] },
+  { kind: 'access.set', args: { tile: 'apps/orders', user: 'bo b', level: '' }, line: '“bo b” (an account id, as typed — xbin checks it when this is applied): their own entry removed on apps/orders' },
   { kind: 'access.set', args: { tile: 'apps/orders', user: 'bo b', level: 'read' }, line: '“bo b” (an account id, as typed — xbin checks it when this is applied): read (their own entry on this tile) on apps/orders', after: { entry: 'read' }, afterText: 'read (their own entry on this tile)', blocked: 'no account is named “bo b”: name the person by their account id' },
   { kind: 'limits.set', args: { tile: 'apps/orders', kind: 'pids', value: 2048 }, line: "Raise apps/orders's processes limit to 2048", admin: true, before: { value: 300 }, after: { value: 2048 }, beforeText: '300', afterText: '2048', effects: ['apps/orders may use up to 2048 of processes (now 300)'] },
   { kind: 'limits.set', args: { tile: 'apps/orders', kind: 'newer', value: 7 }, line: "Raise apps/orders's newer limit to 7", admin: true },
@@ -119,7 +120,8 @@ const tiles = PLAN('pp_tiles', [
   { kind: 'builtin.update', args: { id: 'tile:llm-gw' }, line: 'Install the builtin tile llm-gw (apps/llm-gw), which this workspace predates: 5 files', admin: true, beforeText: 'not installed', afterText: 'v2' },
   { kind: 'builtin.update', args: { id: 'tile:news' }, line: 'Update the builtin tile news (apps/news) from v1 to v2: 3 files change — it was edited here, so nothing is written: it is filed as a proposal on apps/news', admin: true, beforeText: 'v1', afterText: "unchanged until the tile's coding agent applies the proposal" },
   { kind: 'builtin.update', args: { id: 'sdk' }, line: 'Update the SDK from v1 to v2', admin: true, beforeText: 'v1', afterText: 'v2' },
-  { kind: 'agent.start', args: { tile: 'apps/crm', brief: 'Goal: read.' }, line: 'Start a tile agent on apps/crm — Codex, in its mode "default", which asks before it edits or runs anything', start: { tile: 'apps/crm', provider: 'codex', providerName: 'Codex', mode: 'default', asks: true, net: 'none', api: true, prompt: 'Goal: read.' }, effects: ['Asks you before each edit and command'] },
+  { kind: 'agent.start', args: { tile: 'apps/crm', brief: 'Goal: read.' }, line: 'Start a tile agent on apps/crm — Codex, in its mode "default", which asks before it edits or runs anything', start: { tile: 'apps/crm', provider: 'codex', providerName: 'Codex', mode: 'default', asks: true, net: 'none', api: true, prompt: 'Goal: read.' }, 
+    effects: ["What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.", 'Its tiles: apps/crm, apps/orders', 'Asks you before each edit and command'] },
   { kind: 'agent.start', args: { tile: 'apps/crm' }, line: 'Start a tile agent on apps/crm' },
   { kind: 'agent.start', args: {}, line: 'Start a tile agent' },
   { kind: 'tile.disable', args: { tile: 'apps/crawler' }, line: 'Switch off apps/crawler', before: { state: 'enabled' }, after: { state: 'disabled' }, beforeText: 'on, and listed', afterText: 'switched off: not listed, its backend stopped' },
@@ -132,6 +134,7 @@ const screens = PLAN('pp_screens', [
   { kind: 'screen.layout', args: { screen: 'me/home', layout: ['apps/note', 'apps/crm'] }, line: 'Arrange your screen “Home”: adds apps/crm', before: { tiles: ['apps/note'] }, after: { tiles: ['apps/note', 'apps/crm'] }, beforeText: 'apps/note', afterText: TILED, warnings: ['SHARED: everyone in Sales sees this screen: the change is theirs too'] },
   { kind: 'screen.layout', args: { screen: 'org/sales/s1', layout: ['apps/note'] }, line: 'Arrange the phone screen “Support” of Sales: rearranges it', beforeText: 'apps/note', afterText: 'apps/note' },
   { kind: 'screen.set', args: { screen: 'me/home', mode: 'tiled' }, line: 'Make your screen “Home” Tiled (it is a Canvas now)', before: { mode: 'canvas' }, after: { mode: 'tiled' }, beforeText: 'Canvas, “Home”', afterText: 'Tiled, “Home”' },
+  { kind: 'screen.set', args: { screen: 'org/sales/s1', mode: 'tiled' }, line: 'Make the screen “Support” of Sales Tiled (it is a Canvas now)', beforeText: 'Canvas, “Support”', afterText: 'Tiled, “Support”' },
   { kind: 'screen.set', args: { screen: 'me/home', name: 'Start', icon: '🚦' }, line: 'Rename your screen “Home” to “Start”; give it the emoji 🚦', beforeText: 'Tiled, “Home”', afterText: 'Tiled, “Start”' },
   { kind: 'screen.new', args: { for: 'everyone', mode: 'doc', layout: ['apps/note'] }, line: 'Set up the workspace default screen: Document, 1 tile', admin: true, after: { tiles: ['apps/note'] }, afterText: 'apps/note' },
 ]);
@@ -167,8 +170,17 @@ const decided = PLAN('pp_decided', [
   { ...nine.items[0], result: 'applied' }, { ...nine.items[1], result: 'failed', error: 'no room' }, { ...nine.items[2], needsAdmin: true, admin: undefined }, { ...nine.items[3], blocked: 'apps/dice is gone' },
   { ...nine.items[7], result: 'waiting' }, screens.items[0], { ...nine.items[4], result: 'rejected' },
 ].map(({ n, ...it }) => it), { state: 'partial' });
+// one line of each look, for the eye (a Debug build's `-XbinAgentDemo plan-kinds`)
+const pick = (c, f) => { const it = c.items.find(f); if (!it) throw new Error(`${c.id}: no such line`); const { n, ...rest } = it; return rest; };
+export const kinds = PLAN('pl_kinds', [
+  pick(bindings, (it) => it.args.zone && it.args.add), pick(waits, (it) => it.admin), pick(grants, (it) => it.args.role === 'writer'), pick(grants, (it) => it.kind === 'grant.revoke'),
+  pick(people, (it) => it.args.level === 'write' && it.args.user), pick(people, (it) => it.args.level === '' && it.args.user === 'bob'), pick(people, (it) => it.args.level === 'terminal' && it.args.org),
+  pick(tiles, (it) => it.kind === 'tile.import' && it.notes), pick(tiles, (it) => it.kind === 'import.update' && /held/.test(it.afterText)), pick(tiles, (it) => it.kind === 'import.settings'), pick(tiles, (it) => it.kind === 'import.detach'),
+  pick(tiles, (it) => it.kind === 'agent.start' && it.start), pick(screens, (it) => it.kind === 'screen.layout'), pick(screens, (it) => /^Rename/.test(it.line)),
+  pick(words, (it) => /\u202E/.test(it.line)), { ...pick(tiles, (it) => it.kind === 'tile.create' && it.args.template), blocked: 'there is a tile at teams/ops/board already' }, pick(plain, (it) => it.kind === 'volume.resize'),
+], { title: 'One line of each look' });
 
-export const picturePlans = [nine, grants, bindings, waits, people, tiles, screens, words, plain, two, decided];
+export const picturePlans = [nine, grants, bindings, waits, people, tiles, screens, words, plain, two, decided, kinds];
 
 /** pictureVectors(others, ticksOf): each line's picture, each warning's risk and each plan's contents — of the plans above, whole; of `others` (held in another file of vectors) by id. */
 export function pictureVectors(others, ticksOf) {

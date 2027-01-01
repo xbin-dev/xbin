@@ -4339,6 +4339,16 @@
       "args": {
        "tile": "apps/orders",
        "user": "bo b",
+       "level": ""
+      },
+      "line": "“bo b” (an account id, as typed — xbin checks it when this is applied): their own entry removed on apps/orders"
+     },
+     {
+      "n": 8,
+      "kind": "access.set",
+      "args": {
+       "tile": "apps/orders",
+       "user": "bo b",
        "level": "read"
       },
       "line": "“bo b” (an account id, as typed — xbin checks it when this is applied): read (their own entry on this tile) on apps/orders",
@@ -4349,7 +4359,7 @@
       "blocked": "no account is named “bo b”: name the person by their account id"
      },
      {
-      "n": 8,
+      "n": 9,
       "kind": "limits.set",
       "args": {
        "tile": "apps/orders",
@@ -4371,7 +4381,7 @@
       ]
      },
      {
-      "n": 9,
+      "n": 10,
       "kind": "limits.set",
       "args": {
        "tile": "apps/orders",
@@ -4398,7 +4408,7 @@
        "icon": "window",
        "tip": {
         "title": "apps/orders",
-        "text": "Also in line 2, 3, 4, 5, 6, 7, 8 and 9."
+        "text": "Also in line 2, 3, 4, 5, 6, 7, 8, 9 and 10."
        }
       },
       "slot": "",
@@ -4488,7 +4498,7 @@
        "icon": "window",
        "tip": {
         "title": "apps/orders",
-        "text": "Also in line 1, 3, 4, 5, 6, 7, 8 and 9."
+        "text": "Also in line 1, 3, 4, 5, 6, 7, 8, 9 and 10."
        }
       },
       "slot": "",
@@ -4536,7 +4546,7 @@
        "t": "person",
        "icon": "person",
        "name": "bob",
-       "sub": "Bob: the builder",
+       "sub": " Bob: the builder",
        "tip": {
         "title": "Bob: the builder (bob)",
         "text": "The account this is about."
@@ -4554,7 +4564,7 @@
         "icon": "window",
         "tip": {
          "title": "apps/orders",
-         "text": "Also in line 1, 2, 4, 5, 6, 7, 8 and 9."
+         "text": "Also in line 1, 2, 4, 5, 6, 7, 8, 9 and 10."
         }
        }
       ],
@@ -4608,7 +4618,6 @@
        "t": "person",
        "icon": "person",
        "name": "bob",
-       "sub": "",
        "tip": {
         "title": "bob",
         "text": "The account this is about."
@@ -4626,7 +4635,7 @@
         "icon": "window",
         "tip": {
          "title": "apps/orders",
-         "text": "Also in line 1, 2, 3, 5, 6, 7, 8 and 9."
+         "text": "Also in line 1, 2, 3, 5, 6, 7, 8, 9 and 10."
         }
        }
       ],
@@ -4678,7 +4687,6 @@
        "t": "person",
        "icon": "person",
        "name": "bob",
-       "sub": "",
        "tip": {
         "title": "bob",
         "text": "The account this is about."
@@ -4696,7 +4704,7 @@
         "icon": "window",
         "tip": {
          "title": "apps/orders",
-         "text": "Also in line 1, 2, 3, 4, 6, 7, 8 and 9."
+         "text": "Also in line 1, 2, 3, 4, 6, 7, 8, 9 and 10."
         }
        }
       ],
@@ -4734,7 +4742,6 @@
        "t": "person",
        "icon": "person",
        "name": "bob",
-       "sub": "",
        "tip": {
         "title": "bob",
         "text": "The account this is about."
@@ -4752,14 +4759,14 @@
         "icon": "window",
         "tip": {
          "title": "apps/orders",
-         "text": "Also in line 1, 2, 3, 4, 5, 7, 8 and 9."
+         "text": "Also in line 1, 2, 3, 4, 5, 7, 8, 9 and 10."
         }
        }
       ],
       "through": [],
       "role": {
        "t": "value",
-       "name": "own entry removed",
+       "name": "read through the org sales",
        "icon": ""
       },
       "roleWas": "excluded",
@@ -4803,7 +4810,56 @@
         "icon": "window",
         "tip": {
          "title": "apps/orders",
-         "text": "Also in line 1, 2, 3, 4, 5, 6, 8 and 9."
+         "text": "Also in line 1, 2, 3, 4, 5, 6, 8, 9 and 10."
+        }
+       }
+      ],
+      "through": [],
+      "role": {
+       "t": "value",
+       "name": "own entry removed",
+       "icon": ""
+      },
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "access",
+      "facts": [],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): their own entry removed on apps/orders",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Access",
+      "icon": "person",
+      "tile": "apps/orders",
+      "from": {
+       "t": "person",
+       "icon": "person",
+       "name": "bo b",
+       "tip": {
+        "title": "bo b",
+        "text": "The account this is about."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "tile",
+        "tile": "apps/orders",
+        "dir": "apps/",
+        "name": "orders",
+        "icon": "window",
+        "tip": {
+         "title": "apps/orders",
+         "text": "Also in line 1, 2, 3, 4, 5, 6, 7, 9 and 10."
         }
        }
       ],
@@ -4843,7 +4899,7 @@
        "icon": "window",
        "tip": {
         "title": "apps/orders",
-        "text": "Also in line 1, 2, 3, 4, 5, 6, 7 and 9."
+        "text": "Also in line 1, 2, 3, 4, 5, 6, 7, 8 and 10."
        }
       },
       "slot": "processes",
@@ -4892,7 +4948,7 @@
        "icon": "window",
        "tip": {
         "title": "apps/orders",
-        "text": "Also in line 1, 2, 3, 4, 5, 6, 7 and 8."
+        "text": "Also in line 1, 2, 3, 4, 5, 6, 7, 8 and 9."
        }
       },
       "slot": "newer",
@@ -4926,7 +4982,8 @@
      "ticks": [
       2,
       5,
-      6
+      6,
+      7
      ],
      "rows": [
       {
@@ -5006,13 +5063,23 @@
          "icon": "person",
          "label": "access",
          "verb": "Access",
+         "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): their own entry removed on apps/orders",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 8,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
          "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): read (their own entry on this tile) on apps/orders",
          "state": "no",
          "risks": [],
          "admin": false
         },
         {
-         "n": 8,
+         "n": 9,
          "icon": "gauge",
          "label": "processes",
          "verb": "Raise limit",
@@ -5022,7 +5089,7 @@
          "admin": true
         },
         {
-         "n": 9,
+         "n": 10,
          "icon": "gauge",
          "label": "newer",
          "verb": "Raise limit",
@@ -5115,13 +5182,23 @@
          "icon": "person",
          "label": "access",
          "verb": "Access",
+         "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): their own entry removed on apps/orders",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 8,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
          "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): read (their own entry on this tile) on apps/orders",
          "state": "no",
          "risks": [],
          "admin": false
         },
         {
-         "n": 8,
+         "n": 9,
          "icon": "gauge",
          "label": "processes",
          "verb": "Raise limit",
@@ -5131,7 +5208,7 @@
          "admin": true
         },
         {
-         "n": 9,
+         "n": 10,
          "icon": "gauge",
          "label": "newer",
          "verb": "Raise limit",
@@ -5154,7 +5231,8 @@
       6,
       7,
       8,
-      9
+      9,
+      10
      ],
      "rows": [
       {
@@ -5234,13 +5312,23 @@
          "icon": "person",
          "label": "access",
          "verb": "Access",
+         "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): their own entry removed on apps/orders",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 8,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
          "said": "“bo b” (an account id, as typed — xbin checks it when this is applied): read (their own entry on this tile) on apps/orders",
          "state": "no",
          "risks": [],
          "admin": false
         },
         {
-         "n": 8,
+         "n": 9,
          "icon": "gauge",
          "label": "processes",
          "verb": "Raise limit",
@@ -5250,7 +5338,7 @@
          "admin": true
         },
         {
-         "n": 9,
+         "n": 10,
          "icon": "gauge",
          "label": "newer",
          "verb": "Raise limit",
@@ -5525,6 +5613,8 @@
        "prompt": "Goal: read."
       },
       "effects": [
+       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+       "Its tiles: apps/crm, apps/orders",
        "Asks you before each edit and command"
       ]
      },
@@ -6364,6 +6454,8 @@
       "plain": "",
       "label": "agent",
       "facts": [
+       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+       "Its tiles: apps/crm, apps/orders",
        "Asks you before each edit and command"
       ],
       "marks": [],
@@ -7611,6 +7703,17 @@
       "n": 6,
       "kind": "screen.set",
       "args": {
+       "screen": "org/sales/s1",
+       "mode": "tiled"
+      },
+      "line": "Make the screen “Support” of Sales Tiled (it is a Canvas now)",
+      "beforeText": "Canvas, “Support”",
+      "afterText": "Tiled, “Support”"
+     },
+     {
+      "n": 7,
+      "kind": "screen.set",
+      "args": {
        "screen": "me/home",
        "name": "Start",
        "icon": "🚦"
@@ -7620,7 +7723,7 @@
       "afterText": "Tiled, “Start”"
      },
      {
-      "n": 7,
+      "n": 8,
       "kind": "screen.new",
       "args": {
        "for": "everyone",
@@ -7811,7 +7914,7 @@
        "t": "screen",
        "icon": "grid",
        "name": "Home",
-       "sub": " Tiled (it is a Canvas now)",
+       "sub": " yours",
        "tip": {
         "title": "The screen Home",
         "text": ""
@@ -7827,11 +7930,38 @@
       "ratio": 0,
       "plain": "",
       "label": "screen",
+      "facts": [
+       "Tiled (it is a Canvas now)"
+      ],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "Make your screen “Home” Tiled (it is a Canvas now)",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "screen",
+      "icon": "pencil",
+      "tile": "",
+      "from": null,
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "Make the screen “Support” of Sales Tiled (it is a Canvas now)",
+      "label": "screen",
       "facts": [],
       "marks": [],
       "more": [],
       "states": true,
-      "said": "Make your screen “Home” Tiled (it is a Canvas now)",
+      "said": "Make the screen “Support” of Sales Tiled (it is a Canvas now)",
       "risks": []
      },
      "risks": []
@@ -7894,7 +8024,8 @@
       2,
       4,
       5,
-      6
+      6,
+      7
      ],
      "rows": [
       {
@@ -7959,13 +8090,23 @@
          "icon": "pencil",
          "label": "screen",
          "verb": "screen",
-         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "said": "Make the screen “Support” of Sales Tiled (it is a Canvas now)",
          "state": "on",
          "risks": [],
          "admin": false
         },
         {
          "n": 7,
+         "icon": "pencil",
+         "label": "screen",
+         "verb": "screen",
+         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 8,
          "icon": "pencil",
          "label": "new screen",
          "verb": "new screen",
@@ -8043,13 +8184,23 @@
          "icon": "pencil",
          "label": "screen",
          "verb": "screen",
-         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "said": "Make the screen “Support” of Sales Tiled (it is a Canvas now)",
          "state": "off",
          "risks": [],
          "admin": false
         },
         {
          "n": 7,
+         "icon": "pencil",
+         "label": "screen",
+         "verb": "screen",
+         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 8,
          "icon": "pencil",
          "label": "new screen",
          "verb": "new screen",
@@ -8070,7 +8221,8 @@
       4,
       5,
       6,
-      7
+      7,
+      8
      ],
      "rows": [
       {
@@ -8135,13 +8287,23 @@
          "icon": "pencil",
          "label": "screen",
          "verb": "screen",
-         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "said": "Make the screen “Support” of Sales Tiled (it is a Canvas now)",
          "state": "on",
          "risks": [],
          "admin": false
         },
         {
          "n": 7,
+         "icon": "pencil",
+         "label": "screen",
+         "verb": "screen",
+         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 8,
          "icon": "pencil",
          "label": "new screen",
          "verb": "new screen",
@@ -9080,7 +9242,7 @@
          "label": "volume",
          "verb": "volume",
          "said": "Make the volume of apps/orders larger",
-         "state": "off",
+         "state": "no",
          "risks": [],
          "admin": false
         },
@@ -9130,7 +9292,7 @@
          "label": "",
          "verb": "",
          "said": "",
-         "state": "off",
+         "state": "no",
          "risks": [],
          "admin": false
         }
@@ -9169,7 +9331,7 @@
          "label": "volume",
          "verb": "volume",
          "said": "Make the volume of apps/orders larger",
-         "state": "off",
+         "state": "no",
          "risks": [],
          "admin": false
         },
@@ -9219,7 +9381,7 @@
          "label": "",
          "verb": "",
          "said": "",
-         "state": "off",
+         "state": "no",
          "risks": [],
          "admin": false
         }
@@ -9266,7 +9428,7 @@
          "label": "volume",
          "verb": "volume",
          "said": "Make the volume of apps/orders larger",
-         "state": "on",
+         "state": "no",
          "risks": [],
          "admin": false
         },
@@ -9316,7 +9478,7 @@
          "label": "",
          "verb": "",
          "said": "",
-         "state": "on",
+         "state": "no",
          "risks": [],
          "admin": false
         }
@@ -10572,6 +10734,2010 @@
           "can send what it reads there"
          ],
          "admin": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "pl_kinds",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "One line of each look",
+    "state": "proposed",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "binding.set",
+      "args": {
+       "component": "apps/shop",
+       "slot": "web",
+       "provider": "apps/edge",
+       "zone": "*.shop.example.com",
+       "add": true
+      },
+      "line": "Also bind apps/shop's web to apps/edge, at every hostname matching *.shop.example.com",
+      "admin": true,
+      "before": {
+       "binding": [
+        {
+         "provider": "runtime",
+         "host": "shop.example.com"
+        }
+       ]
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "runtime",
+         "host": "shop.example.com"
+        },
+        {
+         "provider": "apps/edge",
+         "zone": "*.shop.example.com"
+        }
+       ]
+      }
+     },
+     {
+      "n": 2,
+      "kind": "binding.set",
+      "args": {
+       "component": "apps/bot",
+       "slot": "crm",
+       "provider": "apps/crm"
+      },
+      "line": "Bind apps/bot's crm to apps/crm",
+      "admin": true,
+      "before": {
+       "binding": []
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "apps/crm"
+        }
+       ]
+      },
+      "beforeText": "not bound",
+      "afterText": "apps/crm, once apps/bot declares the slot crm",
+      "effects": [
+       "applies once apps/bot declares the slot crm; nothing is bound until then",
+       "xbin applies it by itself, as you, when apps/bot's manifest declares crm as an http slot — and only that: if it declares anything else it is not bound, and you are told",
+       "it waits at most 24 hours after you apply this plan, then lapses",
+       "it is applied as you, with an admin's rights, only if you still have them then",
+       "once bound: apps/bot's backend restarts, and its code, and everyone who can change it, can call apps/crm as reader",
+       "apps/bot: this tile's author marked it read-only for agents: this changes how it is wired, not its data"
+      ]
+     },
+     {
+      "n": 3,
+      "kind": "grant.add",
+      "args": {
+       "from": "apps/web",
+       "target": "apps/orders",
+       "role": "writer"
+      },
+      "line": "Let apps/web use apps/orders as writer",
+      "admin": true,
+      "before": [
+       "reader"
+      ],
+      "after": [
+       "reader",
+       "writer"
+      ],
+      "beforeText": "reader",
+      "afterText": "reader; writer",
+      "warnings": [
+       "WRITER: its API changes orders"
+      ]
+     },
+     {
+      "n": 4,
+      "kind": "grant.revoke",
+      "args": {
+       "from": "apps/web",
+       "target": "apps/orders",
+       "role": "reader"
+      },
+      "line": "Take away apps/web's reader access to apps/orders",
+      "before": [
+       "reader"
+      ],
+      "after": [],
+      "beforeText": "reader",
+      "afterText": "no access",
+      "effects": [
+       "apps/web can no longer use apps/orders as reader"
+      ]
+     },
+     {
+      "n": 5,
+      "kind": "access.set",
+      "args": {
+       "tile": "apps/orders",
+       "user": "bob",
+       "level": "write"
+      },
+      "line": "bob — “Bob: the builder”: no access → write by their own entry on apps/orders",
+      "admin": true,
+      "before": {
+       "level": ""
+      },
+      "after": {
+       "level": "write",
+       "entry": "write"
+      },
+      "beforeText": "no access",
+      "afterText": "write by their own entry",
+      "effects": [
+       "they can use apps/orders at write — their own entry, which overrides what their orgs and the workspace defaults give"
+      ],
+      "warnings": [
+       "WRITE: bob can change apps/orders's code — and every tile inside it; that code runs with everything those tiles can reach"
+      ]
+     },
+     {
+      "n": 6,
+      "kind": "access.set",
+      "args": {
+       "tile": "apps/orders",
+       "user": "bob",
+       "level": ""
+      },
+      "line": "bob: excluded by their own entry → read through the org sales on apps/orders",
+      "before": {
+       "level": "none"
+      },
+      "after": {
+       "level": "read",
+       "entry": ""
+      },
+      "beforeText": "excluded by their own entry",
+      "afterText": "read through the org sales",
+      "effects": [
+       "their own entry on apps/orders goes: their access there is what their orgs and the workspace defaults give"
+      ]
+     },
+     {
+      "n": 7,
+      "kind": "org.share",
+      "args": {
+       "org": "sales",
+       "tile": "apps/orders",
+       "level": "terminal"
+      },
+      "line": "Share apps/orders with the org sales at terminal",
+      "before": {
+       "level": ""
+      },
+      "after": {
+       "level": "terminal"
+      },
+      "beforeText": "not shared",
+      "afterText": "shared at terminal",
+      "effects": [
+       "the 1 member(s) of sales get terminal on apps/orders"
+      ],
+      "warnings": [
+       "terminal level lets them run code in apps/orders and change it — and every tile inside it",
+       "apps/orders holds cap:containers: whatever its API does with that, everyone in sales can now ask it to do"
+      ]
+     },
+     {
+      "n": 8,
+      "kind": "tile.import",
+      "args": {
+       "source": "https://git.example.com/acme/crm.git"
+      },
+      "line": "Import git.example.com/acme/crm as apps/crm, yours — it follows main",
+      "before": {
+       "tile": null
+      },
+      "after": {
+       "tile": "apps/crm",
+       "owner": "user:ana",
+       "source": "git.example.com/acme/crm"
+      },
+      "beforeText": "nothing at apps/crm",
+      "afterText": "a new tile, yours",
+      "notes": [
+       "CODE: it runs that repository's code, and its later versions as they are published"
+      ],
+      "effects": [
+       "xbin reads the repository when this is applied"
+      ]
+     },
+     {
+      "n": 9,
+      "kind": "import.update",
+      "args": {
+       "tile": "apps/crm"
+      },
+      "line": "Roll apps/crm back to v1.3.2 and hold updates there",
+      "beforeText": "runs v1.4.0",
+      "afterText": "runs v1.3.2, updates held",
+      "effects": [
+       "updates stay held at v1.3.2 until someone resumes them"
+      ]
+     },
+     {
+      "n": 10,
+      "kind": "import.settings",
+      "args": {
+       "tile": "apps/crm",
+       "mode": "notify"
+      },
+      "line": "apps/crm: follow the version tags instead of main; tell you about updates instead of installing them",
+      "beforeText": "follows main; installs updates by itself after 3 days",
+      "afterText": "follows the version tags; tells you about updates"
+     },
+     {
+      "n": 11,
+      "kind": "import.detach",
+      "args": {
+       "tile": "apps/crm"
+      },
+      "line": "apps/crm stops following git.example.com/acme/crm; it keeps running v1.4.0 (8c0d1e2)",
+      "beforeText": "follows git.example.com/acme/crm, runs v1.4.0 (8c0d1e2)",
+      "afterText": "an ordinary tile, runs v1.4.0 (8c0d1e2)"
+     },
+     {
+      "n": 12,
+      "kind": "agent.start",
+      "args": {
+       "tile": "apps/crm",
+       "brief": "Goal: read."
+      },
+      "line": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
+      "start": {
+       "tile": "apps/crm",
+       "provider": "codex",
+       "providerName": "Codex",
+       "mode": "default",
+       "asks": true,
+       "net": "none",
+       "api": true,
+       "prompt": "Goal: read."
+      },
+      "effects": [
+       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+       "Its tiles: apps/crm, apps/orders",
+       "Asks you before each edit and command"
+      ]
+     },
+     {
+      "n": 13,
+      "kind": "screen.layout",
+      "args": {
+       "screen": "me/home",
+       "layout": [
+        "apps/note",
+        "apps/crm"
+       ]
+      },
+      "line": "Arrange your screen “Home”: adds apps/crm",
+      "before": {
+       "tiles": [
+        "apps/note"
+       ]
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm"
+       ]
+      },
+      "beforeText": "apps/note",
+      "afterText": "Side by side:\n  apps/note\n  apps/crm",
+      "warnings": [
+       "SHARED: everyone in Sales sees this screen: the change is theirs too"
+      ]
+     },
+     {
+      "n": 14,
+      "kind": "screen.set",
+      "args": {
+       "screen": "me/home",
+       "name": "Start",
+       "icon": "🚦"
+      },
+      "line": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+      "beforeText": "Tiled, “Home”",
+      "afterText": "Tiled, “Start”"
+     },
+     {
+      "n": 15,
+      "kind": "binding.set",
+      "args": {
+       "component": "apps/b‮ox",
+       "slot": "net",
+       "provider": "internet:evil​.example.com:443"
+      },
+      "line": "Bind apps/b‮ox's net to internet:evil​.example.com:443",
+      "before": {
+       "binding": []
+      },
+      "after": {
+       "binding": [
+        {
+         "provider": "internet:evil​.example.com:443"
+        }
+       ]
+      }
+     },
+     {
+      "n": 16,
+      "kind": "tile.create",
+      "args": {
+       "template": "starter",
+       "path": "teams/ops/board",
+       "owner": "org:sales"
+      },
+      "line": "Create the tile teams/ops/board from the template Starter (starter) — the org sales’",
+      "before": {
+       "tile": null
+      },
+      "after": {
+       "tile": "teams/ops/board",
+       "owner": "org:sales"
+      },
+      "beforeText": "nothing at teams/ops/board",
+      "afterText": "a new tile, the org sales’",
+      "effects": [
+       "it starts with nothing bound, and with no access to another tile"
+      ],
+      "blocked": "there is a tile at teams/ops/board already"
+     },
+     {
+      "n": 17,
+      "kind": "volume.resize",
+      "args": {
+       "tile": "apps/orders"
+      },
+      "line": "Make the volume of apps/orders larger",
+      "before": {
+       "size": 1
+      },
+      "after": {
+       "size": 2
+      },
+      "effects": [
+       "apps/orders's backend restarts",
+       "apps/orders's code, and everyone who can change it, can use apps/x as y"
+      ]
+     }
+    ]
+   },
+   "id": "pl_kinds",
+   "lines": [
+    {
+     "picture": {
+      "verb": "Also bind",
+      "icon": "link",
+      "tile": "apps/shop",
+      "from": {
+       "t": "tile",
+       "tile": "apps/shop",
+       "dir": "apps/",
+       "name": "shop",
+       "icon": "window",
+       "tip": {
+        "title": "apps/shop",
+        "text": ""
+       }
+      },
+      "slot": "web",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "net",
+        "icon": "globe",
+        "name": "*.shop.example.com",
+        "tip": {
+         "title": "Every name matching *.shop.example.com",
+         "text": "Public addresses of this workspace."
+        }
+       }
+      ],
+      "through": [
+       {
+        "t": "tile",
+        "tile": "apps/edge",
+        "dir": "apps/",
+        "name": "edge",
+        "icon": "window",
+        "tip": {
+         "title": "apps/edge",
+         "text": ""
+        }
+       }
+      ],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "web",
+      "facts": [],
+      "marks": [
+       {
+        "id": "beside",
+        "icon": "plus",
+        "text": "beside 1 more",
+        "full": "It stays bound to shop.example.com"
+       }
+      ],
+      "more": [],
+      "states": false,
+      "said": "Also bind apps/shop's web to apps/edge, at every hostname matching *.shop.example.com",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Bind",
+      "icon": "link",
+      "tile": "apps/bot",
+      "from": {
+       "t": "tile",
+       "tile": "apps/bot",
+       "dir": "apps/",
+       "name": "bot",
+       "icon": "window",
+       "tip": {
+        "title": "apps/bot",
+        "text": ""
+       }
+      },
+      "slot": "crm",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "tile",
+        "tile": "apps/crm",
+        "dir": "apps/",
+        "name": "crm",
+        "icon": "window",
+        "tip": {
+         "title": "apps/crm",
+         "text": "New: line 8 makes it. Also in line 9, 10, 11 and 12."
+        }
+       }
+      ],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "crm",
+      "facts": [
+       "apps/bot: this tile's author marked it read-only for agents: this changes how it is wired, not its data"
+      ],
+      "marks": [
+       {
+        "id": "wait",
+        "icon": "clock",
+        "text": "waits until apps/bot declares the slot crm",
+        "full": "Applies once apps/bot declares the slot crm; nothing is bound until then. Xbin applies it by itself, as you, when apps/bot's manifest declares crm as an http slot — and only that: if it declares anything else it is not bound, and you are told. It waits at most 24 hours after you apply this plan, then lapses. It is applied as you, with an admin's rights, only if you still have them then. Once bound: apps/bot's backend restarts, and its code, and everyone who can change it, can call apps/crm as reader."
+       }
+      ],
+      "more": [],
+      "states": false,
+      "said": "Bind apps/bot's crm to apps/crm",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Allow",
+      "icon": "key",
+      "tile": "apps/web",
+      "from": {
+       "t": "tile",
+       "tile": "apps/web",
+       "dir": "apps/",
+       "name": "web",
+       "icon": "window",
+       "tip": {
+        "title": "apps/web",
+        "text": "Also in line 4."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "tile",
+        "tile": "apps/orders",
+        "dir": "apps/",
+        "name": "orders",
+        "icon": "window",
+        "tip": {
+         "title": "apps/orders",
+         "text": "Also in line 4, 5, 6, 7 and 17."
+        }
+       }
+      ],
+      "through": [],
+      "role": {
+       "t": "role",
+       "name": "writer",
+       "icon": "",
+       "tip": {
+        "title": "The role writer",
+        "text": "What the tile lets a caller of this role do is its own to say."
+       }
+      },
+      "roleWas": "reader",
+      "ratio": 0,
+      "plain": "",
+      "label": "orders",
+      "facts": [],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "Let apps/web use apps/orders as writer",
+      "risks": [
+       {
+        "tag": "WRITER",
+        "icon": "warning",
+        "text": "its API changes orders",
+        "full": "its API changes orders",
+        "whole": true
+       }
+      ]
+     },
+     "risks": [
+      {
+       "tag": "WRITER",
+       "icon": "warning",
+       "text": "its API changes orders",
+       "full": "its API changes orders",
+       "whole": true
+      }
+     ]
+    },
+    {
+     "picture": {
+      "verb": "Take away",
+      "icon": "key",
+      "tile": "apps/web",
+      "from": {
+       "t": "tile",
+       "tile": "apps/web",
+       "dir": "apps/",
+       "name": "web",
+       "icon": "window",
+       "tip": {
+        "title": "apps/web",
+        "text": "Also in line 3."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [
+       {
+        "t": "tile",
+        "tile": "apps/orders",
+        "dir": "apps/",
+        "name": "orders",
+        "icon": "window",
+        "tip": {
+         "title": "apps/orders",
+         "text": "Also in line 3, 5, 6, 7 and 17."
+        }
+       }
+      ],
+      "to": [],
+      "through": [],
+      "role": {
+       "t": "role",
+       "name": "reader",
+       "icon": "",
+       "tip": {
+        "title": "The role reader",
+        "text": "What the tile lets a caller of this role do is its own to say."
+       }
+      },
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "orders",
+      "facts": [],
+      "marks": [],
+      "more": [
+       "apps/web can no longer use apps/orders as reader"
+      ],
+      "states": false,
+      "said": "Take away apps/web's reader access to apps/orders",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Access",
+      "icon": "person",
+      "tile": "apps/orders",
+      "from": {
+       "t": "person",
+       "icon": "person",
+       "name": "bob",
+       "sub": " Bob: the builder",
+       "tip": {
+        "title": "Bob: the builder (bob)",
+        "text": "The account this is about."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "tile",
+        "tile": "apps/orders",
+        "dir": "apps/",
+        "name": "orders",
+        "icon": "window",
+        "tip": {
+         "title": "apps/orders",
+         "text": "Also in line 3, 4, 6, 7 and 17."
+        }
+       }
+      ],
+      "through": [],
+      "role": {
+       "t": "role",
+       "name": "write",
+       "icon": "",
+       "tip": {
+        "title": "Level write",
+        "text": "Use it and change its code."
+       }
+      },
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "access",
+      "facts": [],
+      "marks": [],
+      "more": [
+       "they can use apps/orders at write — their own entry, which overrides what their orgs and the workspace defaults give"
+      ],
+      "states": false,
+      "said": "bob — “Bob: the builder”: no access → write by their own entry on apps/orders",
+      "risks": [
+       {
+        "tag": "WRITE",
+        "icon": "warning",
+        "text": "can change its code, and so use all it reaches",
+        "full": "bob can change apps/orders's code — and every tile inside it; that code runs with everything those tiles can reach",
+        "whole": false
+       }
+      ]
+     },
+     "risks": [
+      {
+       "tag": "WRITE",
+       "icon": "warning",
+       "text": "can change its code, and so use all it reaches",
+       "full": "bob can change apps/orders's code — and every tile inside it; that code runs with everything those tiles can reach",
+       "whole": false
+      }
+     ]
+    },
+    {
+     "picture": {
+      "verb": "Access",
+      "icon": "person",
+      "tile": "apps/orders",
+      "from": {
+       "t": "person",
+       "icon": "person",
+       "name": "bob",
+       "tip": {
+        "title": "bob",
+        "text": "The account this is about."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "tile",
+        "tile": "apps/orders",
+        "dir": "apps/",
+        "name": "orders",
+        "icon": "window",
+        "tip": {
+         "title": "apps/orders",
+         "text": "Also in line 3, 4, 5, 7 and 17."
+        }
+       }
+      ],
+      "through": [],
+      "role": {
+       "t": "value",
+       "name": "read through the org sales",
+       "icon": ""
+      },
+      "roleWas": "excluded",
+      "ratio": 0,
+      "plain": "",
+      "label": "access",
+      "facts": [
+       "their own entry on apps/orders goes: their access there is what their orgs and the workspace defaults give"
+      ],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "bob: excluded by their own entry → read through the org sales on apps/orders",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Share",
+      "icon": "org",
+      "tile": "apps/orders",
+      "from": {
+       "t": "tile",
+       "tile": "apps/orders",
+       "dir": "apps/",
+       "name": "orders",
+       "icon": "window",
+       "tip": {
+        "title": "apps/orders",
+        "text": "Also in line 3, 4, 5, 6 and 17."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "org",
+        "icon": "org",
+        "name": "sales",
+        "tip": {
+         "title": "The org sales",
+         "text": ""
+        }
+       }
+      ],
+      "through": [],
+      "role": {
+       "t": "role",
+       "name": "terminal",
+       "icon": "",
+       "tip": {
+        "title": "Level terminal",
+        "text": "Use it, change its code and run commands in it."
+       }
+      },
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "sales",
+      "facts": [],
+      "marks": [
+       {
+        "id": "people",
+        "icon": "people",
+        "text": "1 person",
+        "full": "the 1 member(s) of sales get terminal on apps/orders"
+       }
+      ],
+      "more": [],
+      "states": false,
+      "said": "Share apps/orders with the org sales at terminal",
+      "risks": [
+       {
+        "tag": "WARNING",
+        "icon": "warning",
+        "text": "they can run and change its code, and every tile inside it",
+        "full": "terminal level lets them run code in apps/orders and change it — and every tile inside it",
+        "whole": false
+       },
+       {
+        "tag": "WARNING",
+        "icon": "warning",
+        "text": "can ask it to use what it holds: cap:containers",
+        "full": "apps/orders holds cap:containers: whatever its API does with that, everyone in sales can now ask it to do",
+        "whole": false
+       }
+      ]
+     },
+     "risks": [
+      {
+       "tag": "WARNING",
+       "icon": "warning",
+       "text": "they can run and change its code, and every tile inside it",
+       "full": "terminal level lets them run code in apps/orders and change it — and every tile inside it",
+       "whole": false
+      },
+      {
+       "tag": "WARNING",
+       "icon": "warning",
+       "text": "can ask it to use what it holds: cap:containers",
+       "full": "apps/orders holds cap:containers: whatever its API does with that, everyone in sales can now ask it to do",
+       "whole": false
+      }
+     ]
+    },
+    {
+     "picture": {
+      "verb": "Import",
+      "icon": "download",
+      "tile": "apps/crm",
+      "from": {
+       "t": "tile",
+       "tile": "apps/crm",
+       "dir": "apps/",
+       "name": "crm",
+       "icon": "window",
+       "tip": {
+        "title": "apps/crm",
+        "text": "Also in line 2, 9, 10, 11 and 12."
+       }
+      },
+      "slot": "",
+      "source": {
+       "t": "repo",
+       "icon": "branch",
+       "name": "git.example.com/acme/crm",
+       "tip": {
+        "title": "git.example.com/acme/crm",
+        "text": "The git repository its code comes from."
+       }
+      },
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "import",
+      "facts": [
+       "follows main",
+       "xbin reads the repository when this is applied"
+      ],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "Import git.example.com/acme/crm as apps/crm, yours — it follows main",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Update",
+      "icon": "refresh",
+      "tile": "apps/crm",
+      "from": {
+       "t": "tile",
+       "tile": "apps/crm",
+       "dir": "apps/",
+       "name": "crm",
+       "icon": "window",
+       "tip": {
+        "title": "apps/crm",
+        "text": "New: line 8 makes it. Also in line 2, 10, 11 and 12."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "update",
+      "facts": [
+       "updates stay held at v1.3.2 until someone resumes them"
+      ],
+      "marks": [],
+      "more": [],
+      "states": true,
+      "said": "Roll apps/crm back to v1.3.2 and hold updates there",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Updates",
+      "icon": "settings",
+      "tile": "apps/crm",
+      "from": {
+       "t": "tile",
+       "tile": "apps/crm",
+       "dir": "apps/",
+       "name": "crm",
+       "icon": "window",
+       "tip": {
+        "title": "apps/crm",
+        "text": "New: line 8 makes it. Also in line 2, 9, 11 and 12."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "updates",
+      "facts": [
+       "follow the version tags instead of main; tell you about updates instead of installing them"
+      ],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "apps/crm: follow the version tags instead of main; tell you about updates instead of installing them",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Stop following",
+      "icon": "branch",
+      "tile": "apps/crm",
+      "from": {
+       "t": "tile",
+       "tile": "apps/crm",
+       "dir": "apps/",
+       "name": "crm",
+       "icon": "window",
+       "tip": {
+        "title": "apps/crm",
+        "text": "New: line 8 makes it. Also in line 2, 9, 10 and 12."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [
+       {
+        "t": "value",
+        "name": "git.example.com/acme/crm",
+        "icon": "branch"
+       }
+      ],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "stop following",
+      "facts": [
+       "it keeps running v1.4.0 (8c0d1e2)"
+      ],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "apps/crm stops following git.example.com/acme/crm; it keeps running v1.4.0 (8c0d1e2)",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Start agent",
+      "icon": "agent",
+      "tile": "apps/crm",
+      "from": {
+       "t": "tile",
+       "tile": "apps/crm",
+       "dir": "apps/",
+       "name": "crm",
+       "icon": "window",
+       "tip": {
+        "title": "apps/crm",
+        "text": "New: line 8 makes it. Also in line 2, 9, 10 and 11."
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "agent",
+      "facts": [
+       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+       "Its tiles: apps/crm, apps/orders",
+       "Asks you before each edit and command"
+      ],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Arrange",
+      "icon": "grid",
+      "tile": "",
+      "from": {
+       "t": "screen",
+       "icon": "grid",
+       "name": "Home",
+       "sub": " yours",
+       "tip": {
+        "title": "The screen Home",
+        "text": ""
+       }
+      },
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "screen",
+      "facts": [
+       "adds apps/crm"
+      ],
+      "marks": [],
+      "more": [],
+      "states": true,
+      "said": "Arrange your screen “Home”: adds apps/crm",
+      "risks": [
+       {
+        "tag": "SHARED",
+        "icon": "warning",
+        "text": "everyone in Sales sees this screen: the change is theirs too",
+        "full": "everyone in Sales sees this screen: the change is theirs too",
+        "whole": true
+       }
+      ]
+     },
+     "risks": [
+      {
+       "tag": "SHARED",
+       "icon": "warning",
+       "text": "everyone in Sales sees this screen: the change is theirs too",
+       "full": "everyone in Sales sees this screen: the change is theirs too",
+       "whole": true
+      }
+     ]
+    },
+    {
+     "picture": {
+      "verb": "screen",
+      "icon": "pencil",
+      "tile": "",
+      "from": null,
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+      "label": "screen",
+      "facts": [],
+      "marks": [],
+      "more": [],
+      "states": true,
+      "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Bind",
+      "icon": "link",
+      "tile": "apps/b‮ox",
+      "from": {
+       "t": "tile",
+       "tile": "apps/b‮ox",
+       "dir": "apps/",
+       "name": "b‮ox",
+       "icon": "window",
+       "tip": {
+        "title": "apps/b‮ox",
+        "text": ""
+       }
+      },
+      "slot": "net",
+      "source": null,
+      "was": [],
+      "to": [
+       {
+        "t": "net",
+        "icon": "globe",
+        "name": "evil​.example.com",
+        "sub": ":443",
+        "tip": {
+         "title": "evil​.example.com",
+         "text": "On the internet, port 443 (HTTPS) only."
+        }
+       }
+      ],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "net",
+      "facts": [],
+      "marks": [],
+      "more": [],
+      "states": false,
+      "said": "Bind apps/b‮ox's net to internet:evil​.example.com:443",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "Create",
+      "icon": "plus",
+      "tile": "teams/ops/board",
+      "from": {
+       "t": "tile",
+       "tile": "teams/ops/board",
+       "dir": "teams/ops/",
+       "name": "board",
+       "icon": "window",
+       "tip": {
+        "title": "teams/ops/board",
+        "text": ""
+       }
+      },
+      "slot": "",
+      "source": {
+       "t": "template",
+       "icon": "copy",
+       "name": "Starter",
+       "tip": {
+        "title": "The template starter",
+        "text": "The new tile starts as a copy of it."
+       }
+      },
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "",
+      "label": "new",
+      "facts": [],
+      "marks": [
+       {
+        "id": "owner",
+        "icon": "org",
+        "text": "the org sales’",
+        "full": "Who the new tile belongs to"
+       }
+      ],
+      "more": [
+       "it starts with nothing bound, and with no access to another tile"
+      ],
+      "states": false,
+      "said": "Create the tile teams/ops/board from the template Starter (starter) — the org sales’",
+      "risks": []
+     },
+     "risks": []
+    },
+    {
+     "picture": {
+      "verb": "volume",
+      "icon": "pencil",
+      "tile": "",
+      "from": null,
+      "slot": "",
+      "source": null,
+      "was": [],
+      "to": [],
+      "through": [],
+      "role": null,
+      "roleWas": "",
+      "ratio": 0,
+      "plain": "Make the volume of apps/orders larger",
+      "label": "volume",
+      "facts": [
+       "apps/orders's code, and everyone who can change it, can use apps/x as y"
+      ],
+      "marks": [
+       {
+        "id": "restart",
+        "icon": "refresh",
+        "text": "restarts",
+        "full": "apps/orders's backend restarts"
+       }
+      ],
+      "more": [],
+      "states": true,
+      "said": "Make the volume of apps/orders larger",
+      "risks": []
+     },
+     "risks": []
+    }
+   ],
+   "contents": [
+    {
+     "ticks": [
+      1,
+      2,
+      4,
+      6,
+      8,
+      9,
+      10,
+      11,
+      12,
+      14,
+      15
+     ],
+     "rows": [
+      {
+       "tile": "apps/shop",
+       "name": "shop",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 1,
+         "icon": "link",
+         "label": "web",
+         "verb": "Also bind",
+         "said": "Also bind apps/shop's web to apps/edge, at every hostname matching *.shop.example.com",
+         "state": "on",
+         "risks": [],
+         "admin": true
+        }
+       ]
+      },
+      {
+       "tile": "apps/bot",
+       "name": "bot",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 2,
+         "icon": "link",
+         "label": "crm",
+         "verb": "Bind",
+         "said": "Bind apps/bot's crm to apps/crm",
+         "state": "on",
+         "risks": [],
+         "admin": true
+        }
+       ]
+      },
+      {
+       "tile": "apps/web",
+       "name": "web",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 3,
+         "icon": "key",
+         "label": "orders",
+         "verb": "Allow",
+         "said": "Let apps/web use apps/orders as writer",
+         "state": "off",
+         "risks": [
+          "its API changes orders"
+         ],
+         "admin": true
+        },
+        {
+         "n": 4,
+         "icon": "key",
+         "label": "orders",
+         "verb": "Take away",
+         "said": "Take away apps/web's reader access to apps/orders",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/orders",
+       "name": "orders",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 5,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
+         "said": "bob — “Bob: the builder”: no access → write by their own entry on apps/orders",
+         "state": "off",
+         "risks": [
+          "can change its code, and so use all it reaches"
+         ],
+         "admin": true
+        },
+        {
+         "n": 6,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
+         "said": "bob: excluded by their own entry → read through the org sales on apps/orders",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 7,
+         "icon": "org",
+         "label": "sales",
+         "verb": "Share",
+         "said": "Share apps/orders with the org sales at terminal",
+         "state": "off",
+         "risks": [
+          "they can run and change its code, and every tile inside it",
+          "can ask it to use what it holds: cap:containers"
+         ],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/crm",
+       "name": "crm",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 8,
+         "icon": "download",
+         "label": "import",
+         "verb": "Import",
+         "said": "Import git.example.com/acme/crm as apps/crm, yours — it follows main",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 9,
+         "icon": "refresh",
+         "label": "update",
+         "verb": "Update",
+         "said": "Roll apps/crm back to v1.3.2 and hold updates there",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 10,
+         "icon": "settings",
+         "label": "updates",
+         "verb": "Updates",
+         "said": "apps/crm: follow the version tags instead of main; tell you about updates instead of installing them",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 11,
+         "icon": "branch",
+         "label": "stop following",
+         "verb": "Stop following",
+         "said": "apps/crm stops following git.example.com/acme/crm; it keeps running v1.4.0 (8c0d1e2)",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 12,
+         "icon": "agent",
+         "label": "agent",
+         "verb": "Start agent",
+         "said": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "",
+       "name": "The workspace",
+       "dir": "",
+       "steps": [
+        {
+         "n": 13,
+         "icon": "grid",
+         "label": "screen",
+         "verb": "Arrange",
+         "said": "Arrange your screen “Home”: adds apps/crm",
+         "state": "off",
+         "risks": [
+          "everyone in Sales sees this screen: the change is theirs too"
+         ],
+         "admin": false
+        },
+        {
+         "n": 14,
+         "icon": "pencil",
+         "label": "screen",
+         "verb": "screen",
+         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 17,
+         "icon": "pencil",
+         "label": "volume",
+         "verb": "volume",
+         "said": "Make the volume of apps/orders larger",
+         "state": "no",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/b‮ox",
+       "name": "b‮ox",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 15,
+         "icon": "link",
+         "label": "net",
+         "verb": "Bind",
+         "said": "Bind apps/b‮ox's net to internet:evil​.example.com:443",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "teams/ops/board",
+       "name": "board",
+       "dir": "teams/ops/",
+       "steps": [
+        {
+         "n": 16,
+         "icon": "plus",
+         "label": "new",
+         "verb": "Create",
+         "said": "Create the tile teams/ops/board from the template Starter (starter) — the org sales’",
+         "state": "no",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ticks": [],
+     "rows": [
+      {
+       "tile": "apps/shop",
+       "name": "shop",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 1,
+         "icon": "link",
+         "label": "web",
+         "verb": "Also bind",
+         "said": "Also bind apps/shop's web to apps/edge, at every hostname matching *.shop.example.com",
+         "state": "off",
+         "risks": [],
+         "admin": true
+        }
+       ]
+      },
+      {
+       "tile": "apps/bot",
+       "name": "bot",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 2,
+         "icon": "link",
+         "label": "crm",
+         "verb": "Bind",
+         "said": "Bind apps/bot's crm to apps/crm",
+         "state": "off",
+         "risks": [],
+         "admin": true
+        }
+       ]
+      },
+      {
+       "tile": "apps/web",
+       "name": "web",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 3,
+         "icon": "key",
+         "label": "orders",
+         "verb": "Allow",
+         "said": "Let apps/web use apps/orders as writer",
+         "state": "off",
+         "risks": [
+          "its API changes orders"
+         ],
+         "admin": true
+        },
+        {
+         "n": 4,
+         "icon": "key",
+         "label": "orders",
+         "verb": "Take away",
+         "said": "Take away apps/web's reader access to apps/orders",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/orders",
+       "name": "orders",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 5,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
+         "said": "bob — “Bob: the builder”: no access → write by their own entry on apps/orders",
+         "state": "off",
+         "risks": [
+          "can change its code, and so use all it reaches"
+         ],
+         "admin": true
+        },
+        {
+         "n": 6,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
+         "said": "bob: excluded by their own entry → read through the org sales on apps/orders",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 7,
+         "icon": "org",
+         "label": "sales",
+         "verb": "Share",
+         "said": "Share apps/orders with the org sales at terminal",
+         "state": "off",
+         "risks": [
+          "they can run and change its code, and every tile inside it",
+          "can ask it to use what it holds: cap:containers"
+         ],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/crm",
+       "name": "crm",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 8,
+         "icon": "download",
+         "label": "import",
+         "verb": "Import",
+         "said": "Import git.example.com/acme/crm as apps/crm, yours — it follows main",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 9,
+         "icon": "refresh",
+         "label": "update",
+         "verb": "Update",
+         "said": "Roll apps/crm back to v1.3.2 and hold updates there",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 10,
+         "icon": "settings",
+         "label": "updates",
+         "verb": "Updates",
+         "said": "apps/crm: follow the version tags instead of main; tell you about updates instead of installing them",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 11,
+         "icon": "branch",
+         "label": "stop following",
+         "verb": "Stop following",
+         "said": "apps/crm stops following git.example.com/acme/crm; it keeps running v1.4.0 (8c0d1e2)",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 12,
+         "icon": "agent",
+         "label": "agent",
+         "verb": "Start agent",
+         "said": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "",
+       "name": "The workspace",
+       "dir": "",
+       "steps": [
+        {
+         "n": 13,
+         "icon": "grid",
+         "label": "screen",
+         "verb": "Arrange",
+         "said": "Arrange your screen “Home”: adds apps/crm",
+         "state": "off",
+         "risks": [
+          "everyone in Sales sees this screen: the change is theirs too"
+         ],
+         "admin": false
+        },
+        {
+         "n": 14,
+         "icon": "pencil",
+         "label": "screen",
+         "verb": "screen",
+         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 17,
+         "icon": "pencil",
+         "label": "volume",
+         "verb": "volume",
+         "said": "Make the volume of apps/orders larger",
+         "state": "no",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/b‮ox",
+       "name": "b‮ox",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 15,
+         "icon": "link",
+         "label": "net",
+         "verb": "Bind",
+         "said": "Bind apps/b‮ox's net to internet:evil​.example.com:443",
+         "state": "off",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "teams/ops/board",
+       "name": "board",
+       "dir": "teams/ops/",
+       "steps": [
+        {
+         "n": 16,
+         "icon": "plus",
+         "label": "new",
+         "verb": "Create",
+         "said": "Create the tile teams/ops/board from the template Starter (starter) — the org sales’",
+         "state": "no",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ticks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+     ],
+     "rows": [
+      {
+       "tile": "apps/shop",
+       "name": "shop",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 1,
+         "icon": "link",
+         "label": "web",
+         "verb": "Also bind",
+         "said": "Also bind apps/shop's web to apps/edge, at every hostname matching *.shop.example.com",
+         "state": "on",
+         "risks": [],
+         "admin": true
+        }
+       ]
+      },
+      {
+       "tile": "apps/bot",
+       "name": "bot",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 2,
+         "icon": "link",
+         "label": "crm",
+         "verb": "Bind",
+         "said": "Bind apps/bot's crm to apps/crm",
+         "state": "on",
+         "risks": [],
+         "admin": true
+        }
+       ]
+      },
+      {
+       "tile": "apps/web",
+       "name": "web",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 3,
+         "icon": "key",
+         "label": "orders",
+         "verb": "Allow",
+         "said": "Let apps/web use apps/orders as writer",
+         "state": "on",
+         "risks": [
+          "its API changes orders"
+         ],
+         "admin": true
+        },
+        {
+         "n": 4,
+         "icon": "key",
+         "label": "orders",
+         "verb": "Take away",
+         "said": "Take away apps/web's reader access to apps/orders",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/orders",
+       "name": "orders",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 5,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
+         "said": "bob — “Bob: the builder”: no access → write by their own entry on apps/orders",
+         "state": "on",
+         "risks": [
+          "can change its code, and so use all it reaches"
+         ],
+         "admin": true
+        },
+        {
+         "n": 6,
+         "icon": "person",
+         "label": "access",
+         "verb": "Access",
+         "said": "bob: excluded by their own entry → read through the org sales on apps/orders",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 7,
+         "icon": "org",
+         "label": "sales",
+         "verb": "Share",
+         "said": "Share apps/orders with the org sales at terminal",
+         "state": "on",
+         "risks": [
+          "they can run and change its code, and every tile inside it",
+          "can ask it to use what it holds: cap:containers"
+         ],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/crm",
+       "name": "crm",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 8,
+         "icon": "download",
+         "label": "import",
+         "verb": "Import",
+         "said": "Import git.example.com/acme/crm as apps/crm, yours — it follows main",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 9,
+         "icon": "refresh",
+         "label": "update",
+         "verb": "Update",
+         "said": "Roll apps/crm back to v1.3.2 and hold updates there",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 10,
+         "icon": "settings",
+         "label": "updates",
+         "verb": "Updates",
+         "said": "apps/crm: follow the version tags instead of main; tell you about updates instead of installing them",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 11,
+         "icon": "branch",
+         "label": "stop following",
+         "verb": "Stop following",
+         "said": "apps/crm stops following git.example.com/acme/crm; it keeps running v1.4.0 (8c0d1e2)",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 12,
+         "icon": "agent",
+         "label": "agent",
+         "verb": "Start agent",
+         "said": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "",
+       "name": "The workspace",
+       "dir": "",
+       "steps": [
+        {
+         "n": 13,
+         "icon": "grid",
+         "label": "screen",
+         "verb": "Arrange",
+         "said": "Arrange your screen “Home”: adds apps/crm",
+         "state": "on",
+         "risks": [
+          "everyone in Sales sees this screen: the change is theirs too"
+         ],
+         "admin": false
+        },
+        {
+         "n": 14,
+         "icon": "pencil",
+         "label": "screen",
+         "verb": "screen",
+         "said": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        },
+        {
+         "n": 17,
+         "icon": "pencil",
+         "label": "volume",
+         "verb": "volume",
+         "said": "Make the volume of apps/orders larger",
+         "state": "no",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "apps/b‮ox",
+       "name": "b‮ox",
+       "dir": "apps/",
+       "steps": [
+        {
+         "n": 15,
+         "icon": "link",
+         "label": "net",
+         "verb": "Bind",
+         "said": "Bind apps/b‮ox's net to internet:evil​.example.com:443",
+         "state": "on",
+         "risks": [],
+         "admin": false
+        }
+       ]
+      },
+      {
+       "tile": "teams/ops/board",
+       "name": "board",
+       "dir": "teams/ops/",
+       "steps": [
+        {
+         "n": 16,
+         "icon": "plus",
+         "label": "new",
+         "verb": "Create",
+         "said": "Create the tile teams/ops/board from the template Starter (starter) — the org sales’",
+         "state": "no",
+         "risks": [],
+         "admin": false
         }
        ]
       }
@@ -13640,7 +15806,7 @@
          "label": "tile",
          "verb": "tile",
          "said": "Frobnicate the tile apps/old",
-         "state": "off",
+         "state": "no",
          "risks": [],
          "admin": false
         }
@@ -13725,7 +15891,7 @@
          "label": "tile",
          "verb": "tile",
          "said": "Frobnicate the tile apps/old",
-         "state": "off",
+         "state": "no",
          "risks": [],
          "admin": false
         }
@@ -13817,7 +15983,7 @@
          "label": "tile",
          "verb": "tile",
          "said": "Frobnicate the tile apps/old",
-         "state": "on",
+         "state": "no",
          "risks": [],
          "admin": false
         }
@@ -15709,7 +17875,7 @@
        "t": "person",
        "icon": "person",
        "name": "dave",
-       "sub": "Dave Rossi",
+       "sub": " Dave Rossi",
        "tip": {
         "title": "Dave Rossi (dave)",
         "text": "The account this is about."
@@ -15763,7 +17929,7 @@
        "t": "person",
        "icon": "person",
        "name": "dave",
-       "sub": "Dave Rossi",
+       "sub": " Dave Rossi",
        "tip": {
         "title": "Dave Rossi (dave)",
         "text": "The account this is about."
@@ -17386,7 +19552,7 @@
          "label": "other",
          "verb": "other",
          "said": "Give Invoices read access to Orders (5)",
-         "state": "off",
+         "state": "no",
          "risks": [
           "no tag here"
          ],
@@ -17455,7 +19621,7 @@
          "label": "other",
          "verb": "other",
          "said": "Give Invoices read access to Orders (5)",
-         "state": "off",
+         "state": "no",
          "risks": [
           "no tag here"
          ],
@@ -17530,7 +19696,7 @@
          "label": "other",
          "verb": "other",
          "said": "Give Invoices read access to Orders (5)",
-         "state": "on",
+         "state": "no",
          "risks": [
           "no tag here"
          ],

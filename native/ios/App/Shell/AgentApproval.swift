@@ -202,13 +202,17 @@ struct AgentQuote: View {
 /// and format characters) is its escape, ⟨U+202E⟩, a chip of its own —
 /// never interpreted (DelegationWords.reveal, the web chrome's rule).
 enum AgentReveal {
-    static func attributed(_ text: String, font: Font) -> AttributedString {
+    /// `names`: the text names tiles, hosts or addresses. A line may then end
+    /// after any of their marks, so none is broken inside a word with a hyphen
+    /// that isn't its own.
+    static func attributed(_ text: String, font: Font, color: Color? = nil, names: Bool = false) -> AttributedString {
         var out = AttributedString()
         for p in DelegationWords.reveal(text).parts {
             switch p {
             case .text(let t):
-                var a = AttributedString(t)
+                var a = AttributedString(names ? breakable(t) : t)
                 a.font = font
+                if let color { a.foregroundColor = color }
                 out += a
             case .hidden(let code):
                 var a = AttributedString("⟨\(code)⟩")
@@ -217,6 +221,16 @@ enum AgentReveal {
                 a.backgroundColor = XbinColor.warnBackground
                 out += a
             }
+        }
+        return out
+    }
+
+    private static func breakable(_ t: String) -> String {
+        var out = "", mark = false
+        for c in t {
+            if mark, c.isLetter || c.isNumber || c == "*" { out.append("\u{200b}") }
+            out.append(c)
+            mark = ".,:/#-_".contains(c)
         }
         return out
     }
