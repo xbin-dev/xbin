@@ -12,6 +12,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2027-01-01
 
+- **BREAKING for a backend that needs them: no io_uring and no user namespace of its own in a tile's backend**
+  ([changes/2026-12-30-kernel-interfaces.md](changes/2026-12-30-kernel-interfaces.md)). v0.3.112 announced it and
+  named the tiles that use them. In a backend, and in what it starts, the io_uring calls answer `ENOSYS` now, `clone`
+  and `unshare` with `CLONE_NEWUSER` answer `EPERM`, and `clone3` answers `ENOSYS`, after which the C library uses
+  `clone`. Many of the kernel's holes of the last years were in these two or were reached through them, and a server
+  needs neither. It also closes the way that was left to a cipher socket (`AF_ALG`, refused since v0.3.112): a ring of
+  io_uring made one. Node, Bun, Python, Go, threads, child processes and Chromium with `--no-sandbox` work as before.
+  What stops working: a program made for io_uring alone (use epoll or threads), and one that builds a sandbox or a
+  container of its own (`bwrap`, `unshare -U`, a browser without `--no-sandbox`: turn that off, the backend is in a
+  sandbox already). A program that can't do without runs in a VM backend (`"vm": true`). Tiles with `cap:net-admin` or
+  `cap:containers`, `setup` scripts, terminals, agent sessions and tile sandboxes keep what they had. Gone with it is
+  what warned: the alert `refused-next`, its line in `bx doctor`, `refusedNext` in `GET /api/xbin/runtime`.
+
 - **A Go tile uses its memory limit, and gives memory back when it is idle** ([elements.md](elements.md), *Small by
   default*). Go knows no limit by itself and lets its memory double before it collects, so a backend with more than half of
   its limit in use was ended for garbage: with 2 GB, one that needed 1.2. With `xbin.Serve` it collects before it holds 80 %
