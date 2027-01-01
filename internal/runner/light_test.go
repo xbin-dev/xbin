@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/gpu"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 // setHostProcs stands a server with n processors in.
@@ -94,5 +96,49 @@ func TestPeoplesInstancesGoFirst(t *testing.T) {
 		if s := r.launchSpec(v, f.bin(c), lsDir, lsEnv(), sandbox.EgressPolicy{}, ""); s.FirstToGo != want {
 			t.Errorf("partition %q: FirstToGo %v, want %v", v.Partition, s.FirstToGo, want)
 		}
+	}
+}
+
+// A Go backend's collector is told 80 % of what its version may use, where
+// something holds it to a limit.
+func TestGoBackendsMemoryTarget(t *testing.T) {
+	const gib = 1 << 30
+	for _, tc := range []struct {
+		name, manifest string
+		limit          int64
+		noCgroups      bool
+		env            []string
+		told           string
+	}{
+		{name: "go", manifest: `{"runtime":"go"}`, limit: 2 * gib, told: "1717986880"},
+		{name: "no limit", manifest: `{"runtime":"go"}`},
+		{name: "no cgroups", manifest: `{"runtime":"go"}`, limit: 2 * gib, noCgroups: true},
+		{name: "one of its own", manifest: `{"runtime":"go"}`, limit: 2 * gib, env: []string{"GOMEMLIMIT=1GiB"}, told: "1GiB"},
+		{name: "node", manifest: `{"runtime":"node"}`, limit: 2 * gib},
+		{name: "a VM", manifest: `{"runtime":"go","vm":true}`, limit: 2 * gib},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLaunchFixture(t)
+			r, c := f.runner(), f.comp(t, tc.manifest)
+			if !tc.noCgroups {
+				r.cgOps = newFakeCgroup(cgroup.Limits{})
+			}
+			r.LimitsFor = func(tile, dep string) cgroup.Limits {
+				if tile != c.Path || dep != util.MainDeployment {
+					t.Errorf("the limit of %s, deployment %s is asked for", tile, dep)
+				}
+				return cgroup.Limits{MemMax: tc.limit}
+			}
+			spec := r.launchSpec(c, f.bin(c), lsDir, lsEnv(tc.env...), sandbox.EgressPolicy{}, "")
+			var told []string
+			for _, e := range spec.Env {
+				if v, ok := strings.CutPrefix(e, "GOMEMLIMIT="); ok {
+					told = append(told, v)
+				}
+			}
+			if got := strings.Join(told, ","); got != tc.told {
+				t.Errorf("GOMEMLIMIT %q, want %q", got, tc.told)
+			}
+		})
 	}
 }

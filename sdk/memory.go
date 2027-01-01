@@ -6,7 +6,6 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -51,9 +50,8 @@ type idleMemory struct {
 // keepSmall begins to keep the program small.
 func keepSmall() {
 	m := &idleMemory{use: useOfMemory, free: debug.FreeOSMemory, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }}
-	f := &followLimit{file: os.Getenv("XBIN_SOCKET") + memLimitFile}
-	f.given, _ = strconv.ParseInt(os.Getenv("GOMEMLIMIT"), 10, 64)
-	f.set = f.given
+	given, _ := strconv.ParseInt(os.Getenv("GOMEMLIMIT"), 10, 64) // (in bytes, as xbind writes it)
+	f := &followLimit{given: given, set: given}
 	afterEach(func() {
 		use := m.use()
 		m.collected(use)
@@ -115,30 +113,30 @@ func useOfMemory() memoryUse {
 // Go backend with GOMEMLIMIT at 80 % of the tile's memory limit. Two things
 // that can't know:
 //
-//   - The limit can be raised while the program runs, whose environment nobody
-//     can change. The new figure is in a file beside its socket.
 //   - With more than 70 % of the limit in use next to nothing is left below
 //     the target. The program would collect all the time, and be a hundred
 //     times slower, to stay away from a limit it is allowed to come near. So
 //     there the target is halfway between what is needed and the limit.
+//   - The limit can be raised while the program runs, whose environment nobody
+//     can change. One that needs more than the limit it knows would have been
+//     ended at that: so it was raised, and a quarter above what is needed is
+//     taken for it.
 type followLimit struct {
-	given int64  // xbind's figure, in bytes; 0: there is none, or it is another's
-	set   int64  // the target now
-	file  string // is there once the limit was raised
+	given int64 // xbind's figure, in bytes; 0: there is none, or it is another's
+	set   int64 // the target now
 }
-
-const memLimitFile = ".memlimit"
 
 // collected is called after each collection.
 func (f *followLimit) collected(needed int64) {
 	if f.given <= 0 {
 		return
 	}
+	needed += needed / 32 // (the collector keeps 3 % below its target)
+	if needed > f.given/4*5 {
+		f.given = needed
+	}
 	target := f.given
 	if needed > f.given/4*3 { // (60 % of the limit: from here on halfway is above 80 %)
-		b, _ := os.ReadFile(f.file)
-		n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-		f.given = max(f.given, n)
 		target = max(f.given, (needed+f.given/4*5)/2)
 	}
 	if target == f.set || debug.SetMemoryLimit(-1) != f.set { // (the second: the program has set its own)

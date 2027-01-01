@@ -2616,6 +2616,7 @@ Env every backend instance gets:
 | `XBIN_GATEWAY`, `XBIN_TOKEN` | how to call other elements / xbin APIs (this generation's credential — dies at swap) |
 | `XBIN_RES_<NAME>` | each granted resource ([resources.md](/docs/resources.md)) |
 | `GOMAXPROCS` | only for a Go backend on a server with more than 16 processors: `16` (*Small by default*, below) |
+| `GOMEMLIMIT` | only for a Go backend with a memory limit: 80 % of it, in bytes (*Small by default*, below) |
 
 Nothing else of xbind's own environment reaches a sandboxed backend: it gets
 the rootfs `PATH` and only the locale (`LANG`, `LC_*`), `TZ` and proxy
@@ -2625,8 +2626,8 @@ xbind's environment.
 
 **Small by default.** There is a backend for each tile, and one for each person
 of a tile that keeps people apart, so a sandboxed one starts such that it holds
-little memory. Your code can change both, for itself and for the programs it
-starts:
+little memory. Your code can change all of it, for itself and for the programs
+it starts:
 
 - **No huge pages unless it asks for them.** Where a system gives them to
   everybody, a program takes 2 MB of memory where it writes a few bytes. One
@@ -2640,6 +2641,17 @@ starts:
   on a larger server a Go backend starts with `GOMAXPROCS=16`. One that
   computes on all of them calls `runtime.GOMAXPROCS(runtime.NumCPU())` first
   thing in `main`.
+- **Go collects its garbage before it reaches the tile's memory limit.** By
+  itself it lets memory double first, so a backend with more than half of its
+  limit in use was ended for garbage. It starts with `GOMEMLIMIT` at 80 % of the
+  limit. The rest is for what Go doesn't count: programs you start, memory you
+  map. With `xbin.Serve` a backend that needs more than that gets more room, up
+  to close to the limit. To set a target of your own call
+  `debug.SetMemoryLimit`; xbin leaves that alone.
+- **An idle Go backend gives its memory back.** With `xbin.Serve`, one that has
+  worked and then allocates next to nothing for ten seconds collects once and
+  returns what is free to the system. It costs about 0.3 ms of a processor for
+  each MB in use, and nothing while it goes on being idle.
 
 A backend in a VM and a tile with containers (`cap:containers`) or a GPU start
 with what the system gives, as terminals, tile sandboxes and builds do.
