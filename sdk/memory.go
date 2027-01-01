@@ -27,9 +27,18 @@ import (
 // leads to the next look. Idle, it has one in two minutes, Go's own.
 
 // idleFor is how long the program has allocated next to nothing before it is
-// taken for idle. Collecting takes 0.3 ms of a processor for each MB in use,
-// and taking the memory again 0.2 ms: at most once in so long that is little.
+// taken for idle.
 const idleFor = 10 * time.Second
+
+// rest is how long a program that held so many bytes isn't made to give memory
+// back again. One that works for a moment every 15 seconds is idle each time
+// by idleFor, and what it gave back it takes again. Collecting takes 0.3 ms of
+// a processor for each MB in use, and taking a MB again 0.2 ms: so this is a
+// thousandth of a processor, up to 1.2 GB. Above that it is the five minutes
+// in which Go gives memory back by itself.
+func rest(held uint64) time.Duration {
+	return min(time.Duration(held>>20)*time.Second/4, 5*time.Minute)
+}
 
 // much is what counts as work, in bytes allocated, for a program that has live
 // in use: a quarter of it. At less than that in idleFor what is given back
@@ -37,21 +46,24 @@ const idleFor = 10 * time.Second
 func much(live uint64) uint64 { return max(1<<20, live/4) }
 
 // idleMemory gives back what an idle program holds and doesn't need: once
-// after it has worked.
+// after it has worked, and not again before it has rested.
 type idleMemory struct {
 	use   func() memoryUse
 	free  func()                      // collects, and gives back all that is free
 	after func(time.Duration, func()) // time.AfterFunc
+	now   func() time.Time
 
 	mu    sync.Mutex
 	due   bool   // look is going to be called
 	seen  uint64 // what was allocated when that was decided
 	freed uint64 // and when memory was last given back
+
+	rested time.Time // memory isn't given back again before this
 }
 
 // keepSmall begins to keep the program small.
 func keepSmall() {
-	m := &idleMemory{use: useOfMemory, free: debug.FreeOSMemory, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }}
+	m := &idleMemory{use: useOfMemory, free: debug.FreeOSMemory, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }, now: time.Now}
 	f := followTheLimit()
 	afterEach(func() {
 		use := m.use()
@@ -76,7 +88,7 @@ func (m *idleMemory) collected(use memoryUse) {
 		return
 	}
 	m.due, m.seen = true, use.allocated
-	m.after(idleFor, m.look)
+	m.after(max(idleFor, m.rested.Sub(m.now())), m.look)
 }
 
 // look gives memory back if the program has been idle since this was decided.
@@ -90,7 +102,7 @@ func (m *idleMemory) look() {
 		m.mu.Unlock()
 		return
 	}
-	m.due, m.freed = false, use.allocated
+	m.due, m.freed, m.rested = false, use.allocated, m.now().Add(rest(use.held))
 	m.mu.Unlock()
 	m.free()
 }
@@ -98,7 +110,8 @@ func (m *idleMemory) look() {
 // memoryUse is what the runtime says, in bytes.
 type memoryUse struct {
 	live      uint64 // the program's things in use, at the last collection
-	needed    uint64 // all that Go holds but for garbage and what is free
+	held      uint64 // all that Go holds
+	needed    uint64 // that, but for garbage and what is free
 	allocated uint64 // all there ever was of the program's things
 }
 
@@ -107,7 +120,8 @@ func useOfMemory() memoryUse {
 		{Name: "/memory/classes/heap/released:bytes"}, {Name: "/memory/classes/heap/free:bytes"}, {Name: "/memory/classes/heap/objects:bytes"}}
 	metrics.Read(s)
 	n := func(i int) uint64 { return s[i].Value.Uint64() }
-	return memoryUse{live: n(0), needed: n(2) - n(3) - n(4) - n(5) + n(0), allocated: n(1)}
+	held := n(2) - n(3)
+	return memoryUse{live: n(0), held: held, needed: held - n(4) - n(5) + n(0), allocated: n(1)}
 }
 
 // followLimit keeps the collector's target (debug.SetMemoryLimit) where it is

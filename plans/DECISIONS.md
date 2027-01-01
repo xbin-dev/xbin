@@ -3082,5 +3082,7 @@ here: cut from the old end, never reword.
   - **A limit that is raised while the program runs** can't reach its environment. The SDK takes it from the program's own size: one that needs more than the limit it knows would have been ended at it. Against: a file beside the socket (the first draft): xbind would
     write where the tile can put a link, for a case that the next start mends by itself.
   - **Idle is told by what is allocated, not by requests.** A job allocates without a request, and a page that asks every two seconds, or an open stream, hardly does. Each collection leads to the next look; no timer wakes an idle process (measured: none of its own in
-    minutes). Ten seconds, and a quarter of what is in use as the mark of work, so that giving back and taking again stays below a thousandth of a processor. Against: the limit alone, which changes nothing for an idle program.
+    minutes). Ten seconds, and a quarter of what is in use as the mark of work. Against: the limit alone, which changes nothing for an idle program.
+  - **Not again before it has rested**: 0.25 s for each MB it held, five minutes at most, so that giving back and taking again stays near a thousandth of a processor. By ten seconds alone a program that works for a moment every 12 to 15 s is idle each time. Measured against the SDK of before:
+    400 MB for a moment took twice as long and 2.2 % of a processor instead of 1.0; with 1 GB in use 1.5 times as long and 12.4 % instead of 8.0, with 4 GB 40 % instead of 29. With the rest 5.0 % instead of 4.7 at 1 GB (another run, on a quieter machine).
   - **Not for VMs, containers and GPU tiles**, which aren't made small anywhere (D446), nor where nothing enforces a limit.

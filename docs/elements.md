@@ -2652,7 +2652,9 @@ it starts:
 - **An idle Go backend gives its memory back.** With `xbin.Serve`, one that has
   worked and then allocates next to nothing for ten seconds collects once and
   returns what is free to the system. It costs about 0.3 ms of a processor for
-  each MB in use, and nothing while it goes on being idle.
+  each MB in use, and nothing while it goes on being idle. One that works for a
+  moment again and again does it less often the more it holds: with 400 MB every
+  two minutes, and at the least every five.
 
 A backend in a VM and a tile with containers (`cap:containers`) or a GPU start
 with what the system gives, as terminals, tile sandboxes and builds do.

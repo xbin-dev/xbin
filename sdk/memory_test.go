@@ -19,7 +19,7 @@ func TestIdleGivesMemoryBackOnce(t *testing.T) {
 			t.Fatalf("looks in %v, one is due: %v", d, due != nil)
 		}
 		due = f
-	}}
+	}, now: time.Now}
 	works := func(mb uint64) { use.allocated += mb << 20 }
 	collected := func() { m.collected(use) }
 	look := func() { f := due; due = nil; f() }
@@ -47,6 +47,45 @@ func TestIdleGivesMemoryBackOnce(t *testing.T) {
 	collected()
 	if look(); freed != 2 {
 		t.Fatalf("idle after more work: given back %d times", freed)
+	}
+}
+
+// A program that works for a moment every 15 seconds isn't made to take its
+// memory again each time, and gives it back once that is over.
+func TestMomentsOfWorkDontGiveBackEachTime(t *testing.T) {
+	for _, tc := range []struct{ heldMB, most, least int }{
+		{20, 240, 240}, // little costs little: after each of them
+		{420, 34, 20},
+		{2000, 12, 10}, // every five minutes
+		{9000, 12, 10},
+	} {
+		now := time.Unix(0, 0)
+		use := memoryUse{live: 4 << 20, held: uint64(tc.heldMB) << 20}
+		var at time.Time
+		var due func()
+		freed := 0
+		m := &idleMemory{use: func() memoryUse { return use }, free: func() { freed++ }, now: func() time.Time { return now },
+			after: func(d time.Duration, f func()) { at, due = now.Add(d), f }}
+		until := func(end time.Time) {
+			for due != nil && !at.After(end) {
+				f := due
+				now, due = at, nil
+				f()
+			}
+			now = end
+		}
+		for range 240 { // an hour
+			use.allocated += 200 << 20
+			m.collected(use)
+			until(now.Add(15 * time.Second))
+		}
+		if freed < tc.least || freed > tc.most {
+			t.Errorf("%d MB held: given back %d times in an hour, want %d to %d", tc.heldMB, freed, tc.least, tc.most)
+		}
+		was, waits := freed, due != nil
+		if until(now.Add(5 * time.Minute)); waits != (freed == was+1) || due != nil {
+			t.Errorf("%d MB held: the work is over, and it was given back %d times after it (one was due: %v)", tc.heldMB, freed-was, waits)
+		}
 	}
 }
 
