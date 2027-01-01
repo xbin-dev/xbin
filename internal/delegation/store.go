@@ -218,6 +218,12 @@ type Workspace struct {
 	ContextBudget int       `json:"contextBudget,omitempty"`
 	BudgetBy      string    `json:"budgetBy,omitempty"`
 	BudgetAt      time.Time `json:"budgetAt,omitempty"`
+	// PlanPassword: a person who applies admin changes their agent proposed
+	// has signed in within ten minutes, or types their password (D470). Off
+	// until an admin turns it on. PlanPasswordBy and PlanPasswordAt: who, when.
+	PlanPassword   bool      `json:"planPassword,omitempty"`
+	PlanPasswordBy string    `json:"planPasswordBy,omitempty"`
+	PlanPasswordAt time.Time `json:"planPasswordAt,omitempty"`
 }
 
 // Workspace reads the switch: off when it was never set or can't be read.
@@ -246,6 +252,21 @@ func (s *Store) SetWorkspace(enabled bool, by string) (Workspace, error) {
 		w = Workspace{} // unreadable: what the admin now sets replaces it
 	}
 	w.Enabled, w.By, w.At = enabled, by, s.now().UTC().Truncate(time.Second)
+	return w, save(&s.ws, filepath.Join(s.dir, "workspace.json"), w)
+}
+
+// SetPlanPassword writes whether admin changes ask for the password.
+func (s *Store) SetPlanPassword(on bool, by string) (Workspace, error) {
+	if s == nil {
+		return Workspace{}, ErrNoStore
+	}
+	s.wsMu.Lock()
+	defer s.wsMu.Unlock()
+	w, err := load(&s.ws, filepath.Join(s.dir, "workspace.json"))
+	if err != nil {
+		w = Workspace{}
+	}
+	w.PlanPassword, w.PlanPasswordBy, w.PlanPasswordAt = on, by, s.now().UTC().Truncate(time.Second)
 	return w, save(&s.ws, filepath.Join(s.dir, "workspace.json"), w)
 }
 

@@ -57,6 +57,11 @@ func changeSetWorldWith(t *testing.T, noAuth, dev bool) *csWorld {
 	if _, err := store.SetWorkspace(true, "test"); err != nil {
 		t.Fatal(err)
 	}
+	// admin changes ask for the password, which is off by itself: what it is
+	// like then is TestAdminChangesAskForNoPassword's
+	if _, err := store.SetPlanPassword(true, "test"); err != nil {
+		t.Fatal(err)
+	}
 	for _, u := range []string{"alice", "bob"} {
 		a.RegisterInstancePartition("d-"+u, "apps/q", "", util.UserPartition(u), "uid-"+u)
 		h, err := store.NewAgentSession(u, "apps/q", nil, "local/test")

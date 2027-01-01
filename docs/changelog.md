@@ -20,6 +20,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   upgrade; there is nothing to change. A tile that sets its own target keeps it. One that serves without `xbin.Serve` and
   needs more than 80 % of its limit for good collects all the time now: raise its limit, or call `debug.SetMemoryLimit`.
 
+- **Applying what your workspace agent proposed asks for no password any more** ([workspace-agent.md](workspace-agent.md)).
+  A plan with an admin's line, a request from somebody else, and a plan that deletes a tile asked for a sign-in of the last ten
+  minutes, or the password. The same change made by hand never did. Your ticks and Apply are enough now; warned lines still
+  start unticked, and a deletion is still confirmed line by line. An admin who wants the password asked for turns that on:
+  **Admin changes an agent proposes** on the agent's card on `/xbin/system`, or `PUT /api/xbin/delegate/workspace
+  {"planPassword": true}`, from their own session. Adding a device asks as before. The app needs no update.
+
 - **The base image of a release has every tool it should, or there is no release.** A step of its build that couldn't
   download something was passed over, and only the build's log said so. Operators who build the image themselves: as before,
   what can't be had is left out and named at the end; `XBIN_ROOTFS_BEST_EFFORT=0` has the build end there instead.

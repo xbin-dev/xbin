@@ -36,7 +36,7 @@ export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.
  * and the person is none; 'decided' it has a result already (applied
  * before, or sent to an admin); 'unknown' a kind this chrome doesn't know.
  * An admin's line of an admin's own plan is 'ok': their tick and their
- * Apply (on a recent sign-in, xbind's rule) are the consent for that line.
+ * Apply are the consent for that line.
  */
 export function lineState(item) {
   if (!knownKind(item.kind)) return 'unknown';
@@ -74,7 +74,7 @@ export function canTick(cs, ticks, item) {
  * (binding.set, binding.remove — ADMIN_TICKED): ticking a grant, a share, a
  * limit, an access or a builtin's update is how an admin consents to it,
  * while a binding without a warning is what the plan is for and starts
- * ticked like any line — Apply's recent sign-in is the consent (D279: the
+ * ticked like any line — the tick and Apply are the consent (D279: the
  * least manual interaction). (A request from another person is all admin
  * lines, and an admin opened it to apply them: those start as any line does.) A
  * start line that names the person's saved sign-in starts ticked like any

@@ -24,9 +24,8 @@ package broker
 //     to provide it);
 //   - its person can apply it themselves: it is personal (they own both
 //     tiles), or it takes an admin's rights and they are an admin who can
-//     use them (mayApplyAdmin; the line is then admin, applied with a
-//     recent sign-in and checked again, with their rights then, when it
-//     applies). The LLM connector is never bound ahead.
+//     use them (mayApplyAdmin; the line is then admin, and checked again,
+//     with their rights then, when it applies). The LLM connector is never bound ahead.
 //
 // The approved role stays the binding's limit (cappedRole, BindingCaps), as
 // a provide wait's does: a provider that later declares a wider role grants

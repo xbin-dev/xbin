@@ -200,7 +200,7 @@ class AgentStore {
   /**
    * apply(id, items, password?) → {ok, set} | {ok: false, stepUp: 'password' |
    * 'signin'} | {ok: false, error}: approve the ticked items of a change
-   * set. xbind asks for a recent sign-in first when it has none.
+   * set. xbind asks for a recent sign-in first where the workspace wants one.
    */
   async apply(id, items, password = '', ticks = {}, picks = {}, confirm = {}) { // ticks {signin, trust, seen}: the start lines whose sign-in goes in (D230, D268), and what each showed
     const signin = ticks.signin || [], trust = ticks.trust || [], seen = ticks.seen || {};

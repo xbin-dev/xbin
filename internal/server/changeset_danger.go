@@ -143,7 +143,7 @@ func dangerForAgent(it delegation.ChangeItem) delegation.ChangeItem {
 // dangerApprove holds an approve of the chosen lines of cs (and the
 // person's confirm of each) to the rules of lines that disable or delete a
 // tile (the file comment). danger: a chosen line is one — the approve then
-// takes a recent sign-in, whatever else it holds. ok false: the refusal is
+// takes the step-up where the workspace asks for it, whatever else it holds. ok false: the refusal is
 // written, nothing was applied, and the set waits as it was — or, when a
 // line's facts moved, as xbind describes that line now.
 func (s *Server) dangerApprove(w http.ResponseWriter, a delegateActor, cs delegation.ChangeSet, chosen []int, confirm map[int]string, knows []string) (danger, ok bool) {

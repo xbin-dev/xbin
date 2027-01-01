@@ -167,6 +167,20 @@ async function systemPage(browser) {
         await shotEl(A.page, 'bx-system-page bx-wsagent-policy', `systempage-budget-${THEME}`);
         const bback = await A.ctx.request.put(`${URL}/api/xbin/delegate/workspace`, { data: { contextBudget: null } });
         check(bback.status() === 200 && !('contextBudget' in (await bback.json())), `${P}: the budget back to the default (${bback.status()})`);
+        // the password before an agent's admin changes (D470): off by itself, on and off again with Save
+        const pw = pol.locator('input[data-field=password]');
+        const setPw = async (on) => {
+          await pw.setChecked(on);
+          const [put] = await Promise.all([A.page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/delegate/workspace')), pol.locator('button[data-save]').click()]);
+          return [put.request().postData(), (await put.json()).planPassword];
+        };
+        check(!(await pw.isChecked()), `${P}: applying an agent's admin changes asks for no password by itself`);
+        const on = await setPw(true);
+        check(on[0] === '{"planPassword":true}' && on[1] === true, `${P}: an admin has it ask for the password (${on})`);
+        await shotEl(A.page, 'bx-system-page bx-wsagent-policy', `systempage-planpassword-${THEME}`);
+        await until(async () => pw.isChecked(), 'the tick after Save');
+        const off = await setPw(false);
+        check(off[0] === '{"planPassword":false}' && off[1] === false, `${P}: …and not any more (${off})`);
         await pol.evaluate((el) => el.testApi().reload());
         await outsideServers(A, pol, P, check);
         // the host's file (XBIN_LLM_CONFIG's workspaceAgent key) caps the web: a ceiling the admin may narrow, said on the card

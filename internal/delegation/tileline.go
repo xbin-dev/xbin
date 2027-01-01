@@ -5,8 +5,8 @@ package delegation
 // plans/tile-delete.md). A person's workspace agent never disables or
 // deletes anything: it may PROPOSE either as a plan's line, which is words
 // until the person approves that line, on xbin's own full review, typing
-// the tile's path (a delete) or confirming it explicitly (a disable), after
-// a recent sign-in. xbind then makes the act AS THAT PERSON, through the
+// the tile's path (a delete) or confirming it explicitly (a disable).
+// xbind then makes the act AS THAT PERSON, through the
 // route their own click makes it through (POST /lifecycle, POST
 // /tiles/delete): the checks of who may are the route's. Such a line is
 // never preticked, never covered by a standing approval or anything that

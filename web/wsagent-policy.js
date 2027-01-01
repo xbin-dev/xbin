@@ -14,7 +14,8 @@
  * sends it whole, its secrets only where one was typed. The card also
  * holds the agent's context budget (D246: contextBudget; budgetWords) — how
  * much of a conversation an agent sends its model again with each call,
- * never a spend limit.
+ * never a spend limit — and whether admin changes an agent proposed ask for
+ * the password before they are applied (D470: planPassword, off by itself).
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/wsagent-mcp-servers.js';
@@ -101,7 +102,7 @@ export class BxWsagentPolicy extends LitElement {
     this._v = r.body;
     const w = r.body.web || {}, m = r.body.mcp || {};
     this._draft = { web: w.mode || 'off', allow: (w.allow || []).join('\n'), deny: (w.deny || []).join('\n'), mcp: m.mode || 'off',
-      budget: r.body.contextBudget ? String(r.body.contextBudget) : '' };
+      budget: r.body.contextBudget ? String(r.body.contextBudget) : '', password: !!r.body.planPassword };
     this._was = { ...this._draft };
   }
 
@@ -120,6 +121,7 @@ export class BxWsagentPolicy extends LitElement {
       const t = String(d.budget || '').replace(/[\s,_]/g, '');
       body.contextBudget = t ? Number(t) : null;
     }
+    if (d.password !== was.password) body.planPassword = d.password; // admin changes ask for the password (D470)
     return body;
   }
 
@@ -196,6 +198,9 @@ export class BxWsagentPolicy extends LitElement {
       </fieldset>
       <div class="small muted" data-in-force>${w.web} ${w.mcp}</div>
       ${this._budget()}
+      <h3>Admin changes an agent proposes</h3>
+      <label><input type="checkbox" data-field="password" .checked=${this._draft.password}
+        @change=${(e) => { this._draft = { ...this._draft, password: e.target.checked }; this._saved = false; }}><span>Ask for the password before they are applied</span></label>
       ${this._err ? html`<div class="banner" role="alert">${this._err}</div>` : nothing}
       <div class="row"><button data-save ?disabled=${locked || this._busy} @click=${() => this._save()}>Save</button>${this._saved ? html`<span class="small ok" role="status">Saved</span>` : nothing}</div>`;
   }

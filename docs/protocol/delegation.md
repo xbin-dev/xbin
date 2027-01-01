@@ -1281,8 +1281,8 @@ PUT    /delegate/state          the person, or their agent's page —
                                  workspace or org admin turns adminChanges
                                  on (403)
 GET    /delegate/workspace      admin. {enabled, by?, at?, agent?, who?,
-                                 web, mcp, contextBudget?, policy, budget,
-                                 locks?}: off until
+                                 web, mcp, contextBudget?, planPassword,
+                                 policy, budget, locks?}: off until
                                  an admin turns it on; who as in the
                                  state; web {mode, allow, deny, search}
                                  and mcp {mode, servers} the admin's own
@@ -1310,7 +1310,11 @@ GET    /delegate/workspace      admin. {enabled, by?, at?, agent?, who?,
                                  switch; a ceiling: §Web and MCP)
 PUT    /delegate/workspace      admin. {enabled?, who?, contextBudget?:
                                  32000…10000000 | null (the default
-                                 again), web?: {mode?:
+                                 again), planPassword?: bool (admin changes
+                                 an agent proposed ask for a recent sign-in
+                                 or the password before they are applied;
+                                 off by itself; only an admin's own
+                                 session sets it, 403 otherwise), web?: {mode?:
                                  "off" | "read", allow?, deny?, search?},
                                  mcp?: {mode?: "off" | "tiles" |
                                  "listed", servers?: [...]}}, at least
@@ -2476,10 +2480,13 @@ POST   /delegate/changesets/<id>/approve
                                  item's result. items is required and
                                  not empty: no body, null and [] apply
                                  nothing (400; the set stays proposed).
-                                 Needs a sign-in under 10
-                                 minutes old, or the password in the body:
-                                 403 {error, stepUp: "password" | "signin"}
-                                 otherwise, as for adding a device. 409
+                                 Where the workspace's planPassword is on
+                                 an admin's line, another person's request
+                                 and a tile's disabling or deletion need a
+                                 sign-in under 10 minutes old, or the
+                                 password in the body: 403 {error,
+                                 stepUp: "password" | "signin"} otherwise,
+                                 as for adding a device. 409
                                  {refusal} while the agent is stopped
                                  (§The switches); nothing is applied
 POST   /delegate/changesets/<id>/reject
@@ -2720,7 +2727,7 @@ being written for more than 30 s answers 503.
   other key (400); an id that is no builtin, and a system component's
   path ("it is updated with xbin itself"), are no line at all (400).
 - **Always an admin's line**, never personal: for a workspace admin it
-  starts unticked and applies on their tick and a recent sign-in; for
+  starts unticked and applies on their tick; for
   anyone else — an org admin too — it is `needsAdmin`, with Ask an admin.
   It never waits and is never deferred. Like every line it is no request,
   so no standing approval or ticket covers it, and the agent's own `POST
@@ -3025,8 +3032,9 @@ and its items carry, beside a change set's:
   it is one the person could do with their own hands and no admin: a
   creation their own rule allows, a binding between tiles they own
   (never `xbin:llm` or a named set), a tile agent's start. An approval
-  whose chosen lines are all personal needs no recent sign-in. One that
-  holds an `admin` line needs the step-up and nothing else: an admin who
+  whose chosen lines are all personal never asks for the password. One that
+  holds an `admin` line does where the workspace's `planPassword` is on
+  (`PUT /delegate/workspace`; off by itself), and needs nothing else: an admin who
   leaves that line ticked and applies it has consented to that line of
   that plan. On xbin's review an admin's `binding.set` or `binding.remove`
   without a warning starts ticked, like any line (D279: one review, one
@@ -3043,9 +3051,7 @@ and its items carry, beside a change set's:
   chosen (`400`). `…/ask` sends such lines, once the lines they need are
   applied, to every workspace admin as a change set `from` that person
   (`askOf`, `askId`; each item's `of` is its number in the asker's set),
-  described as that admin would apply it. An admin applies it with a
-  recent sign-in or rejects
-  it; the first to decide ends the others' copies (`withdrawn`,
+  described as that admin would apply it. An admin applies it or rejects it; the first to decide ends the others' copies (`withdrawn`,
   `decidedBy`) and the results come back to the asker's lines. Only the
   admin's own session reads a set that is `from` someone. At most 3 of a
   person's requests wait. The asker takes a request back with `…/ask
@@ -3261,8 +3267,7 @@ binding its person can apply themselves waits (below).
   themselves: a **personal** binding (between their own tiles), or one
   that takes an **admin's rights** for a person who has them — a
   workspace admin, an org admin (whose allowance the handler judges when
-  it applies). Such a line is `admin` and waiting: approved, like any
-  admin line, with a recent sign-in at Apply, and its `effects` add, after
+  it applies). Such a line is `admin` and waiting: approved like any admin line, and its `effects` add, after
   how long it waits, "it is applied as you, with an admin's rights, only
   if you still have them then". (A tile an admin makes by hand is the
   workspace's, so their agent's tile bound to it is an admin's line: under
@@ -3478,7 +3483,7 @@ workspace admin.
   one, and `…/approve` takes no `via`. An approve that chooses one must
   carry, in `confirm`, its tile's path exactly (`409 {error, confirm:
   {"<n>": "<tile>"}}` otherwise, nothing applied — approve-all included);
-  always needs the step-up, whatever else it holds; and — while the set
+  asks for the password where `planPassword` is on, whatever else it holds; and — while the set
   holds any such line not decided, whatever is chosen of it — must name
   its kind in `knows` (`409 {error, kinds}`: an older app shows it as a
   kind it doesn't know, and would apply the rest past it). A `confirm`
@@ -3998,7 +4003,7 @@ drive), its message naming `/xbin/agent`, its `dismiss`
 shell that has the chip leaves alerts of this kind out.
 
 **Developing an agent.** On an xbind started with `--dev` or `--no-auth`,
-approving a change set needs no recent sign-in. Under `--no-auth`, where
+approving a change set never asks for the password. Under `--no-auth`, where
 nobody signs in, the implicit owner answers as the person on every route of
 this page — for the person `?user=<id>` names (default `owner`) — and
 approved changes are applied as the owner. Neither applies to any other

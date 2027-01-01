@@ -122,7 +122,7 @@ func (s *Server) setAgentWho(p auth.Principal, who string) (code int, msg string
 // switch, and who was given an agent.
 func (s *Server) delegateWorkspaceView(p auth.Principal) map[string]any {
 	ws := s.Delegation.Workspace()
-	out := map[string]any{"enabled": ws.Enabled, "by": ws.By, "at": ws.At}
+	out := map[string]any{"enabled": ws.Enabled, "by": ws.By, "at": ws.At, "planPassword": ws.PlanPassword}
 	if l := s.agentLocks(); l != nil {
 		out["locks"] = l // the host's file sets these (agenthost.go)
 	}

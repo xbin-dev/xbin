@@ -809,7 +809,7 @@ func (s *Server) apiChangeSetAsk(w http.ResponseWriter, r *http.Request) {
 	ask, sent := util.RandomToken(12), 0
 	for _, adm := range admins {
 		// as this admin would apply them, now — and still held to what the asker's agent may touch
-		// (no line of a request waits: an admin's approval, given with a recent sign-in, applies now or not at all)
+		// (no line of a request waits: an admin's approval applies now or not at all)
 		items, err := s.describePlan(adm, agent, ops, whys)
 		if err != nil {
 			continue

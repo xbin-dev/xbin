@@ -11,8 +11,8 @@ package server
 //
 // The PERSON whose agent proposed the set — nobody else, and never through
 // the agent, its page, a tile, view-as or the root token — approves all,
-// some or none, after a recent sign-in (the step-up device enrolment
-// uses). xbind then applies the approved operations in order, as that
+// some or none (after the step-up that device enrolment uses, where the
+// workspace asks for it: planPassword). xbind then applies the approved operations in order, as that
 // person, through the handlers everyone uses (handleAPI: the same checks,
 // restarts, events and audit line as if they had clicked). An operation
 // whose state changed since the person saw it is stale and not applied; on
@@ -335,9 +335,9 @@ func (s *Server) apiChangeSetReject(w http.ResponseWriter, r *http.Request) {
 
 // apiChangeSetApprove — POST /delegate/changesets/{id}/approve {items?:
 // [n, …], password?}: the person whose agent proposed the set, in their
-// own session, app or device — with a sign-in under 10 minutes old, or
-// their password in the body (403 {stepUp} otherwise, as for adding a
-// device). items names the operations to apply (absent: every one that
+// own session, app or device. Where the workspace asks for it (planPassword,
+// D470) admin changes need a sign-in under 10 minutes old, or their password
+// in the body (403 {stepUp} otherwise, as for adding a device). items names the operations to apply (absent: every one that
 // isn't blocked); the rest are left out. xbind applies them in order as
 // the person, through the handlers everyone uses. → the set, each
 // operation with its result: applied | failed (error) | stale | skipped |
@@ -450,16 +450,16 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// a line that disables or deletes a tile: confirmed one by one, on a client
-	// that draws it, by the person on their own plan, as described now — and
-	// always on a recent sign-in (D353; changeset_danger.go)
+	// that draws it, by the person on their own plan, as described now (D353;
+	// changeset_danger.go)
 	danger, ok := s.dangerApprove(w, a, cs, chosen, body.Confirm, body.Knows)
 	if !ok {
 		return
 	}
 	// a plan: what was chosen must be the person's to apply, with the lines
-	// it needs; only an admin's line takes the step-up (plan.go). An admin
-	// who ticks an admin's line and applies it, on a recent sign-in, has
-	// consented to that line of that plan: the standing opt-in
+	// it needs; only an admin's line may take the step-up (plan.go). An admin
+	// who ticks an admin's line and applies it has consented to that line of
+	// that plan: the standing opt-in
 	// (adminChanges) is what lets the agent READ admin state and propose
 	// admin-only change sets, and is not asked for here — without it the
 	// agent proposed the line blind and learns of it only whether it was
@@ -487,7 +487,9 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 		}
 		stepUp = admin || cs.From != "" || danger
 	}
-	// the step-up — except under --dev / --no-auth, where an agent is being
+	// the step-up, where the workspace asks for it: by itself the person's own
+	// tick and Apply are enough, as they are where they make the same change by
+	// hand (D470). Never under --dev / --no-auth, where an agent is being
 	// developed and (--no-auth) nobody signs in at all
 	switch {
 	case !stepUp:
@@ -495,6 +497,7 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 	case a.p.User == nil || s.Auth.Users == nil:
 		WriteError(w, http.StatusForbidden, "admin changes are approved by a person with an account", delegationDocs)
 		return
+	case !s.Delegation.Workspace().PlanPassword:
 	case !s.stepUp(w, r, a.p, body.Password,
 		fmt.Sprintf("approving admin changes needs a recent sign-in — sign in again, then approve within %d minutes", int(auth.EnrollFreshLogin/time.Minute)),
 		"confirm your password to approve admin changes"):

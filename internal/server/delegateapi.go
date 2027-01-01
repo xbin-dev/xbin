@@ -359,18 +359,29 @@ func (s *Server) apiDelegateWorkspacePut(w http.ResponseWriter, r *http.Request)
 		MCP     *mcpWorkspaceIn `json:"mcp"` // mode, and the outside servers (mcpextpolicy.go, D240)
 		// how much of a conversation an agent keeps: tokens, null the default (D246, delegatebudget.go)
 		ContextBudget json.RawMessage `json:"contextBudget"`
+		PlanPassword  *bool           `json:"planPassword"` // admin changes ask for the password (D470)
 	}
-	if err := DecodeJSON(r, &body); err != nil || body.Enabled == nil && body.Who == nil && body.Web == nil && body.MCP == nil && body.ContextBudget == nil {
-		WriteError(w, http.StatusBadRequest, `need {enabled?: bool, who?: "everyone" | "me" | "chosen", web?: {mode?, allow?, deny?, search?}, mcp?: {mode?, servers?}, contextBudget?: tokens | null} with at least one key`, delegationDocs)
+	if err := DecodeJSON(r, &body); err != nil || body.Enabled == nil && body.Who == nil && body.Web == nil && body.MCP == nil && body.ContextBudget == nil && body.PlanPassword == nil {
+		WriteError(w, http.StatusBadRequest, `need {enabled?: bool, who?: "everyone" | "me" | "chosen", web?: {mode?, allow?, deny?, search?}, mcp?: {mode?, servers?}, contextBudget?: tokens | null, planPassword?: bool} with at least one key`, delegationDocs)
+		return
+	}
+	if body.PlanPassword != nil && !s.personAdmin(r) { // it is there against what acts in an admin's name
+		WriteError(w, http.StatusForbidden, "whether admin changes ask for the password is set by an admin in their own session", delegationDocs)
 		return
 	}
 	defer s.hostAgentHold()()                        // the host's check and this write under one lock (agenthost.go)
 	if s.hostAgentWrite(w, body.Enabled, body.Who) { // the host's file sets it
 		return
 	}
-	if body.Web != nil || body.MCP != nil || body.ContextBudget != nil { // before the switch, so a refusal changes nothing
-		if !s.netWorkspacePut(w, p, body.Web, body.MCP, body.ContextBudget) {
+	if body.Web != nil || body.MCP != nil || body.ContextBudget != nil || body.PlanPassword != nil { // before the switch, so a refusal changes nothing
+		if (body.Web != nil || body.MCP != nil || body.ContextBudget != nil) && !s.netWorkspacePut(w, p, body.Web, body.MCP, body.ContextBudget) {
 			return
+		}
+		if body.PlanPassword != nil {
+			if _, err := s.Delegation.SetPlanPassword(*body.PlanPassword, p.From()); err != nil {
+				WriteError(w, http.StatusInternalServerError, "the setting can't be written", delegationDocs)
+				return
+			}
 		}
 		if body.Enabled == nil && body.Who == nil {
 			WriteJSON(w, http.StatusOK, s.delegateWorkspaceView(p))

@@ -47,7 +47,7 @@ package server
 //
 // Its person applies it themselves: a personal line, or (D279 as amended)
 // an admin's line of an admin who can apply it with their own rights —
-// approved with a recent sign-in like any admin line, and applied only if
+// approved like any admin line, and applied only if
 // they still have those rights when it binds. A line approved as personal
 // that has come to need an admin's rights ends; a line of a request to the
 // admins never waits (it applies now or not at all).
@@ -326,7 +326,7 @@ func (s *Server) judgeWait(cs delegation.ChangeSet, i int) bool {
 	case pv.Blocked != "":
 		return end(pv.Blocked)
 	case pv.Admin && !it.Admin:
-		// approved as their own, with no recent sign-in: an admin's rights were never consented to
+		// approved as their own: an admin's rights were never consented to
 		return end("this now takes an admin's rights — it was yours to do when you approved it: nothing was bound")
 	case string(pv.Before) != w.Was:
 		return end(fmt.Sprintf("%s's %s was bound by someone since you approved this: nothing was changed", w.Component, w.Slot))

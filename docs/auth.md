@@ -1111,10 +1111,11 @@ network, no backup destination, no share of a tile that holds such power.
 xbind writes each operation's line and its before/after itself, and says
 in its own words what a binding opens to the internet, the host's ports or
 the network. Only the person whose agent proposed a set approves it — all, some
-or none, in their own session, after a recent sign-in (the step-up device
-enrolment uses) — and xbind applies the approved operations in order as
-that person, through the ordinary handlers. Passwords, devices, SSO, the
-vault, policy rows, ownership and view-as are not operations: they can't be
+or none, in their own session — and xbind applies the approved operations in order as
+that person, through the ordinary handlers. An admin can have such an
+approval ask for a recent sign-in or the password first, as adding a device
+does (`planPassword`, on `/xbin/system`; off by itself: who is signed in can
+make the same changes by hand). Passwords, devices, SSO, the vault, policy rows, ownership and view-as are not operations: they can't be
 in a change set.
 
 **The log.** Every side effect, approval and applied change — and tile
