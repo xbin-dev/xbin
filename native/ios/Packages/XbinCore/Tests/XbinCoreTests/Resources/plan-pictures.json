@@ -6454,12 +6454,13 @@
       "plain": "",
       "label": "agent",
       "facts": [
-       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
-       "Its tiles: apps/crm, apps/orders",
        "Asks you before each edit and command"
       ],
       "marks": [],
-      "more": [],
+      "more": [
+       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+       "Its tiles: apps/crm, apps/orders"
+      ],
       "states": false,
       "said": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
       "risks": []
@@ -11770,12 +11771,13 @@
       "plain": "",
       "label": "agent",
       "facts": [
-       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
-       "Its tiles: apps/crm, apps/orders",
        "Asks you before each edit and command"
       ],
       "marks": [],
-      "more": [],
+      "more": [
+       "What runs is this line's coding agent, model and mode. To run others, ask your agent for a single start's approval, where you pick them, or change your choice for the tile in your preferences.",
+       "Its tiles: apps/crm, apps/orders"
+      ],
       "states": false,
       "said": "Start a tile agent on apps/crm — Codex, in its mode \"default\", which asks before it edits or runs anything",
       "risks": []
