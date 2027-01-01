@@ -132,11 +132,19 @@ RUN printf 'APT::Sandbox::User "root";\n' > /etc/apt/apt.conf.d/00xbin-no-sandbo
 # step below failed silently under its || true for every past build.)
 ENV PATH=/usr/local/go/bin:/usr/local/node/bin:/usr/local/bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
+# The install steps below are best-effort: a registry that doesn't answer must
+# not keep anybody from building the image at home, and the inventory at the end
+# says what is missing. A release is built with BEST_EFFORT=0: a download that
+# fails ends the build there, and the step isn't kept in the cache as done. (The
+# arm64 image of v0.3.112 was built without its browser on a line that dropped
+# out, and every build after it would have taken that step from the cache.)
+ARG BEST_EFFORT=1
+
 # JS package managers every frontend agent reaches for. Via bun, NOT corepack
 # (this node's bundled corepack has stale signing keys and rejects current
 # pnpm/yarn — and its shims would hit the same failure on first use). bun add
 # when bun runs here, else npm (see the bun verify above).
-RUN bun add -g pnpm yarn || npm install -g pnpm yarn || true
+RUN bun add -g pnpm yarn || npm install -g pnpm yarn || [ "$BEST_EFFORT" = 1 ]
 
 # Agent CLIs — so an opened terminal is AI-assisted with zero setup (RT-4).
 # ONE TOOL PER STEP: a single shared npm invocation was a transaction — when
@@ -150,9 +158,9 @@ RUN bun add -g pnpm yarn || npm install -g pnpm yarn || true
 # 2.1.207 across a month of releases. Bumping an ARG both updates the tool
 # and busts the cache; updating the base image = bump → release.
 ARG CLAUDE_CODE_VERSION=2.1.347
-RUN bun add -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} || npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} || true
+RUN bun add -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} || npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} || [ "$BEST_EFFORT" = 1 ]
 ARG CODEX_VERSION=0.177.4
-RUN bun add -g @openai/codex@${CODEX_VERSION} || npm install -g @openai/codex@${CODEX_VERSION} || true
+RUN bun add -g @openai/codex@${CODEX_VERSION} || npm install -g @openai/codex@${CODEX_VERSION} || [ "$BEST_EFFORT" = 1 ]
 
 # ACP adapters — what an AGENT SESSION drives over the Agent Client Protocol
 # (D74): claude-agent-acp wraps the Claude Agent SDK (node ≥ 22, bundles its
@@ -160,11 +168,11 @@ RUN bun add -g @openai/codex@${CODEX_VERSION} || npm install -g @openai/codex@${
 # codex), gemini speaks ACP natively (`gemini --acp`), and so does opencode
 # (`opencode acp`, above). Same one-tool-per-step, pinned, best-effort rule.
 ARG CLAUDE_ACP_VERSION=0.117.1
-RUN bun add -g @agentclientprotocol/claude-agent-acp@${CLAUDE_ACP_VERSION} || npm install -g @agentclientprotocol/claude-agent-acp@${CLAUDE_ACP_VERSION} || true
+RUN bun add -g @agentclientprotocol/claude-agent-acp@${CLAUDE_ACP_VERSION} || npm install -g @agentclientprotocol/claude-agent-acp@${CLAUDE_ACP_VERSION} || [ "$BEST_EFFORT" = 1 ]
 ARG CODEX_ACP_VERSION=2.15.0
-RUN bun add -g @agentclientprotocol/codex-acp@${CODEX_ACP_VERSION} || npm install -g @agentclientprotocol/codex-acp@${CODEX_ACP_VERSION} || true
+RUN bun add -g @agentclientprotocol/codex-acp@${CODEX_ACP_VERSION} || npm install -g @agentclientprotocol/codex-acp@${CODEX_ACP_VERSION} || [ "$BEST_EFFORT" = 1 ]
 ARG GEMINI_CLI_VERSION=0.73.0
-RUN bun add -g @google/gemini-cli@${GEMINI_CLI_VERSION} || npm install -g @google/gemini-cli@${GEMINI_CLI_VERSION} || true
+RUN bun add -g @google/gemini-cli@${GEMINI_CLI_VERSION} || npm install -g @google/gemini-cli@${GEMINI_CLI_VERSION} || [ "$BEST_EFFORT" = 1 ]
 
 # opencode from its release binary (same asset its official installer uses),
 # NOT npm: its npm postinstall re-invokes npm with the parent's lifecycle env
@@ -178,24 +186,26 @@ ARG OPENCODE_VERSION=2.5.1
 RUN case "$(dpkg --print-architecture)" in amd64) oa=x64-baseline ;; arm64) oa=arm64 ;; esac \
     && curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${oa}.tar.gz" \
        | tar -xz -C /usr/local/bin opencode \
-    && chmod 755 /usr/local/bin/opencode || true
+    && chmod 755 /usr/local/bin/opencode || [ "$BEST_EFFORT" = 1 ]
 
 # Go dev tools every Go agent installs, into a system GOBIN on PATH (each
 # terminal has its own GOPATH, so a plain `go install` wouldn't be shared).
 # What was compiled and downloaded for them goes in the same step: it is a
 # gigabyte in root's home, where every terminal has another home over it.
-RUN GOBIN=/usr/local/bin GOFLAGS=-mod=mod go install golang.org/x/tools/gopls@latest || true \
-    && GOBIN=/usr/local/bin go install github.com/go-delve/delve/cmd/dlv@latest || true \
-    && curl -fsSL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh \
-       | sh -s -- -b /usr/local/bin || true; \
-    go clean -cache -modcache || true
+RUN ok=1; \
+    GOBIN=/usr/local/bin GOFLAGS=-mod=mod go install golang.org/x/tools/gopls@latest || ok=0; \
+    GOBIN=/usr/local/bin go install github.com/go-delve/delve/cmd/dlv@latest || ok=0; \
+    curl -fsSL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh \
+       | sh -s -- -b /usr/local/bin && command -v golangci-lint || ok=0; \
+    go clean -cache -modcache || true; \
+    [ $ok = 1 ] || [ "$BEST_EFFORT" = 1 ]
 
 # GitHub CLI (official apt repo).
 RUN mkdir -p -m 755 /etc/apt/keyrings \
     && wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg > /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update && apt-get install -y --no-install-recommends gh && rm -rf /var/lib/apt/lists/* || true
+    && apt-get update && apt-get install -y --no-install-recommends gh && rm -rf /var/lib/apt/lists/* || [ "$BEST_EFFORT" = 1 ]
 
 # Chromium + Playwright for frontend / e2e agents — and for xbind's own
 # previews (D234, docs/protocol/preview.md): the browser that renders a
@@ -208,8 +218,8 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 # be found), and --with-deps pulls chromium's system libraries.
 ARG PLAYWRIGHT_VERSION=1.63.0
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/ms-playwright
-RUN npm install -g playwright@${PLAYWRIGHT_VERSION} @playwright/test@${PLAYWRIGHT_VERSION} || true \
-    && (playwright install --with-deps chromium || true)
+RUN npm install -g playwright@${PLAYWRIGHT_VERSION} @playwright/test@${PLAYWRIGHT_VERSION} \
+    && playwright install --with-deps chromium || [ "$BEST_EFFORT" = 1 ]
 
 # Ship no build-time .debs or package index lists (the terminal tmpfs mounts
 # start these dirs empty at runtime anyway; keep the image lean).
@@ -252,8 +262,8 @@ RUN useradd -m -s /bin/bash builder || true
 # Tool inventory — the last word in the build log. Steps above are
 # best-effort by design; this makes anything missing IMPOSSIBLE to miss and
 # stamps the manifest into the image for doctor-style checks. The build
-# stays green (see the per-step comments), the log does not stay quiet.
-RUN set -- node bun go claude codex opencode claude-agent-acp codex-acp gemini pnpm yarn npm gopls dlv gh bx playwright; \
+# stays green where it is best-effort, the log does not stay quiet.
+RUN set -- node bun go claude codex opencode claude-agent-acp codex-acp gemini pnpm yarn npm gopls dlv golangci-lint gh bx playwright; \
     ok=1; : > /etc/xbin-rootfs-tools; \
     for t in "$@"; do \
       if command -v "$t" >/dev/null 2>&1; then \
@@ -262,7 +272,9 @@ RUN set -- node bun go claude codex opencode claude-agent-acp codex-acp gemini p
         echo "!! ROOTFS MISSING TOOL: $t" >&2; ok=0; \
       fi; \
     done; \
-    [ $ok = 1 ] && echo ">> rootfs tool inventory complete: $*" || echo ">> rootfs built WITH MISSING TOOLS (see above)"
+    ls -d "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* >/dev/null 2>&1 || { echo "!! ROOTFS MISSING TOOL: playwright's chromium" >&2; ok=0; }; \
+    if [ $ok = 1 ]; then echo ">> rootfs tool inventory complete: $*"; \
+    else echo ">> rootfs built WITH MISSING TOOLS (see above)"; [ "$BEST_EFFORT" = 1 ]; fi
 
 # The coding agents' package versions this image carries, one "<package>
 # <version>" line each (D339): xbind reads them as each harness's built-in
