@@ -240,6 +240,7 @@ const PASSES = {
   appPush: { on: ['plain', 'light'] }, // D396: the admin console's phone notifications card, the fake relay on $PORT+8; both themes
   tileDelete: {}, // D351 (phase 3): the shell's Delete… — both themes and three sizes inside the pass
   adminDeleted: {}, // D351/D352 (phase 3): the admin console's Deleted tiles — both themes inside the pass; the wipe's routes stood in for until they merge
+  planPicture: { on: ['plain', 'light'] }, // D471: a plan's lines as elements and its contents — faked; both widths inside
   agentDanger: { on: ['plain', 'light'] }, // D353: a plan's line that deletes or disables a tile on xbin's review — faked; three sizes inside the pass, each theme a run of its own
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentNotify: { on: ['plain', 'light'] }, // D347, D438: what the agent tells a person, through the real stack and xbind's inbox (the scripted model on llm-gw): what stands until it is done, and what is quiet

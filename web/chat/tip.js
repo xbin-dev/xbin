@@ -49,7 +49,7 @@ export function tipDocs(open) { opener = open; }
 // a sandboxed document without popups (xbin-client.js reads the same meta) drops target="_blank"
 const popups = () => { const s = document.querySelector('meta[name="xbin-sandbox"]')?.content; return !s || s.split(' ').includes('allow-popups'); };
 
-const CSS = `position: fixed; inset: auto; margin: 0; border: 0; z-index: 4000; max-width: 340px; width: max-content; box-sizing: border-box; padding: 6px 10px;
+const CSS = `position: fixed; inset: auto; margin: 0; border: 0; z-index: 2147483647; max-width: 340px; width: max-content; box-sizing: border-box; padding: 6px 10px;
   background: var(--bx-text, #E9EAF0); color: var(--bx-bg, #0B0C12); border-radius: var(--bx-radius, 2px); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
   font: var(--bx-font-meta, 13px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); text-transform: none; text-align: left; white-space: normal; overflow-wrap: anywhere;`;
 

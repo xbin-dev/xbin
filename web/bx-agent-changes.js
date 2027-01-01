@@ -101,6 +101,8 @@ import { uncovered, onUnsettled, signinRow, WidenGuard, noteBox, standingEl, hel
 import { shown, hiddenLine } from '/vendor/agent-shown.js';
 import { dangerCss, band, heading as dangerHeading, card as dangerCard } from '/vendor/agent-danger.js';
 import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dangerText } from '/vendor/agent-danger-words.js';
+import { picture, contents, CONTENTS_FROM } from '/vendor/agent-plan-picture.js';
+import { pictureLine, marksRow, contentsEl, drawCss } from '/vendor/agent-plan-draw.js'; // each line as elements, the contents at the top (D471)
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { SET, isSet } from '/vendor/agent-several-words.js';
 import { RowsSeen, planTiles, planKeys, severalCssText } from '/vendor/agent-several-rows.js';
@@ -143,7 +145,7 @@ export class BxAgentChanges extends LitElement {
     _goArmed: { state: true }, _stale: { state: true }, // …its red button armed; what it does changed since it was proposed
   };
 
-  static styles = [chromeCss, dangerCss, unsafeCSS(severalCssText), css`
+  static styles = [chromeCss, dangerCss, unsafeCSS(severalCssText), drawCss, css`
     :host { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; }
     .scrim { position: absolute; inset: 0; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
     .dlg { position: relative; display: flex; flex-direction: column; width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
@@ -151,11 +153,17 @@ export class BxAgentChanges extends LitElement {
     @media (max-width: 640px) { .dlg { width: 100vw; height: 100vh; max-height: none; border-width: 0; } }
     .in { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; overflow: auto; min-height: 0; flex: 1; }
     h2[tabindex]:focus, h2[tabindex]:focus-visible { outline: none; } /* where focus lands: read, not acted on */
+    .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; } .top h2 { margin: 0; }
     .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .item { display: flex; gap: 12px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); }
     .item.blocked { opacity: .85; border-style: dashed; }
     .item .ix { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-    .item .line { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-weight: 600; }
+    .item .n { flex: none; min-width: 1.2em; text-align: right; line-height: 24px; color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
+    .item > input { margin-top: 5px; }
+    @media (max-width: 640px) { .item { gap: 6px; padding: 8px; } }
+    .item.shown { outline: 2px solid var(--bx-accent, #8C9BFF); outline-offset: -1px; }
+    .why { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--bx-muted, #A3A6B6); } .why .qt { color: var(--bx-text, #E9EAF0); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+    .facts { margin: 0; padding: 0 0 0 16px; color: var(--bx-muted, #A3A6B6); } .facts li { padding: 1px 0; }
     .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     @media (max-width: 640px) { .ba { grid-template-columns: 1fr; } }
     .ba > div { min-width: 0; padding: 4px 8px; border-radius: var(--bx-radius, 2px); white-space: pre-wrap; }
@@ -173,7 +181,6 @@ export class BxAgentChanges extends LitElement {
     .foot .signin { flex: 1 1 100%; } /* the ticked lines on the person's sign-in, said once more above Apply (D268) */
     .step { display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
     .item.off { border-style: dashed; }
-    .item .tag.adm { border-color: var(--bx-warn, #F2994A); color: var(--bx-warn, #F2994A); }
     .item dl.rows { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
     .item dl.rows dt { color: var(--bx-muted, #A3A6B6); } .item dl.rows dd { margin: 0; min-width: 0; }
     .item pre.brief { margin: 4px 0 0; padding: 6px 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
@@ -184,8 +191,7 @@ export class BxAgentChanges extends LitElement {
     .notebox { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-top: 1px solid var(--bx-border, #33353F); }
     .notebox textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.5em; }
     /* the pick of a provider (D280): a quiet control at the end of the After row, the list under the line, the note */
-    .ba .a .pickbtn { margin-left: 8px; padding: 0 6px; min-height: 0; font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
-    .pickrow-alone { display: flex; justify-content: flex-end; }
+    .pickbtn { padding: 0 6px; min-height: 0; font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
     .picklist { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
     .picklist .pickrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; min-height: 0; padding: 6px 8px; font-weight: 400; }
     .picklist .pickrow.on { border-color: var(--bx-accent, #8C9BFF); }
@@ -529,35 +535,47 @@ export class BxAgentChanges extends LitElement {
     const pick = review && !this.asked && pickable(this.set, orig), picked = review ? this._picks[it.n] : null;
     const change = pick ? html`<button class="quiet pickbtn" data-pick-change aria-expanded=${this._pickOpen && this._pickOpen.n === it.n ? 'true' : 'false'} ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)}
       @click=${() => this._togglePick(it.n)}>${PICK.change}</button>` : nothing;
-    const ba = it.before != null || it.after != null;
     const mode = it.kind === 'agent.start' && it.start ? startRows(it).mode.text : '', effects = [].concat(it.effects || []).filter((x) => x !== mode); // (its Mode row says that one)
     const on = this._ticks.includes(it.n);
     const res = review ? null : resultOf(it);
     const st = plan ? lineState(it) : (it.blocked ? 'blocked' : 'ok');
     const notes = plan ? lineNotes(cs, it) : { tag: '', needs: '', neededBy: '', why: '' };
     const can = plan ? canTick(cs, this._ticks, it) : tickable(it);
+    const p = picture(mode ? { ...it, effects } : it, cs);
+    const end = html`${change}${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}`;
     return html`<li class="item ${it.blocked ? 'blocked' : ''} ${st !== 'ok' && st !== 'blocked' ? 'off' : ''}" data-n=${it.n} data-kind=${it.kind} data-line=${st} role="group"
         aria-label=${`Change ${i + 1} of ${total}${review ? (on ? ', selected' : ', not selected') : ''}`}>
-      ${review ? html`<input type="checkbox" aria-label=${`Apply: ${it.line || it.kind}`} .checked=${on} ?disabled=${(!can && !on) || this.hold} aria-describedby=${described(this.hold)}
+      ${review ? html`<input type="checkbox" aria-label=${[`Apply: ${it.line || it.kind}`, ...(it.warnings || [])].join('. ')} .checked=${on} ?disabled=${(!can && !on) || this.hold} aria-describedby=${described(this.hold)}
         @change=${(e) => { this._tick(it.n, e.target.checked); e.target.checked = this._ticks.includes(it.n); }}>` : nothing}
+      <span class="n" aria-hidden="true">${it.n}</span>
       <div class="ix">
-        <div class="line"><span>${it.line || it.kind}</span><span class="tag">${kindTag(it.kind)}</span>${notes.tag ? html`<span class="tag adm" data-admin=${notes.tag}>${notes.tag}</span>` : nothing}
-          ${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}</div>
-        ${(it.warnings || []).map((w) => { const x = warning(w); return html`<div class="warning" data-warning=${x.tag}><span class="tag bad"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
-        ${/* xbind's notes (D294): read like a warning, in a note's quiet tag — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = noteOf(w); return html`<div class="note small" data-note=${x.tag}><span class="tag"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
+        <div class="head">${pictureLine(p, end)}
+        ${marksRow(p, { admin: notes.tag ? { tag: notes.tag, full: st === 'ok' || st === 'needs-admin' ? notes.why || notes.tag : 'Takes an admin’s rights' } : null, needs: review && plan ? it.needs : [], later: it.deferred, go: (n) => this._show(n) })}</div>
+        ${/* xbind's notes (D294): a warning's place, a note's quiet look — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = noteOf(w); return html`<div class="note small" data-note=${x.tag}><bx-icon name=${x.icon}></bx-icon><span>${x.text}</span></div>`; })}
         ${it.blocked && review ? html`<div class="banner warn" data-blocked><bx-icon name="lock"></bx-icon><span><b>Can't be applied.</b> ${it.blocked}</span></div>` : nothing}
-        ${review && notes.why ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
+        ${review && st === 'unknown' ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}
         ${it.kind === 'agent.start' && it.start ? this._start(it) : nothing}
-        ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
+        ${p.states ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}</div></div>` : nothing}
         ${pick && this._pickOpen && this._pickOpen.n === it.n ? this._pickList(it.n) : nothing}
         ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy || this.hold} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
-        ${effects.length ? html`<div class="small" data-effects><span class="bx-facts wrap">${effects.map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}
-        ${review && (notes.needs || notes.neededBy) ? html`<div class="small muted" data-needs><span class="bx-facts wrap">${[notes.needs, notes.neededBy].filter(Boolean).map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}
+        ${p.facts.length ? html`<ul class="facts small" data-effects>${p.facts.map((x) => html`<li>${x}</li>`)}</ul>` : nothing}
         ${!review && dangerText(it) ? html`<div class="small" data-danger-done>${dangerText(it)}</div>` : !review && it.result === 'applied' && it.undoByHand ? html`<div class="small muted" data-byhand>${it.undoByHand}.</div>` : nothing}
-        ${it.why ? html`<div class="quote"><span class="ql">The agent's reason, not checked by xbin</span>${hiddenLine(it.why)}<span class="qt">${shown(it.why)}</span></div>` : nothing}
+        ${it.why ? html`<div class="why small" data-reason><span>Agent’s reason, unchecked:</span>${hiddenLine(it.why)}<span class="qt">${shown(it.why)}</span></div>` : nothing}
       </div></li>`;
   }
+
+  /** _show(n): line n in view, marked for a moment (its contents entry, or a line that hangs on it). */
+  _show(n) {
+    const at = this.renderRoot.querySelector(`.item[data-n="${n}"], [data-danger-card="${n}"]`);
+    if (!at) return;
+    at.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    (at.querySelector('input:not([disabled])') || at.querySelector('.vb'))?.focus({ preventScroll: true });
+    at.classList.add('shown'); setTimeout(() => at.classList.remove('shown'), 1200);
+  }
+
+  // the contents: the plan by tile, where it has enough lines to lose one's way in
+  _contents(cs) { return cs.plan && (cs.items || []).length >= CONTENTS_FROM ? contentsEl(contents(cs, this._ticks), (n) => this._show(n)) : nothing; }
 
   // an agent.start line: the coding agent, the mode and the brief, as the single start's sheet draws them
   _start(it) {
@@ -582,10 +600,10 @@ export class BxAgentChanges extends LitElement {
     if (this._danger().length) return this._dangerReview(cs, w);
     const items = cs.items || [], unseen = this._unseen(this._ticks);
     return html`<div class="in">
-        <h2 id="h" tabindex="-1">${w.heading}</h2>
+        <div class="top"><h2 id="h" tabindex="-1">${w.heading}</h2><span class="muted tipped" data-tip=${w.tip} data-tip-doc="/docs/workspace-agent.md#approvals" data-intro>${w.intro}</span></div>
         ${cs.replaces && cs.replaces.line ? html`<div class="banner" data-replaces><bx-icon name="info"></bx-icon><span>${shown(cs.replaces.line)}</span></div>` : nothing}
         ${cs.title ? html`<div class="quote"><span class="ql">${this.asked ? `Their agent's title, not checked by xbin` : `The agent's title, not checked by xbin`}</span>${hiddenLine(cs.title)}<span class="qt">${shown(cs.title)}</span></div>` : nothing}
-        <p class="muted"><span class="tipped" data-tip=${w.tip} data-tip-doc="/docs/workspace-agent.md#approvals" data-intro>${w.intro}</span></p>
+        ${this._contents(cs)}
         <ul class="items">${items.map((it, i) => this._item(it, i, items.length, true))}</ul>
         ${w.byHand.length ? html`<div class="banner" data-byhand><bx-icon name="info"></bx-icon><span><b>Not undone by this.</b> ${w.byHand.join('. ')}.</span></div>` : nothing}
         ${w.ask ? this._askRow(w.ask) : nothing}
