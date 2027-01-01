@@ -297,3 +297,42 @@ func TestScreenDefaultIsAnAdminsLine(t *testing.T) {
 		t.Errorf("a second default: %d %s", code, body)
 	}
 }
+
+// Looking at a screen is no change of it: whether it is among the tabs
+// (parked; the shell writes it, false, on a screen opened from the sidebar
+// or shown after an Apply) and which of its windows is in front (z; a click
+// in one) leave a line on that screen as it was proposed, and the line
+// leaves them as the person has them. A tile moved is a change.
+func TestScreenLineOutlivesTheScreenBeingLookedAt(t *testing.T) {
+	parked := func(v string) string {
+		return strings.Replace(homeLayout, `"name":"Home",`, `"name":"Home","parked":`+v+`,`, 1)
+	}
+	window := func(x, z int) string {
+		return strings.Replace(homeLayout, `"path":"users/alice/mcp",`, fmt.Sprintf(`"path":"users/alice/mcp","float":{"x":%d,"y":40,"w":480,"h":320,"z":%d},`, x, z), 1)
+	}
+	for _, c := range []struct {
+		name, before, now, want string
+		parked                  bool
+	}{
+		{"opened for the first time", homeLayout, parked("false"), "applied", false}, // it had no such field until then
+		{"opened again", parked("true"), parked("false"), "applied", false},
+		{"closed", parked("false"), parked("true"), "applied", true},
+		{"a window brought to the front", window(40, 101), window(40, 103), "applied", false},
+		{"a window moved", window(40, 101), window(90, 101), "stale", false},
+		{"its tiles moved", homeLayout, strings.Replace(homeLayout, `"ratio":0.5,"a":{"leaf":"apps/x"}`, `"ratio":0.7,"a":{"leaf":"apps/x"}`, 1), "stale", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := changeSetWorld(t)
+			_, alice := w.session("alice")
+			w.putLayout(t, "alice", c.before)
+			cs := w.planAs(t, "alice", agentOf("alice"), `[{"kind":"screen.layout","args":{"screen":"me/home","layout":{"col":["apps/pg","apps/x"]}}}]`)
+			w.putLayout(t, "alice", c.now)
+			was, _ := w.layoutOf(t, "alice").Screen("home")
+			done := w.approve(t, cs.ID, `{"items":[1],`+knowsScreens+`}`, alice)
+			home, _ := w.layoutOf(t, "alice").Screen("home")
+			if arranged := !sl.Equal(was.Get("arrange"), home.Get("arrange")); results(done) != c.want || home.Parked() != c.parked || arranged != (c.want == "applied") {
+				t.Errorf("%s %q, want %s; parked %v, arranged %v: %s", results(done), done.Items[0].Error, c.want, home.Parked(), arranged, mustJSON(home))
+			}
+		})
+	}
+}
