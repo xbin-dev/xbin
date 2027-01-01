@@ -63,13 +63,24 @@ type idleMemory struct {
 
 // keepSmall begins to keep the program small.
 func keepSmall() {
-	m := &idleMemory{use: useOfMemory, free: debug.FreeOSMemory, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }, now: time.Now}
+	m := &idleMemory{use: useOfMemory, free: giveBack, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }, now: time.Now}
 	f := followTheLimit()
 	afterEach(func() {
 		use := m.use()
 		m.collected(use)
 		f.collected(int64(use.needed))
 	})
+}
+
+// giveBack collects, and gives back all that is free. The timer is for a fault
+// of Go 1.26 and 1.27: when a thread goes into a system call that waits just as
+// the collector stops everybody, nothing runs until the next timer is due, or
+// for a minute where there is none, as in an idle program. So it is a second.
+// Go has mended it (go.dev/issue/81759).
+func giveBack() {
+	due := time.AfterFunc(time.Second, func() {})
+	debug.FreeOSMemory()
+	due.Stop()
 }
 
 // afterEach calls f now and after each collection: what nothing refers to is

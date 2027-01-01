@@ -3085,4 +3085,6 @@ here: cut from the old end, never reword.
     minutes). Ten seconds, and a quarter of what is in use as the mark of work. Against: the limit alone, which changes nothing for an idle program.
   - **Not again before it has rested**: 0.25 s for each MB it held, five minutes at most, so that giving back and taking again stays near a thousandth of a processor. By ten seconds alone a program that works for a moment every 12 to 15 s is idle each time. Measured against the SDK of before:
     400 MB for a moment took twice as long and 2.2 % of a processor instead of 1.0; with 1 GB in use 1.5 times as long and 12.4 % instead of 8.0, with 4 GB 40 % instead of 29. With the rest 5.0 % instead of 4.7 at 1 GB (another run, on a quieter machine).
+  - **A timer is due while memory is given back.** Against the fault in Go 1.26 and 1.27 (D460): an idle program has no other, so one that met it stood still for a minute. Under stress, with threads going into calls that wait at that very moment: 1 in 29,000, the longest two minutes; with
+    the timer as often, the longest 1.0 s; with nobody going into a call none in 11.6 million. An idle tile gives back once after it has worked, so it will hardly meet it. Collections by Go itself are as they were.
   - **Not for VMs, containers and GPU tiles**, which aren't made small anywhere (D446), nor where nothing enforces a limit.
