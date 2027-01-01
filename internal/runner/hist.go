@@ -325,6 +325,5 @@ func (r *Runner) histSnapshot() tilehist.Snapshot {
 			}
 		}
 	}
-	r.RefusedNext(RefusedNextEvery) // refusednext.go: a look now and then, for the log and an alert
 	return snap
 }

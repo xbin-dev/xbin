@@ -1,49 +1,58 @@
-# Backends lose AF_ALG sockets now, io_uring and user namespaces with the next release
+# Backends have no AF_ALG sockets, no io_uring and no user namespaces of their own
 
-**BREAKING for a tile whose backend uses the kernel's ciphers (`AF_ALG` sockets).** A
-security fix, 2026-12-30. The next release refuses two more kernel interfaces, and
-this one tells you which of your tiles use those. [isolation.md, Kernel interfaces
-closed to a backend](/docs/isolation.md#kernel-interfaces-closed-to-a-backend) is the
-reference.
+**BREAKING for a tile whose backend needs io_uring, a user namespace of its own, or the
+kernel's ciphers (`AF_ALG` sockets).** A security measure in two steps: v0.3.112
+(2026-12-31) refused the ciphers, announced the other two and named the tiles that used
+them; from v0.3.113 (2027-01-01) on they are refused as well. [isolation.md, Kernel
+interfaces closed to a backend](/docs/isolation.md#kernel-interfaces-closed-to-a-backend)
+is the reference.
 
 ## What changed
 
-From this release on, in the backend of an ordinary tile:
+In the backend of an ordinary tile, and in every program it starts:
 
-- `socket(AF_ALG, …)` answers `EAFNOSUPPORT` ("Address family not supported by
-  protocol"), as a kernel without these sockets does, and `setsockopt` at the level
-  `SOL_ALG` answers `ENOPROTOOPT`. The programs xbind runs on a tile's files (git, go,
-  the browser of a preview) lose them too; none of those uses any.
+| Since | Call | Answer |
+|---|---|---|
+| v0.3.113 | `io_uring_setup`, `io_uring_enter`, `io_uring_register` | `ENOSYS`, "Function not implemented" |
+| v0.3.113 | `clone` and `unshare` with `CLONE_NEWUSER` | `EPERM`, "Operation not permitted" |
+| v0.3.113 | `clone3` | `ENOSYS`, after which the C library uses `clone` |
+| v0.3.112 | `socket(AF_ALG, …)` | `EAFNOSUPPORT`, "Address family not supported by protocol" |
+| v0.3.112 | `setsockopt` at the level `SOL_ALG` | `ENOPROTOOPT` |
 
-From the next release on:
+`setns` was `EPERM` before, and `/proc/sys/user/max_user_namespaces` reads 0 in a
+backend now. Threads and child processes are made as ever. The programs xbind runs
+on a tile's files (git, go, the browser of a preview) lose the same; none of those
+needs any.
 
-- `io_uring_setup`, `io_uring_enter` and `io_uring_register` answer `ENOSYS`;
-- `clone` and `unshare` with `CLONE_NEWUSER` answer `EPERM`, and `clone3` answers
-  `ENOSYS`, after which the C library uses `clone`.
-
-Until then those two work as before, and xbind says which tiles use them.
+What warned in v0.3.112 is gone with it: the alert to administrators (kind
+`refused-next`), the line of `bx doctor`, and `refusedNext` in `GET /api/xbin/runtime`,
+which was there only while there was a tile to name.
 
 ## Who's affected
 
-**Now:** a tile whose backend opens an `AF_ALG` socket. A program does that by name
-(`socket.AF_ALG` in Python, OpenSSL's `afalg` engine, libkcapi), so it is rare. Nothing
-in the base image and no tile that comes with xbin does. xbind names nobody here: the
-program says what it was told ("Address family not supported by protocol").
+A tile whose backend, or a program it starts, needs one of the three and has no other
+way. These are rare:
 
-**With the next release:** a tile whose backend, or a program it starts, needs io_uring
-or a user namespace of its own and has no other way. Look at the tiles that the alert and
-`bx doctor` name. A program that lives for seconds can be missed: try such a one
-without, as below.
+- **io_uring**: programs and libraries made for it alone (tokio-uring, glommio, a
+  program that uses liburing and has no other path). What can use it beside epoll or
+  threads goes on with those.
+- **User namespaces**: programs that build a sandbox or a container of their own:
+  `unshare -U`, `bwrap`, `nsjail`, a browser without `--no-sandbox`.
+- **`AF_ALG`**: a program that asks for such a socket by name (`socket.AF_ALG` in Python,
+  OpenSSL's `afalg` engine, libkcapi).
+
+The program says what it was told, in the tile's log ("Function not implemented",
+"Operation not permitted", "Address family not supported by protocol"). If you
+upgrade from v0.3.111 or earlier, nothing has named your tiles; look there for those
+words if a backend stops working.
 
 Not affected:
 
 - Node, and what else is built on its event loop libuv (uvloop in Python, CMake): they
-  ask for io_uring at each start and go on when they get none. They aren't named.
-  (Where libuv is part of the program itself and that isn't Node, xbind can't tell, and
-  names the tile though there is nothing to do.) Bun asks for none of the three.
-- Chromium, Playwright, Puppeteer: in a backend they run with `--no-sandbox`
-  already, and make no namespace then. Firefox asks for some and goes on without; its
-  tile is named all the same.
+  ask for io_uring at each start and go on when they get none. Bun, Go, Python with
+  asyncio, and C programs with threads work as before.
+- Chromium, Playwright, Puppeteer with `--no-sandbox`, which they needed in a backend
+  before, too. Firefox asks for namespaces and goes on without.
 - What runs in a Docker container with Docker's default settings, which refuse
   the same three.
 - Tiles with `cap:net-admin` or `cap:containers`, `setup` scripts, backends in a VM
@@ -52,27 +61,20 @@ Not affected:
 
 ## How to migrate
 
-**`AF_ALG`, now:** use the language's own ciphers, or OpenSSL without its `afalg`
-engine. No setting brings the sockets back. And keep the server's kernel up to date:
-that is what closes the hole for good (see Why).
+No setting brings the three back.
 
-**io_uring and user namespaces, before the next release:**
+- **io_uring:** use epoll or threads; a library that can use io_uring usually has
+  another way, by a setting or under another name (tokio, not tokio-uring).
+- **User namespaces:** turn the program's own sandbox off (`--no-sandbox` for a
+  browser). The backend is in one.
+- **`AF_ALG`:** use the language's own ciphers, or OpenSSL without its `afalg` engine.
+- **A program that needs io_uring or a user namespace whatever you do:** run the
+  backend in a VM (`"vm": true` in `xbin.json`, once an admin has allowed VM backends).
+  Its kernel has both; it has no `AF_ALG`.
 
-1. Run `bx doctor` with admin credentials while your tiles run. A tile that hasn't
-   run since xbind started isn't known: open it once.
-2. Try the program without: start it in a terminal on the tile, which refuses
-   io_uring already (a restricted person's also user namespaces; not where the
-   operator set `XBIN_TERMINAL_SURFACE=wide`), or in a Docker container with the
-   default settings. If it runs, there is nothing to do, and Dismiss hides the alert
-   for you.
-3. If it doesn't:
-   - io_uring: use epoll or threads; a library that can use io_uring usually has
-     another way, by a setting or under another name (tokio, not tokio-uring).
-   - user namespaces: turn the program's own sandbox off (`--no-sandbox` for a
-     browser). The backend is in one.
-   - a program that needs one of the two whatever you do: run the backend in a VM
-     (`"vm": true` in `xbin.json`, once an admin has allowed VM backends). Its
-     kernel has both; it has no `AF_ALG`.
+To try a program without them first, start it in a Docker container with the default
+settings. A terminal on the tile refuses io_uring and `AF_ALG` too (not where the operator
+set `XBIN_TERMINAL_SURFACE=wide`), and a restricted person's also user namespaces.
 
 ## Why
 
@@ -82,14 +84,13 @@ of the last years were in three of its parts, or were reached through them:
 - **`AF_ALG`.** With CVE-2026-31431 ("Copy Fail", April 2026) a program that has such a
   socket can change what the whole server sees of a file it may only read, and so
   become root of the server. Docker has refused these sockets by default since. A hole
-  is closed in the release that finds it ([compat.md](/docs/compat.md), rule 11).
-  This is whole only with the next release: until io_uring is refused as well, a program
-  can have io_uring make the socket (Linux 5.19 and later), where no filter looks. On
-  most of the kernels with the hole io_uring can't give it the key that the attack
-  needs; on some of March and April 2026 (6.12.78 to 6.12.84, 6.18.16 to 6.18.21,
-  6.19.6 to 6.19.11) it can. Kernels with the fix: 5.10.254, 5.15.204, 6.1.170,
-  6.6.137, 6.12.85, 6.18.22, 6.19.12, 7.0 and later, or your distribution's update
-  of May 2026.
+  is closed in the release that finds it ([compat.md](/docs/compat.md), rule 11), so these
+  went first. v0.3.112 left a way open: io_uring makes such a socket, too (Linux 5.19 and
+  later), where no filter looks, and on some kernels of March and April 2026 (6.12.78 to
+  6.12.84, 6.18.16 to 6.18.21, 6.19.6 to 6.19.11) it gives it the key that the attack
+  needs. Without io_uring that way is closed. Keep the server's kernel up to date all
+  the same. Kernels with the fix: 5.10.254, 5.15.204, 6.1.170, 6.6.137, 6.12.85, 6.18.22,
+  6.19.12, 7.0 and later, or your distribution's update of May 2026.
 - **io_uring.** 60 % of the exploits sent to Google's kernel reward programme in
   the year before June 2023 used it. Google switched it off on its own servers,
   in Android's apps and in ChromeOS, and Docker has refused it by default since
@@ -100,5 +101,5 @@ of the last years were in three of its parts, or were reached through them:
 
 Terminals have been without the first two since 2026-12-13
 ([2026-12-13-terminal-mounts.md](/docs/changes/2026-12-13-terminal-mounts.md)).
-A backend may have come to rely on io_uring or on user namespaces, so of those it is
+A backend may have come to rely on io_uring or on user namespaces, so of those it was
 said for one release first.

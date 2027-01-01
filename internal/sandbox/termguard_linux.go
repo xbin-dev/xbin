@@ -122,8 +122,7 @@ func terminalGuardProgram(arch uint32, surface bool) []bpf.Instruction {
 	p = scAnswer(p, retErrnoENOSYS,
 		uint32(unix.SYS_FSOPEN), uint32(unix.SYS_FSCONFIG), uint32(unix.SYS_FSMOUNT), uint32(unix.SYS_FSPICK))
 	if surface {
-		p = scAnswer(p, retErrnoENOSYS,
-			uint32(unix.SYS_IO_URING_SETUP), uint32(unix.SYS_IO_URING_ENTER), uint32(unix.SYS_IO_URING_REGISTER))
+		p = scAnswer(p, retErrnoENOSYS, ioUringCalls()...)
 	}
 	// mount(2): the kernel reads its flags in this order — remount, bind, a
 	// propagation change, move, else a new mount — so "only propagation" has

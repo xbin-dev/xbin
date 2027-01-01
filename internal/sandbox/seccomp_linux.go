@@ -85,11 +85,41 @@ func denyProgram(arch uint32, deny []uint32) []bpf.Instruction {
 
 // backendProgram is denyProgram for whatever runs under the backends' list
 // and isn't a network provider's: a tile's backend, xbind's own confined
-// tools, the host's side of a VM. It refuses the kernel's ciphers too
-// (scNoCiphers).
+// tools, the host's side of a VM. It refuses three more of the kernel's
+// interfaces (docs/isolation.md, "Kernel interfaces closed to a backend"):
+//
+//	EAFNOSUPPORT   a socket of the kernel's ciphers (scNoCiphers)
+//	EPERM          clone and unshare into a user namespace (scNoUserNS)
+//	ENOSYS         clone3; io_uring_setup, io_uring_enter, io_uring_register
+//
+// setns, the other way into a user namespace, is in the list for all of them.
 func backendProgram(arch uint32, deny []uint32) []bpf.Instruction {
-	p := scAnswer(scNoCiphers(scNoX32(scHead(arch))), retErrnoEPERM, deny...)
+	p := scNoUserNS(scNoCiphers(scNoX32(scHead(arch))))
+	p = scAnswer(p, retErrnoENOSYS, ioUringCalls()...)
+	p = scAnswer(p, retErrnoEPERM, deny...)
 	return append(p, bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)})
+}
+
+// ioUringCalls are refused as a kernel without io_uring refuses them: what has
+// another way takes it then.
+func ioUringCalls() []uint32 {
+	return []uint32{uint32(unix.SYS_IO_URING_SETUP), uint32(unix.SYS_IO_URING_ENTER), uint32(unix.SYS_IO_URING_REGISTER)}
+}
+
+// scNoUserNS appends: no user namespace of its own, in which a program would
+// be root again. clone3's flags are in memory, where no filter looks, so it is
+// "not implemented" and the C library takes clone, whose flags are an argument
+// (why not EPERM: retErrnoENOSYS). Other namespaces need a capability that
+// nobody under this filter has.
+func scNoUserNS(p []bpf.Instruction) []bpf.Instruction {
+	flags := []bpf.Instruction{
+		scArg(0),
+		bpf.JumpIf{Cond: bpf.JumpBitsSet, Val: uint32(unix.CLONE_NEWUSER), SkipFalse: 1},
+		bpf.RetConstant{Val: retErrnoEPERM},
+		bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)},
+	}
+	p = scCall(scCall(p, unix.SYS_CLONE, flags...), unix.SYS_UNSHARE, flags...)
+	return scAnswer(p, retErrnoENOSYS, uint32(unix.SYS_CLONE3))
 }
 
 // scNoCiphers appends: no socket of the kernel's ciphers (AF_ALG), answered as
@@ -98,11 +128,10 @@ func backendProgram(arch uint32, deny []uint32) []bpf.Instruction {
 // (CVE-2026-31431), and no server needs one: the same ciphers are in its
 // language's library.
 //
-// The key, because socket(2) isn't the only way to such a socket: from Linux
-// 5.19 on io_uring makes one too, and no filter sees what a ring does. Nor can
-// it set the key there on most of the kernels that have the hole; those of
-// March and April 2026 (6.12, 6.18, 6.19) let it. So this is whole only once
-// io_uring is refused as well, with the next release (docs/isolation.md).
+// The key, because socket(2) wasn't the only way to such a socket: from Linux
+// 5.19 on io_uring makes one too, where no filter looks. backendProgram refuses
+// io_uring as well now; the key stays refused, for a socket that comes another
+// way still (one that was opened elsewhere and handed over).
 func scNoCiphers(p []bpf.Instruction) []bpf.Instruction {
 	allow := bpf.RetConstant{Val: uint32(unix.SECCOMP_RET_ALLOW)}
 	p = scCall(p, unix.SYS_SOCKET, scArg(0), // the family
@@ -210,8 +239,9 @@ func containerDeny() []uint32 {
 // without a known syscall table.
 func installRestrictNamespaces() error { return installFilter(restrictNSProgram) }
 
-// installBackendSeccomp: a network provider keeps the kernel's ciphers, since
-// an admin gave it more than others have.
+// installBackendSeccomp: a network provider keeps what backendProgram refuses
+// beyond the list (the kernel's ciphers, io_uring, user namespaces), since an
+// admin gave it more than others have.
 func installBackendSeccomp(provider bool) error {
 	program := backendProgram
 	if provider {

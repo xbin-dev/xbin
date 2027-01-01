@@ -1841,16 +1841,19 @@ a session and in what `POST /clone` made.
 
 ## Kernel interfaces of a tile's backend (2026-12-30)
 
-`AF_ALG` sockets, the kernel's ciphers, are refused to a backend from this release
-on. That closes a security hole, so it is done at once (rule 11). io_uring and new
-user namespaces are refused from the next release on, and this one says who uses them.
-Who is affected, who isn't and what to do:
+A backend is refused `AF_ALG` sockets, the kernel's ciphers, since v0.3.112, and
+io_uring and user namespaces of its own since v0.3.113. The first closed a security
+hole, so it was done at once; of the other two v0.3.112 said which tiles used them
+(rule 11). Who is affected, who isn't and what to do:
 [changes/2026-12-30-kernel-interfaces.md](/docs/changes/2026-12-30-kernel-interfaces.md).
 
-- **On upgrade** an older shell shows the new alert (kind `refused-next`) as it shows
-  any alert. New beside it: an optional `refusedNext` in `GET /runtime` and a line of
-  `bx doctor`, which isn't counted as a problem. Nothing is written to disk.
-- **Going back** to an older xbind: a backend has its `AF_ALG` sockets again.
+- **On upgrade** nothing is written to disk. What named the tiles is gone again: the
+  alert of kind `refused-next`, the line of `bx doctor`, and `refusedNext` in
+  `GET /runtime`. That field was there only while there was a tile to name, so a
+  client of v0.3.112 reads what it read where there was none; its `bx doctor` has no
+  such line then.
+- **Going back** to v0.3.112 gives a backend io_uring and user namespaces again, and to
+  an older one its `AF_ALG` sockets.
 
 ## Where `bx preview` leaves its picture
 

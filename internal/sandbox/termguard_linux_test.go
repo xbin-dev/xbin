@@ -176,7 +176,7 @@ func TestSeccompProgramsAnswerX32(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, nr := range []uint32{unix.SYS_MOUNT, unix.SYS_UNSHARE, unix.SYS_READ, unix.SYS_INIT_MODULE} {
+		for _, nr := range []uint32{unix.SYS_MOUNT, unix.SYS_UNSHARE, unix.SYS_READ, unix.SYS_INIT_MODULE, unix.SYS_CLONE, unix.SYS_IO_URING_SETUP} {
 			v, err := vm.Run(seccompCall(x32SyscallBit|nr, arch, uint64(unix.CLONE_NEWUSER)))
 			if err != nil {
 				t.Fatal(err)
