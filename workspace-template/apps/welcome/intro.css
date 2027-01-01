@@ -376,45 +376,60 @@
 .s-plan .sm { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .s-plan .pl-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .s-plan .pl-it { display: flex; gap: 8px; align-items: flex-start; padding: 5px 8px; border: 1px solid var(--bx-border); background: var(--bx-panel); }
-.s-plan .tick { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; margin-top: 2px; box-sizing: border-box;
+.s-plan .tick { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; margin-top: 4px; box-sizing: border-box;
   border: 1px solid var(--bx-border-strong); color: transparent; }
 .s-plan .tick.on { background: var(--bx-accent); border-color: var(--bx-accent); color: var(--bx-accent-ink); }
 .s-plan .ix { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-/* a line's sentence, its tags beside it (at its right when it takes more than a line: no line of its own for them) */
-.s-plan .ln1 { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
-.s-plan .ln1 .sen { flex: 0 1 auto; min-width: 0; }
-.s-plan .tgs { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
+.s-plan .n { flex: none; min-width: 1ch; line-height: 20px; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.s-plan .hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+/* a line as elements (agent-plan-draw.js drawCss), what comes with it beside it where both fit */
+.s-plan .head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.s-plan .pic { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; line-height: 20px; }
+.s-plan .vb { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; }
+.s-plan .vb svg, .s-plan .el svg, .s-plan .pic .w { color: var(--bx-muted); }
+.s-plan .join { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.s-plan .el { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px 0 4px; box-sizing: border-box; white-space: nowrap;
+  border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); background: var(--bx-panel-2); }
+.s-plan .nm b { font-weight: 600; }
+.s-plan .nm .dir { color: var(--bx-muted); }
+.s-plan .slot { font: 400 var(--bx-mono-size)/20px var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
+.s-plan .res { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
+.s-plan .res.ok { color: var(--bx-ok); }
+.s-plan .res.warn { color: var(--bx-warn); }
+.s-plan .marks { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--bx-muted); }
+.s-plan .mk { display: inline-flex; align-items: center; gap: 4px; line-height: 18px; }
+.s-plan .mk .ref { padding: 0 4px; line-height: 14px; border: 1px solid var(--bx-border-strong); font-variant-numeric: tabular-nums; }
+.s-plan .facts { margin: 0; padding: 0 0 0 16px; color: var(--bx-muted); list-style: circle; }
+.s-plan .facts .ln { height: 5px; margin: 0; display: inline-block; vertical-align: middle; }
+.s-plan .why { color: var(--bx-muted); }
+.s-plan .why .qt { color: var(--bx-text); }
+/* the contents: the plan by tile, a button for each of its lines (the ticked ones filled) */
+.s-plan .toc { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 10px; padding: 5px 8px; border: 1px solid var(--bx-border); background: var(--bx-panel); }
+.s-plan .toc .who { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.s-plan .toc .sts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.s-plan .toc .st { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding-right: 6px; box-sizing: border-box; white-space: nowrap; border: 1px solid var(--bx-accent); border-radius: var(--bx-radius); }
+.s-plan .toc .no { align-self: stretch; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; background: var(--bx-accent); color: var(--bx-accent-ink); font-variant-numeric: tabular-nums; }
+.narrow .s-plan .toc, .phone .s-plan .toc { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.narrow .s-plan .pl-in, .phone .s-plan .pl-in { gap: 5px; padding: 7px 10px; }
+.narrow .s-plan .pl-items, .phone .s-plan .pl-items { gap: 4px; }
+.narrow .s-plan .pl-it, .phone .s-plan .pl-it { gap: 6px; padding: 3px 6px; }
 .s-plan .tg { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; box-sizing: border-box; border: 1px solid var(--bx-border-strong);
   font-weight: 400; white-space: nowrap; }
-.s-plan .tg.ok { color: var(--bx-ok); border-color: currentColor; }
-.s-plan .tg.warn { color: var(--bx-warn); border-color: currentColor; }
-.s-plan .tg.res span { color: var(--bx-text); }
 .s-plan .pl-rows { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; }
 .s-plan .pl-rows dt { color: var(--bx-muted); }
 .s-plan .pl-rows dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .s-plan .pl-rows .ln { height: 5px; margin: 3px 0; flex-basis: 100%; }
-.s-plan .pl-rows dd > .ln.w1 { flex-basis: 60%; }
 .s-plan .brief { flex-basis: 100%; display: flex; flex-direction: column; gap: 1px; padding: 2px 6px; box-sizing: border-box;
   font: 400 var(--bx-mono-size)/15px var(--bx-mono); letter-spacing: var(--bx-tracking-code); background: var(--bx-bg); border: 1px solid var(--bx-border); }
 .s-plan .brief .ln { margin: 4px 0; }
-.s-plan .ba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-.narrow .s-plan .ba, .phone .s-plan .ba { grid-template-columns: minmax(0, 1fr); }
-.s-plan .ba > div { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 0 8px; min-width: 0; padding: 2px 6px;
-  background: var(--bx-bg); border-left: 2px solid var(--bx-border-strong); }
-.s-plan .ba .lb { flex: 1 1 auto; }
-.s-plan .ba .lb + span { flex-basis: 100%; order: 2; }
-.s-plan .ba .af { border-left-color: var(--bx-diff-add); }
 /* a quiet button (a binding line's Change…): words, no fill */
-.s-plan .pb.q { order: 1; height: 14px; padding: 0 2px; margin-right: -2px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); background: none; border-color: transparent; }
-.s-plan .lb { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
-.s-plan .ef, .s-plan .nt { display: flex; flex-direction: column; gap: 2px; }
-.s-plan .ef .ln { height: 5px; margin: 3px 0 2px; }
+.s-plan .pb.q { height: 18px; padding: 0 2px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); background: none; border-color: transparent; }
 .s-plan .quote { display: flex; flex-direction: column; padding: 1px 0 1px 8px; border-left: 2px solid var(--bx-border-strong); }
 .s-plan .quote .ql { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
 .s-plan .quote .qt { font-style: italic; }
 /* a small stage leaves parts out, level by level (Stage._fitPlan), never moves them */
 .s-plan .f1 [data-m="1"], .s-plan .f2 [data-m="2"], .s-plan .f3 [data-m="3"], .s-plan .f4 [data-m="4"], .s-plan .f5 [data-m="5"],
-.s-plan .f6 [data-m="6"], .s-plan .f7 [data-m="7"] { display: none; }
+.s-plan .f6 [data-m="6"], .s-plan .f7 [data-m="7"], .s-plan .f8 [data-m="8"] { display: none; }
 .s-plan .pl-feet { flex: none; display: grid; border-top: 1px solid var(--bx-border); }
 .s-plan .pl-foot { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 12px; }
 .s-plan .pl-foot .fw { flex: 1 1 10ch; min-width: 0; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
@@ -501,7 +516,7 @@
 .narrow .cfgp { gap: 6px; padding-top: 4px; }
 .narrow .cfgp .f { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .narrow .cfgp .go { padding-left: 0; }
-.narrow .s-plan .pb { padding: 0 6px; } /* (the review's footer on one line: its count and its three buttons) */
+.narrow .s-plan .pl-foot .pb { padding: 0 6px; } /* (the review's footer on one line: its count and its three buttons) */
 
 /* ---- a phone's drawing: the tab row, one tile at a time, the dock as the page, sheets ---- */
 .phone .s-ham { display: inline-flex; padding: 2px; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); }
