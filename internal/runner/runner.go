@@ -217,7 +217,6 @@ type Runner struct {
 	inUse           inUse           // inspect.go: the trees and artifacts generations use
 	parts           partitionsState // people's partitions (partitions.go, partadmit.go)
 	warm            warming         // …and those being started ahead (partwarm.go)
-	refused         refusedNext     // refusednext.go: which tiles use what the next release refuses them
 
 	mu     sync.Mutex
 	states map[string]*state

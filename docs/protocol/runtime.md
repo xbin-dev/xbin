@@ -147,13 +147,7 @@ GET    /runtime                    admin. full runtime visibility →
                                    tile with deployments; the others' rows (the
                                    same shape plus deployment) are listed in a
                                    top-level deploymentBackends[], to people
-                                   only, absent while none runs. A top-level
-                                   refusedNext, {<tile>: [io_uring | user
-                                   namespaces]}, names the tiles whose
-                                   backends use what the next release refuses
-                                   them (docs/isolation.md); absent while none
-                                   does. They are looked at anew for whoever
-                                   asks, at most every ten seconds. resources[]
+                                   only, absent while none runs. resources[]
                                    rows gain deployment on a scope with a
                                    deployment record or deployments beyond
                                    main ("main" for main's), and a scope's
@@ -1028,12 +1022,7 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    what each had (GET /go-build-versions).
                                    dismiss: the route a POST to which
                                    dismisses the alert
-                                   (/go-build-versions/dismiss). Kind
-                                   refused-next (warn), to admins and the
-                                   shell an admin drives: tiles' backends use
-                                   what the next release refuses them (GET
-                                   /runtime's refusedNext names each); no
-                                   dismiss (it goes with its cause). Kinds
+                                   (/go-build-versions/dismiss). Kinds
                                    llm, llm-quota and llm-setup (D226,
                                    protocol/llm.md): the LLM connector's,
                                    to admins and to the shell an admin

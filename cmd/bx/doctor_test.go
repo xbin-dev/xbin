@@ -80,33 +80,3 @@ func TestDoctorGoBuildVersions(t *testing.T) {
 		t.Errorf("a dismissed tile counted as a problem:\n%s", out)
 	}
 }
-
-// bx doctor names every tile that uses what the next release refuses its
-// backend in one line, which is no problem. Without any, or against an older
-// xbind, there is none.
-func TestDoctorRefusedNext(t *testing.T) {
-	run := func(runtime string) (lines []string, problems string) {
-		t.Helper()
-		srv := httptest.NewServer(newDLFake().on("GET /api/xbin/components", 200, `[]`).on("GET /api/xbin/runtime", 200, runtime))
-		defer srv.Close()
-		out, problems, _ := dlExec(t, t.TempDir(), []string{"XBIN_URL=" + srv.URL, "XBIN_TOKEN=dl-token"}, "doctor")
-		for _, l := range strings.Split(out, "\n") {
-			if strings.Contains(l, "next release") {
-				lines = append(lines, l)
-			}
-		}
-		return lines, problems
-	}
-	none, before := run(`{"host":{},"backends":[]}`)
-	if len(none) != 0 {
-		t.Errorf("no tile uses any: %q", none)
-	}
-	got, after := run(`{"host":{},"refusedNext":{"apps/y":["io_uring","user namespaces"],"apps/x":["io_uring"]}}`)
-	want := "  ! apps/x (io_uring), apps/y (io_uring, user namespaces): a backend may no longer have this from the next release on (/docs/changes/2026-12-30-kernel-interfaces.md)"
-	if len(got) != 1 || got[0] != want {
-		t.Errorf("two tiles:\n got %q\nwant %q", got, want)
-	}
-	if after != before {
-		t.Errorf("it ends %q, without them %q", after, before)
-	}
-}
