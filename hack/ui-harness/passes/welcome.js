@@ -22,15 +22,19 @@
 // checked against the shell's own (tileMenuItems, canvasMenuItems, modes.js,
 // the literals in shell-tabs.js and the agent's words): a line drawn must be
 // a real line, in the real order. A plan's review and its cards are checked
-// word for word against the product: the chrome's own functions
-// (agent-plan-words.js planWords, lineNotes, closingWords; agent-chrome-
-// words.js kindTag, resultsWords, sessionRows; agent-decide-words.js; the
-// agent page's ws/words.js), and xbind's sentences against the format
+// word for word against the product (welcome-plan.js): each line's words and glyphs, in their
+// order, against what the product's own modules draw for that line
+// (agent-plan-picture.js picture, contents; agent-plan-draw.js, D471), the
+// rest against the chrome's own functions (agent-plan-words.js planWords,
+// planTicks, lineNotes, closingWords; agent-chrome-words.js resultsWords,
+// sessionRows; agent-decide-words.js; the agent page's ws/words.js), and
+// xbind's sentences, which the lines are made from, against the format
 // strings in internal/broker/plan.go, changeset.go, internal/server/
 // planstart.go, plan_slotwait.go and the agent's ws_notify.go and
 // ws_tools_plan.go — a binding line that waits for its own tile (D279) and
-// its Change… (D280) included. A tile a plan made comes on the screen by
-// itself as its review closes, never after a press on the sidebar (D281).
+// its Change… (D280) included; a word of the review that none of these
+// reads fails too. A tile a plan made comes on the screen by itself as its
+// review closes, never after a press on the sidebar (D281).
 // The motion is held to its rules from inside the page, every animation
 // frame (WATCH): the stage, the caption, the controls and the box under
 // them keep their boxes from the first frame (the first 2.5 s of playing and
@@ -55,6 +59,7 @@
 const path = require('path');
 const { URL, OUT, fs, sleep, sh, login, openShell, tileFrame, checker, log } = require('../lib');
 const { api, pace, record, reload, alone, tour, until, waiting, stays, startSeconds, sideways } = require('./welcome-lib');
+const { planWordsCheck } = require('./welcome-plan');
 
 const REPO = path.resolve(__dirname, '../../..');
 const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
@@ -256,127 +261,6 @@ async function smallWhole(f, name, label, check) {
 // a is a subsequence of b: every drawn line is a real one, in the real order
 const inOrder = (a, b) => { let j = 0; for (const x of a) { while (j < b.length && b[j] !== x) j++; if (j++ >= b.length) return false; } return true; };
 const plain = (s) => String(s || '').replace(/…$/, '').trim();
-
-// A plan's review and its cards, word for word: what the tour draws (read from the stage, every line of both views
-// and both cards) against what the product would say for the same plan — the chrome's own functions run here on a
-// change set of the same lines, xbind's sentences built from the format strings in its Go sources (each must be
-// there) — a binding line that waits for its own tile (D279) and its Change… (D280) among them.
-const go = (fmt, ...a) => { let i = 0; return fmt.replace(/%[sqd]/g, (m) => (m === '%q' ? JSON.stringify(a[i++]) : String(a[i++]))); };
-const readPlan = (f) => f.evaluate(() => {
-  const p = document.querySelector('.stage .s-plan'), t = (e) => (e ? e.textContent.trim() : null), all = (r, q) => [...r.querySelectorAll(q)].map((e) => e.textContent.trim());
-  const item = (li) => ({ kind: li.dataset.kind, sen: t(li.querySelector('.sen')), tags: all(li, '.ln1 .tg:not(.res)'), res: t(li.querySelector('.tg.res span')), notes: all(li, '.nt span'),
-    dts: all(li, '.pl-rows dt'), mode: t(li.querySelector('.pl-rows .tg')), modeName: t(li.querySelector('.pl-rows .mono')), agent: t(li.querySelector('.pl-rows dt:nth-of-type(2) + dd')),
-    sent: t(li.querySelector('.pl-rows .sm')), labels: all(li, '.ba .lb'), before: t(li.querySelector('.ba .bf .lb + span')), after: t(li.querySelector('.ba .af .lb + span')),
-    change: t(li.querySelector('.ba .af .pb.q')), changeLast: !!li.querySelector('.ba .af > .pb.q:last-child'), effect: t(li.querySelector('.ef > span')), rt: t(li.querySelector('.rt')), byhand: t(li.querySelector('.bh')), ql: t(li.querySelector('.quote .ql')) });
-  const rev = p.querySelector('.pl-rev'), res = p.querySelector('.pl-res');
-  return { id: p.dataset.id, bar: all(p, '.pl-bar > span:not(.sp):not(.x)'), heading: t(rev.querySelector('h4')), title: t(rev.querySelector(':scope > .quote .ql')), intro: t(rev.querySelector(':scope > p')),
-    items: [...rev.querySelectorAll('.pl-it')].map(item), foot: t(p.querySelector('.pl-frev .fw')), buttons: all(p, '.pl-frev .pb'),
-    rHeading: t(res.querySelector('h4')), rPara: t(res.querySelector(':scope > p')), rItems: [...res.querySelectorAll('.pl-it')].map(item), closing: t(p.querySelector('.pl-fres .fw')) };
-});
-// the plans' cards as drawn: {plan: {marker: [...], head, lines: [[text, word]], button}}
-const readCards = (f) => f.evaluate(() => Object.fromEntries([...document.querySelectorAll('.stage .it.plan')].map((c) => [c.dataset.plan, {
-  marker: [...c.querySelectorAll('.mkr > span')].map((e) => e.textContent.trim()), head: c.querySelector('.ch b')?.textContent.trim() ?? null,
-  lines: [...c.querySelectorAll('.pl-lines li')].map((l) => [l.querySelector('.lt').textContent.trim(), l.querySelector('.lst span').textContent.trim(), l.dataset.r]),
-  button: c.querySelector(':scope > .btn')?.textContent.trim() ?? null }])));
-async function planWordsCheck(f, check) {
-  const PW = await import(path.join(REPO, 'web/agent-plan-words.js')), CW = await import(path.join(REPO, 'web/agent-chrome-words.js'));
-  const DW = await import(path.join(REPO, 'web/agent-decide-words.js')), WS = await import(path.join(REPO, 'builtin-templates/agent/ws/words.js'));
-  const changes = read('web/bx-agent-changes.js'), cards = read('builtin-templates/agent/ws/cards.js');
-  const planGo = read('internal/broker/plan.go'), startGo = read('internal/server/planstart.go'), csGo = read('internal/broker/changeset.go'), notifyGo = read('builtin-templates/agent/_backend/ws_notify.go');
-  const slotGo = read('internal/broker/plan_slotwait.go'), planToolGo = read('builtin-templates/agent/_backend/ws_tools_plan.go');
-  const tpl = /"title":\s*"([^"]+)"/.exec(read('builtin-templates/starter/xbin.json'))[1];
-  const F = { create: 'Create the tile %s from the template %s — %s', start: 'Start a tile agent %s — %s, %s', mode: 'in its mode %q', bind: 'Bind %s to %s%s', head: '%d of %d changes applied',
-    effect: 'applies once %s declares the slot %s; nothing is bound until then' }; // (a slot wait's first effect: plan_slotwait.go slotWaitWords)
-  const byHand = (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from its tile menu (Delete…)`;
-  const lits = [[planGo, `"${F.create}"`], [planGo, 'whose := "yours"'], [planGo, 'BeforeText: "nothing at " + a.Path'], [planGo, '"a new tile, "+whose'],
-    [planGo, 'tpl = t.Title + " (" + a.Template + ")"'], [planGo, 'UndoByHand: "xbin doesn\'t delete tiles: deleting " + a.Path + " is yours to do, from its tile menu (Delete…)"'],
-    [startGo, `"${F.start}"`], [startGo, `"${F.mode}"`], [startGo, 'pv.Line += ", which acts without asking"'], [csGo, `"${F.bind}"`], [csGo, 'slot := body.Component + "\'s " + body.Slot'],
-    [csGo, 'return "not bound"'], [notifyGo, `"${F.head}"`],
-    // a binding line that waits for its own tile (D279): its after, its first effect, the card's word; its Change… at the end of the After row (D280)
-    [slotGo, `"${F.effect}"`], [slotGo, 'pv.AfterText = prov + ", once " + body.Component + " declares " + body.Slot'], [planToolGo, 'return w.Component + " to declare its " + w.Slot + " slot"'],
-    [changes, "${outlined(stateText(it, 'after')) ?? '—'}${change}</div>"], // (outlined: a one-line state is drawn as it is; an outline a line a block, D362)
-    [changes, '<dt>Mode</dt>'], [changes, '<dt>Coding agent</dt>'], [changes, '<dt>Network</dt>'], [changes, '<dt>What it will be told</dt>'], [changes, 'sent exactly like this'],
-    [changes, '<span class="lb">Before</span>'], [changes, '<span class="lb">After</span>'], [changes, "The agent's reason, not checked by xbin"], [changes, "The agent's title, not checked by xbin"],
-    [changes, '${it.undoByHand}.'], [cards, '<b>${W.marker}</b>'], [cards, '>${W.markerShow}</button>']];
-  const missing = lits.filter(([src, l]) => !src.includes(l)).map(([, l]) => l);
-  check(!missing.length, `the review's and the cards' fixed words and xbind's format strings the tour draws are in the product's sources (${JSON.stringify(missing)} missing)`);
-  const agent = WS.harness('claude'), rows = CW.sessionRows({ preview: { session: { asks: false, mode: 'auto', providerName: agent } } });
-  const line = { create: (p) => go(F.create, p, `${tpl} (starter)`, 'yours'), start: (p) => `${go(F.start, `in ${p}`, agent, go(F.mode, 'auto'))}, which acts without asking`,
-    bind: (c, sl, to) => go(F.bind, `${c}'s ${sl}`, to, '') };
-  const PLANS = {
-    p1: [['tile.create', line.create('apps/new-users'), null, 'apps/new-users'], ['agent.start', line.start('apps/new-users'), [1]]],
-    // (the binding lines' needs, [1, 2], are D279's: "Needs line 1 and 2, checked again once that exists")
-    p2: [['tile.create', line.create('apps/wbr-bot'), null, 'apps/wbr-bot'], ['agent.start', line.start('apps/wbr-bot'), [1]],
-      ['binding.set', line.bind('apps/wbr-bot', 'crm', 'apps/new-users'), [1, 2]], ['binding.set', line.bind('apps/wbr-bot', 'slack', 'apps/slack-bridge'), [1, 2]]],
-  };
-  const bad = [];
-  const eq = (label, got, want) => { if (got !== want) bad.push(`${label}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`); };
-  for (const [step, id] of [[2, 'p1'], [6, 'p2']]) {
-    await api(f, 'still', step);
-    const d = await readPlan(f), want = PLANS[id];
-    // (a binding: a slot wait, D279 — as xbind describes it, and pickable, D280)
-    const slotOf = (l) => /'s (\w+) to (\S+)$/.exec(l);
-    const wait = (l) => { const [, slot, to] = slotOf(l); return { beforeText: 'not bound', afterText: `${to}, once apps/wbr-bot declares ${slot}`, effects: [go(F.effect, 'apps/wbr-bot', slot)], pickable: true,
-      args: { component: 'apps/wbr-bot', slot, provider: to }, wait: { on: 'slot', component: 'apps/wbr-bot', slot, tile: to, kind: 'http', service: '', role: 'reader' } }; };
-    const items = want.map(([kind, l, needs], i) => ({ n: i + 1, kind, line: l, ...(needs ? { needs, deferred: true } : {}), ...(kind === 'binding.set' ? wait(l) : {}) }));
-    const cs = { plan: true, agent: 'xbin/wsagent', items }, w = PW.planWords(cs, items.map((x) => x.n));
-    const done = { plan: true, items: items.map((x) => ({ ...x, result: x.kind === 'binding.set' ? 'waiting' : 'applied' })) };
-    eq(`${id} plan`, d.id, id);
-    eq(`${id} bar`, JSON.stringify(d.bar), JSON.stringify([w.bar])); eq(`${id} heading`, d.heading, w.heading); eq(`${id} intro`, d.intro, w.intro);
-    eq(`${id} title label`, d.title, "The agent's title, not checked by xbin");
-    eq(`${id} footer`, d.foot, w.footer.slice(0, w.footer.indexOf(', applied'))); // (the stage says the count, the review's first words) eq(`${id} buttons`, d.buttons.join('|'), [w.reject, DW.NOTE.ask, w.apply].join('|'));
-    eq(`${id} lines`, d.items.length, items.length); eq(`${id} results' lines`, d.rItems.length, items.length);
-    eq(`${id} results' heading`, d.rHeading, CW.resultsWords(done).title); eq(`${id} closing`, d.closing, PW.closingWords);
-    items.forEach((x, i) => {
-      const it = d.items[i] || {}, r = d.rItems[i] || {}, notes = PW.lineNotes(cs, x), L = `${id} line ${x.n}`;
-      for (const v of [it, r]) { eq(`${L} sentence`, v.sen, x.line); eq(`${L} tag`, (v.tags || []).join('|'), CW.kindTag(x.kind)); eq(`${L} reason's label`, v.ql, "The agent's reason, not checked by xbin"); }
-      eq(`${L} notes`, (it.notes || []).join(' · '), [notes.needs, notes.neededBy].filter(Boolean).join(' · '));
-      if (x.kind === 'agent.start') for (const v of [it, r]) {
-        eq(`${L} rows`, (v.dts || []).join('|'), 'Mode|Coding agent|Network|What it will be told'); eq(`${L} mode`, v.mode, rows.mode.tag); eq(`${L} mode's name`, v.modeName, 'auto');
-        eq(`${L} coding agent`, v.agent, rows.agent); eq(`${L} sent`, v.sent, 'sent exactly like this');
-      }
-      if (x.kind === 'tile.create') {
-        for (const v of [it, r]) { eq(`${L} before`, v.before, `nothing at ${want[i][3]}`); eq(`${L} after`, v.after, 'a new tile, yours'); eq(`${L} labels`, (v.labels || []).join('|'), 'Before|After'); }
-        eq(`${L} by hand`, r.byhand, `${byHand(want[i][3])}.`);
-      }
-      if (x.kind !== 'binding.set') eq(`${L} result`, r.res, CW.resultOf({ result: 'applied' }).word);
-      if (x.kind === 'binding.set') { // a line that waits for its own tile (D279), and its Change… (D280)
-        const res = CW.resultOf(done.items[i]);
-        for (const v of [it, r]) { eq(`${L} before`, v.before, CW.stateText(x, 'before')); eq(`${L} after`, v.after, CW.stateText(x, 'after')); }
-        eq(`${L} effect`, it.effect, x.effects[0]); eq(`${L} result`, r.res, res.word); eq(`${L} result's text`, r.rt, res.text);
-        eq(`${L} Change…`, it.change, PW.pickable(cs, x) ? PW.PICK.change : null); eq(`${L} Change… ends the After row`, it.changeLast, true); eq(`${L} no Change… on the results`, r.change, null);
-      }
-    });
-    if (id === 'p2') eq(`${id} results' sentence`, d.rPara, PW.waitingWords(done));
-  }
-  // the cards: a plan that waits — the marker; decided — how many applied (ws_notify.go), each line's sentence and outcome, Open
-  const word = WS.planLines({ lines: [{ n: 1, line: 'x', result: 'applied' }] })[0].word;
-  await api(f, 'still', 2);
-  let c = await readCards(f);
-  eq('p1 marker', (c.p1?.marker || []).join(' '), `${WS.W.marker} ${WS.W.markerShow}`);
-  await api(f, 'still', 7);
-  c = await readCards(f);
-  for (const id of ['p1', 'p2']) {
-    const n = PLANS[id].length;
-    eq(`${id} card's head`, c[id]?.head, go(F.head, n, n)); eq(`${id} card's button`, c[id]?.button, WS.W.open);
-    eq(`${id} card's lines`, JSON.stringify((c[id]?.lines || []).map(([t, wd]) => [t, wd])), JSON.stringify(PLANS[id].map(([, l]) => [l, word])));
-  }
-  // …and the second plan's card while its bindings wait: the head counts what was applied of the lines chosen
-  c = await f.evaluate(async () => {
-    const api = (await import('./intro.js')).tour.testApi();
-    api.draw(api.end(6));
-    const card = document.querySelector('.stage .it.plan[data-plan="p2"]');
-    const out = { head: card.querySelector('.ch b').textContent.trim(), lines: [...card.querySelectorAll('.pl-lines li')].map((l) => [l.querySelector('.lt').textContent.trim(), l.dataset.r, l.querySelector('.lst span').textContent.trim()]) };
-    api.back();
-    return out;
-  });
-  eq("p2 card's head while two lines wait", c.head, go(F.head, 2, 4));
-  eq("p2 card's lines while two wait", JSON.stringify(c.lines.map(([t]) => t)), JSON.stringify(PLANS.p2.map(([, l]) => l)));
-  // …each waiting line's word as the card says it, from the backend's own words for what it waits for (ws_tools_plan.go wsWaitsFor)
-  const waitWord = (l) => WS.planLines({ lines: [{ n: 1, line: l, result: 'waiting', waits: `apps/wbr-bot to declare its ${/'s (\w+) to /.exec(l)[1]} slot` }] })[0].word;
-  eq("p2 card's words while two wait", JSON.stringify(c.lines.map(([, r, wd]) => [r, wd])), JSON.stringify(PLANS.p2.map(([k, l]) => (k === 'binding.set' ? ['waiting', waitWord(l)] : ['applied', word]))));
-  check(!bad.length, `every word of xbin's two reviews (both views) and of the plans' cards is the product's (${JSON.stringify(bad)})`);
-}
 
 // how long a move of the drawing takes (the stage's dock opening: --t-move)
 const dockMove = (f) => f.evaluate(() => getComputedStyle(document.querySelector('.stage .s-dock')).transitionDuration.split(',')[0].trim());

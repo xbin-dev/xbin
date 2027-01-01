@@ -9,8 +9,10 @@
  * shows it (workspace-template/shell/menus.js, shell-tabs.js, shell-agent.js;
  * the agent's chrome in /vendor/agent-chrome-words.js, a plan's review in
  * /vendor/agent-plan-words.js and bx-agent-changes.js, the agent's page's
- * words in builtin-templates/agent/ws/words.js), and every line of a plan
- * is the sentence xbind writes for it (internal/broker/plan.go,
+ * words in builtin-templates/agent/ws/words.js). A line of a plan is a
+ * picture on its review (the same elements, in the same order, as
+ * /vendor/agent-plan-picture.js and agent-plan-draw.js make of it) and the
+ * sentence xbind writes for it on its card (internal/broker/plan.go,
  * changeset.go, internal/server/planstart.go). A line of a long menu, or a
  * part of a plan's line, may be left out on a small stage, never moved.
  * What is not taught is a block, not a word. The exception is the example
@@ -50,72 +52,61 @@ export const KEYLEN = 16;
 
 const NU = 'apps/new-users', WB = 'apps/wbr-bot', SB = 'apps/slack-bridge';
 
-// ---- xbind's sentences: each line of a plan, as xbind writes it (never the agent) ----
+// ---- xbind's sentences: each line of a plan, as xbind writes it (never the agent) — the plan's card says them ----
 // a new tile: internal/broker/plan.go (the template's title: builtin-templates/starter/xbin.json); a tile agent's
 // start: internal/server/planstart.go; a binding: internal/broker/changeset.go
 export const LINES = Object.freeze({
   create: (p) => `Create the tile ${p} from the template Starter (starter) — yours`,
-  createBefore: (p) => `nothing at ${p}`,
-  createAfter: 'a new tile, yours',
   byHand: (p) => `xbin doesn't delete tiles: deleting ${p} is yours to do, from its tile menu (Delete…).`,
   start: (p) => `Start a tile agent in ${p} — Claude Code, in its mode "auto", which acts without asking`,
   bind: (c, s, to) => `Bind ${c}'s ${s} to ${to}`,
 });
 
 // ---- a binding line that waits for its OWN tile to declare the slot (D279), and its Change… (D280) ----
-// The only strings of such a line the tour draws: xbind's (internal/broker/plan_slotwait.go: its after, its first
-// effect), the review's (agent-result-words.js waitText, agent-plan-words.js waitingWords and PICK.change) and the
-// agent page's card (ws/words.js planLines over the backend's wsWaitsFor) — the welcome pass checks each against them.
+// The only strings of such a line the tour draws besides its picture: the review's mark for xbind's sentences about the
+// wait (agent-plan-picture.js over internal/broker/plan_slotwait.go), its results (agent-result-words.js waitText,
+// agent-plan-words.js waitingWords), PICK.change, and the agent page's card (ws/words.js planLines over the backend's
+// wsWaitsFor) — the welcome pass checks each against them.
 export const WAITING = Object.freeze({
-  before: 'not bound',
-  after: (tile, slot, to) => `${to}, once ${tile} declares ${slot}`,
-  effect: (tile, slot) => `applies once ${tile} declares the slot ${slot}; nothing is bound until then`, // the first of its effects
+  mark: (tile, slot) => `waits until ${tile} declares the slot ${slot}`,
   word: 'waiting', // its result word on the review's results
   text: (tile, slot) => `Applied once ${tile} declares the slot ${slot}`,
   results: (n) => `${n} lines wait: xbin applies them once the tile declares what you approved`,
   card: (tile, slot) => `waits for ${tile} to declare its ${slot} slot`, // its word on the plan's card in the conversation
-  needs: [1, 2], // the lines it needs ("Needs line 1 and 2, checked again once that exists")
+  needs: [1, 2], // the lines it needs ("needs 1 2")
   rows: 1, // its row in Approvals while it waits, as a line that waits for a provider is today (agent-start-words.js batch)
-  // the quiet control at the end of a binding line's After row on the review: bind the slot to another tile instead
-  // (the person's pick of a provider, D280; never pointed at in the tour)
+  // the quiet control at the end of a binding line on the review: bind the slot to another tile instead (the person's
+  // pick of a provider, D280; never pointed at in the tour)
   change: 'Change…',
 });
 
-// The plans: the agent's title, and each line — its kind, xbind's sentence, before and after, effects, the lines it
-// needs, the agent's reason (quoted, unchecked); a start line's coding agent, mode and brief
+// The plans: the agent's title, and each line — its kind, the tile it is about (a binding: its slot, and what that is
+// bound to), xbind's sentence, the lines it needs, the agent's reason (said unchecked); a start line's brief
 const startOf = (goal, done) => ({ goal, done });
 export const PLANS = {
   p1: { title: 'New users tile', items: [
-    { kind: 'tile.create', line: LINES.create(NU), before: LINES.createBefore(NU), after: LINES.createAfter, byHand: LINES.byHand(NU), why: 'A tile of your own for the chart' },
-    { kind: 'agent.start', line: LINES.start(NU), needs: [1], start: startOf('Chart new users per week, by owner, from the CRM', 'The last six weeks show'), why: 'Its own agent builds the page' },
+    { kind: 'tile.create', tile: NU, line: LINES.create(NU), byHand: LINES.byHand(NU), why: 'A tile of your own for the chart' },
+    { kind: 'agent.start', tile: NU, line: LINES.start(NU), needs: [1], start: startOf('Chart new users per week, by owner, from the CRM', 'The last six weeks show'), why: 'Its own agent builds the page' },
   ] },
   p2: { title: 'Weekly review bot', items: [
-    { kind: 'tile.create', line: LINES.create(WB), before: LINES.createBefore(WB), after: LINES.createAfter, byHand: LINES.byHand(WB), why: 'A tile of your own for the report' },
-    { kind: 'agent.start', line: LINES.start(WB), needs: [1], start: startOf('A weekly review PDF from new-users, sent through slack-bridge Mondays 09:00', 'Send now posts a test'), why: 'Its own agent builds the report and its job' },
-    { kind: 'binding.set', waits: ['crm', NU], line: LINES.bind(WB, 'crm', NU), needs: WAITING.needs, why: 'The review’s numbers come from new-users' },
-    { kind: 'binding.set', waits: ['slack', SB], line: LINES.bind(WB, 'slack', SB), needs: WAITING.needs, why: 'It sends through slack-bridge' },
+    { kind: 'tile.create', tile: WB, line: LINES.create(WB), byHand: LINES.byHand(WB), why: 'A tile of your own for the report' },
+    { kind: 'agent.start', tile: WB, line: LINES.start(WB), needs: [1], start: startOf('A weekly review PDF from new-users, sent through slack-bridge Mondays 09:00', 'Send now posts a test'), why: 'Its own agent builds the report and its job' },
+    { kind: 'binding.set', tile: WB, slot: 'crm', to: NU, line: LINES.bind(WB, 'crm', NU), needs: WAITING.needs, why: 'The review’s numbers come from new-users' },
+    { kind: 'binding.set', tile: WB, slot: 'slack', to: SB, line: LINES.bind(WB, 'slack', SB), needs: WAITING.needs, why: 'It sends through slack-bridge' },
   ] },
 };
-// the kind tags (agent-chrome-words.js KIND_TAG)
-const KIND = { 'tile.create': 'new tile', 'agent.start': 'tile agent', 'binding.set': 'binding' };
-// a line's notes (agent-plan-words.js lineNotes): what it needs, and which lines need it
-const list = (ns) => (ns.length < 2 ? ns.join('') : `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`);
-function notes(items, n) {
-  const it = items[n - 1], by = [];
-  let grew = true;
-  while (grew) { grew = false; for (const [i, x] of items.entries()) if (!by.includes(i + 1) && (x.needs || []).some((d) => d === n || by.includes(d))) { by.push(i + 1); grew = true; } }
-  by.sort((a, b) => a - b);
-  return [it.needs ? `Needs line ${list(it.needs)}, checked again once that exists` : '', // (deferred: a tile this plan creates)
-    by.length ? `Needed by line ${list(by)}: unticking this unticks ${by.length === 1 ? 'it' : 'them'}` : ''].filter(Boolean);
-}
+// a line as a picture (agent-plan-picture.js DRAW): its glyph, its verb, and its name in the contents (a binding's: its slot)
+const PIC = { 'tile.create': ['plus', 'Create', 'new'], 'agent.start': ['agent', 'Start agent', 'agent'], 'binding.set': ['link', 'Bind', ''] };
+// a plan of this many lines gets its contents listed at the top (agent-plan-picture.js CONTENTS_FROM)
+const CONTENTS_FROM = 3;
 // what a decided plan's card says of a line (ws/words.js planLines)
-const lineWord = (it, r) => (r === 'applied' ? ['check', 'ok', 'applied'] : ['clock', 'warn', WAITING.card(WB, it.waits[0])]);
+const lineWord = (it, r) => (r === 'applied' ? ['check', 'ok', 'applied'] : ['clock', 'warn', WAITING.card(WB, it.slot)]);
 // …and of the review's results (agent-result-words.js RESULT): a line applied, or one that waits
 const resultTag = (r) => (r === 'applied' ? ['ok', 'ok', 'applied'] : ['clock', 'warn', WAITING.word]);
 // the results' heading (agent-chrome-words.js resultsWords: a line that waits is not one applied, nor one chosen)
 const resultsTitle = (rs) => { const a = rs.filter((r) => r === 'applied').length; return `All ${a} change${a === 1 ? '' : 's'} applied`; };
 // a plan's results as the review first shows them: what waits, waits
-export const RESULTS = (id) => PLANS[id].items.map((it) => (it.waits ? 'waiting' : 'applied'));
+export const RESULTS = (id) => PLANS[id].items.map((it) => (it.slot ? 'waiting' : 'applied'));
 
 // the example chart: six weeks, three owners (stacked; arbitrary)
 const WEEKS = [[3, 2, 1], [4, 2, 2], [3, 3, 2], [5, 3, 2], [4, 4, 3], [6, 4, 3]];
@@ -361,46 +352,66 @@ function itemHTML(it) {
 }
 
 // ---- a plan's review: xbin's own dialog over the workspace (bx-agent-changes.js) ----
-// Its words: agent-plan-words.js (planWords, lineNotes, closingWords), agent-chrome-words.js (kindTag, resultsWords,
-// sessionRows), agent-decide-words.js (Ask for changes…). The review and its results share one box (the larger of
-// the two); `data-m` marks what a small stage leaves out, level by level, until it fits (fitPlan).
-function startRows(st, results) {
-  const m = results ? 4 : 6; // (the brief: of the results, a repeat; of the review, what is approved)
-  return `<dl class="pl-rows"><dt>Mode</dt><dd><span class="tg">acts without asking</span><span class="mono mu">auto</span><i class="ln w1" data-m="2"></i></dd>
+// Its words: agent-plan-words.js (planWords, closingWords), agent-plan-picture.js (picture, contents), agent-plan-draw.js
+// (the line, its marks, the contents), agent-chrome-words.js (resultsWords, sessionRows), agent-decide-words.js (Ask for
+// changes…). The review and its results share one box (the larger of the two); `data-m` marks what a small stage leaves
+// out, level by level, until it fits (fitPlan): first the agent's title and what is only blocks here, last what a line
+// waits for and the contents.
+const LEVELS = 8;
+const startRows = (st) => `<dl class="pl-rows"><dt>Mode</dt><dd><span class="tg">acts without asking</span><span class="mono mu">auto</span></dd>
     <dt>Coding agent</dt><dd>Claude Code</dd>
     <dt data-m="2">Network</dt><dd data-m="2"><i class="ln w3"></i></dd>
-    <dt data-m="${m}">What it will be told</dt><dd data-m="${m}"><i class="ln w2 by" data-m="2"></i><div class="brief"><i class="ln w1" data-m="3"></i><span>Goal: ${st.goal}</span><span>Done when: ${st.done}</span><i class="ln w3" data-m="3"></i></div>
+    <dt data-m="5">What it will be told</dt><dd data-m="5"><i class="ln w2 by" data-m="2"></i><div class="brief"><i class="ln w1" data-m="2"></i><span>Goal: ${st.goal}</span><span>Done when: ${st.done}</span><i class="ln w3" data-m="2"></i></div>
       <span class="mu sm" data-m="2">sent exactly like this</span></dd></dl>`;
+// one element of a line (agent-plan-draw.js el): a glyph and a name; a tile's folder is quieter than its name
+const nameHTML = (path) => { const i = path.lastIndexOf('/') + 1; return `<span class="nm">${i ? `<span class="dir">${path.slice(0, i)}</span>` : ''}<b>${path.slice(i)}</b></span>`; };
+const elHTML = (icon, name) => `<span class="el">${I(icon)}${nameHTML(name)}</span>`;
+// the line itself: the verb, the tile, its slot, where it comes from or what it is joined to; at its end what stands
+// there — Change… on the review of a binding, the outcome on the results
+function pictureHTML(it, end, key) {
+  const [icon, verb] = PIC[it.kind];
+  return `<div class="pic"><span class="vb"${key ? ` data-k="${key}"` : ''}>${I(icon)}<span>${verb}</span></span>${elHTML('window', it.tile)}
+      ${it.slot ? `<span class="slot">${it.slot}</span>` : ''}${it.kind === 'tile.create' ? `<span class="join"><span class="w">from</span>${elHTML('copy', 'Starter')}</span>` : ''}
+      ${it.to ? `<span class="join"><span class="w">${I('arrow-right')}</span>${elHTML('window', it.to)}</span>` : ''}${end}</div>`;
 }
-function planItemHTML(items, it, n, res) {
-  const review = !res;
-  const [rg, rtone, rword] = review ? [] : resultTag(res[n - 1]);
-  const waits = !!it.waits, [slot, to] = it.waits || [];
-  const before = waits ? WAITING.before : it.before, after = waits ? WAITING.after(WB, slot, to) : it.after;
-  return `<li class="pl-it" data-n="${n}" data-kind="${it.kind}">${review ? `<span class="tick on">${I('check', 10)}</span>` : ''}<div class="ix">
-      <div class="ln1"><span class="sen"${review ? ` data-k="plan-l${n}"` : ''}>${it.line}</span><span class="tgs"><span class="tg">${KIND[it.kind]}</span>${review ? '' : `<span class="tg res ${rtone}">${I(rg)}<span>${rword}</span></span>`}</span></div>
-      ${!review && waits ? `<div class="sm mu rt" data-m="5">${WAITING.text(WB, slot)}</div>` : ''}
-      ${it.start ? startRows(it.start, !review) : ''}
-      ${before ? `<div class="ba mono sm" data-m="${waits ? 7 : review ? 5 : 3}"><div class="bf"><span class="lb">Before</span><span>${before}</span></div><div class="af"><span class="lb">After</span><span>${after}</span>${review && waits ? `<span class="pb q">${WAITING.change}</span>` : ''}</div></div>` : ''}
-      ${waits ? `<div class="sm ef" data-m="3"><span>${WAITING.effect(WB, slot)}</span><i class="ln w2"></i><i class="ln w0"></i></div>` : ''}
-      ${it.start ? '<div class="sm ef" data-m="3"><i class="ln w0"></i><i class="ln w3"></i></div>' : ''}
-      ${review ? `<div class="sm mu nt" data-m="4">${notes(items, n).map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
-      ${!review && it.byHand ? `<div class="sm mu bh" data-m="2">${it.byHand}</div>` : ''}
-      <div class="quote" data-m="1"><span class="ql">The agent's reason, not checked by xbin</span><span class="qt">${it.why}</span></div>
-    </div></li>`;
+// what comes with it on the review: whose the new tile is, what the line waits for, the lines it needs
+function marksHTML(it) {
+  const mk = (m, icon, text, more = '') => `<span class="mk" data-m="${m}">${I(icon)}<span>${text}</span>${more}</span>`;
+  const ms = [it.kind === 'tile.create' ? mk(6, 'person', 'yours') : '', it.slot ? mk(7, 'clock', WAITING.mark(WB, it.slot)) : '',
+    it.needs ? mk(6, 'link', 'needs', it.needs.map((n) => `<span class="ref">${n}</span>`).join('')) : ''].join('');
+  return ms ? `<div class="marks">${ms}</div>` : '';
+}
+// the plan by tile, a button for each line (agent-plan-picture.js contents): the lines of one tile, one row
+function contentsHTML(items) {
+  const rows = new Map();
+  for (const [i, it] of items.entries()) rows.set(it.tile, [...(rows.get(it.tile) || []), [i + 1, PIC[it.kind][0], PIC[it.kind][2] || it.slot]]);
+  return `<div class="toc" data-m="8">${[...rows].map(([tile, steps]) => `<span class="who">${I('window')}${nameHTML(tile)}</span>
+    <span class="sts">${steps.map(([n, icon, label]) => `<span class="st on"><span class="no">${n}</span>${I(icon)}<span>${label}</span></span>`).join('')}</span>`).join('')}</div>`;
+}
+// a line of the review; on the results, only what it is, what came of it and how to undo it by hand
+function planItemHTML(it, n, res) {
+  const li = (tick, body) => `<li class="pl-it" data-n="${n}" data-kind="${it.kind}">${tick}<span class="n">${n}</span><div class="ix">${body}</div></li>`;
+  if (res) {
+    const [icon, tone, word] = resultTag(res[n - 1]);
+    return li('', `<div class="head">${pictureHTML(it, `<span class="res ${tone}">${I(icon)}<span>${word}</span></span>`)}</div>
+      ${it.slot ? `<div class="sm mu rt" data-m="4">${WAITING.text(WB, it.slot)}</div>` : ''}${it.byHand ? `<div class="sm mu bh" data-m="2">${it.byHand}</div>` : ''}`);
+  }
+  return li(`<span class="tick on">${I('check', 10)}</span>`, `<div class="head">${pictureHTML(it, it.slot ? `<span class="pb q">${WAITING.change}</span>` : '', `plan-l${n}`)}${marksHTML(it)}</div>
+      ${it.start ? `${startRows(it.start)}<ul class="facts" data-m="2"><li><i class="ln w0"></i></li></ul>` : ''}
+      <div class="why sm" data-m="3"><span>Agent’s reason, unchecked:</span> <span class="qt">${it.why}</span></div>`);
 }
 function planHTML(id) {
   const p = PLANS[id], n = p.items.length, res = RESULTS(id), waits = res.filter((r) => r === 'waiting').length;
   return `<div class="pl-scrim"></div><div class="pl-dlg" data-k="plan-dlg">
     <div class="pl-bar">${I('shield')}<span>xbin: plan</span><span class="sp"></span><span class="x" data-k="plan-x">${I('xmark')}</span></div>
     <div class="pl-views">
-      <div class="pl-in pl-rev"><h4>Your agent proposes ${n} changes</h4>
+      <div class="pl-in pl-rev"><div class="hd"><h4>Your agent proposes ${n} changes</h4><span class="mu" data-m="4">Nothing is applied yet</span></div>
         <div class="quote" data-m="1"><span class="ql">The agent's title, not checked by xbin</span><span class="qt">${p.title}</span></div>
-        <p class="mu" data-m="2">Nothing is applied yet</p>
-        <ul class="pl-items">${p.items.map((it, i) => planItemHTML(p.items, it, i + 1, null)).join('')}</ul></div>
+        ${n >= CONTENTS_FROM ? contentsHTML(p.items) : ''}
+        <ul class="pl-items">${p.items.map((it, i) => planItemHTML(it, i + 1, null)).join('')}</ul></div>
       <div class="pl-in pl-res"><h4>${resultsTitle(res)}</h4>
-        ${waits ? `<p class="mu" data-m="6">${WAITING.results(waits)}</p>` : ''}
-        <ul class="pl-items">${p.items.map((it, i) => planItemHTML(p.items, it, i + 1, res)).join('')}</ul></div>
+        ${waits ? `<p class="mu" data-m="8">${WAITING.results(waits)}</p>` : ''}
+        <ul class="pl-items">${p.items.map((it, i) => planItemHTML(it, i + 1, res)).join('')}</ul></div>
     </div>
     <div class="pl-feet">
       <div class="pl-foot pl-frev"><span class="fw">${n} of ${n} ticked</span><span class="pb">Reject all</span><span class="pb">Ask for changes…</span><span class="pb primary" data-k="plan-apply">Apply ${n} changes…</span></div>
@@ -608,15 +619,15 @@ export class Stage {
   _fitPlan() {
     const box = this.k('plan'), views = box.querySelector('.pl-views'), rev = box.querySelector('.pl-rev'), res = box.querySelector('.pl-res');
     this._planW = this.el.clientWidth;
-    const set = (el, lv) => { for (let i = 1; i <= 7; i++) el.classList.toggle(`f${i}`, i <= lv); el.dataset.fit = String(lv); };
+    const set = (el, lv) => { for (let i = 1; i <= LEVELS; i++) el.classList.toggle(`f${i}`, i <= lv); el.dataset.fit = String(lv); };
     const over = () => views.scrollHeight > views.clientHeight + 1;
     let lv = 0;
     set(rev, 0); set(res, 0);
-    while (lv < 7 && over()) { lv++; set(rev, lv); set(res, lv); }
+    while (lv < LEVELS && over()) { lv++; set(rev, lv); set(res, lv); }
     // then each view takes back, most needed first, every part that still fits
     for (const el of [rev, res]) {
       for (let r = lv; r >= 1; r--) { el.classList.remove(`f${r}`); if (over()) el.classList.add(`f${r}`); }
-      el.dataset.fit = [1, 2, 3, 4, 5, 6, 7].filter((i) => el.classList.contains(`f${i}`)).join('');
+      el.dataset.fit = Array.from({ length: LEVELS }, (_, i) => i + 1).filter((i) => el.classList.contains(`f${i}`)).join('');
     }
   }
 
