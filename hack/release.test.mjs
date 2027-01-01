@@ -301,7 +301,7 @@ test('both arches at once: each bundle goes up to a draft as soon as it is packe
     assert.ok(f.log().includes(`--cache-to type=local,dest=${join(f.dir, 'cache', a)}.new,mode=max,ignore-error=true`));
   }
   assert.ok(!f.log().includes('--cache-from'));
-  assert.match(f.log(), /^docker buildx build --builder fakebk --platform linux\/arm64 .* --load -t xbin-rootfs:dev-arm64 /m);
+  assert.match(f.log(), /^docker buildx build --builder fakebk --platform linux\/arm64 .* --build-arg BEST_EFFORT=0 --load -t xbin-rootfs:dev-arm64 /m);
 });
 
 test('the build cache is imported by the next build and replaced whole; a failed build keeps it', () => {
@@ -388,8 +388,8 @@ test('the plain engine: an image per arch, no cache, and --build-only needs no t
   assert.equal(readFileSync(f.env.FAKE_GH_LOG, { flag: 'a+' }).toString(), '', 'gh is never run');
   const log = f.log();
   assert.ok(!log.includes('buildx') && !log.includes('--cache'));
-  assert.match(log, /^docker build -t xbin-rootfs:dev-amd64 /m);
-  assert.match(log, /^docker build --platform linux\/arm64 -t xbin-rootfs:dev-arm64 /m);
+  assert.match(log, /^docker build --build-arg BEST_EFFORT=0 -t xbin-rootfs:dev-amd64 /m);
+  assert.match(log, /^docker build --platform linux\/arm64 --build-arg BEST_EFFORT=0 -t xbin-rootfs:dev-arm64 /m);
   assert.ok(!existsSync(join(f.dir, '.cache')));
   for (const a of ['amd64', 'arm64']) {
     assert.equal(member(join(f.out, bundle(a, name)), 'rootfs/etc/xbin-base-version'), `${stamp}\n`, 'build-rootfs.sh stamps as the buildx script does');

@@ -217,6 +217,8 @@ arch_env() {
 step_rootfs() {
   local arch="$1"
   arch_env "$arch"
+  # a release's image has every tool, or there is none
+  export XBIN_ROOTFS_BEST_EFFORT=0
   if on_builder "$arch"; then
     # The platform always named: a builder's default is its own host's.
     env "${ENV_PRE[@]}" PLATFORM="linux/$arch" XBIN_BUILDX_BUILDER="$BUILDER" XBIN_BUILD_CACHE="$CACHE" \

@@ -84,6 +84,7 @@ if [ -n "$cache" ]; then
 fi
 
 echo ">> building $TAG (linux/$arch) on builder $BUILDER"
+if [ -n "${XBIN_ROOTFS_BEST_EFFORT:-}" ]; then flags+=(--build-arg "BEST_EFFORT=$XBIN_ROOTFS_BEST_EFFORT"); fi # as hack/build-rootfs.sh
 "$DOCKER" buildx build "${flags[@]}" --load -t "$TAG" "$ctx"
 
 echo ">> unpacking to $OUT"

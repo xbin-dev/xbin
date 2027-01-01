@@ -23,7 +23,8 @@ echo ">> building $TAG"
 # emulation — set by deploy/publish-release.sh for a foreign-arch bundle. The
 # COPYed bx must match, so build it for the same arch (pure Go cross-compile:
 # GOARCH is exported by the publish script; harmless when unset = host).
-"$DOCKER" build ${PLATFORM:+--platform "$PLATFORM"} -t "$TAG" "$ctx"
+# XBIN_ROOTFS_BEST_EFFORT=0 (a release's): a tool that can't be had ends the build.
+"$DOCKER" build ${PLATFORM:+--platform "$PLATFORM"} ${XBIN_ROOTFS_BEST_EFFORT:+--build-arg "BEST_EFFORT=$XBIN_ROOTFS_BEST_EFFORT"} -t "$TAG" "$ctx"
 
 echo ">> unpacking to $OUT"
 # Run unprivileged (as it should be), this tar keeps none of the image's
