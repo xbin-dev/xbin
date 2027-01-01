@@ -99,21 +99,20 @@ func TestPeoplesInstancesGoFirst(t *testing.T) {
 	}
 }
 
-// A Go backend's collector is told 80 % of what its version may use, where
-// something holds it to a limit.
-func TestGoBackendsMemoryTarget(t *testing.T) {
+// A Go backend is told what its version may use, where something holds it to a
+// limit, and never by GOMEMLIMIT: that would reach a build whose SDK doesn't
+// move the target.
+func TestGoBackendIsToldItsMemoryLimit(t *testing.T) {
 	const gib = 1 << 30
 	for _, tc := range []struct {
 		name, manifest string
 		limit          int64
 		noCgroups      bool
-		env            []string
 		told           string
 	}{
-		{name: "go", manifest: `{"runtime":"go"}`, limit: 2 * gib, told: "1717986880"},
+		{name: "go", manifest: `{"runtime":"go"}`, limit: 2 * gib, told: "2147483648"},
 		{name: "no limit", manifest: `{"runtime":"go"}`},
 		{name: "no cgroups", manifest: `{"runtime":"go"}`, limit: 2 * gib, noCgroups: true},
-		{name: "one of its own", manifest: `{"runtime":"go"}`, limit: 2 * gib, env: []string{"GOMEMLIMIT=1GiB"}, told: "1GiB"},
 		{name: "node", manifest: `{"runtime":"node"}`, limit: 2 * gib},
 		{name: "a VM", manifest: `{"runtime":"go","vm":true}`, limit: 2 * gib},
 	} {
@@ -129,15 +128,18 @@ func TestGoBackendsMemoryTarget(t *testing.T) {
 				}
 				return cgroup.Limits{MemMax: tc.limit}
 			}
-			spec := r.launchSpec(c, f.bin(c), lsDir, lsEnv(tc.env...), sandbox.EgressPolicy{}, "")
+			spec := r.launchSpec(c, f.bin(c), lsDir, lsEnv(), sandbox.EgressPolicy{}, "")
 			var told []string
 			for _, e := range spec.Env {
-				if v, ok := strings.CutPrefix(e, "GOMEMLIMIT="); ok {
+				if v, ok := strings.CutPrefix(e, "XBIN_MEMORY_LIMIT="); ok {
 					told = append(told, v)
+				}
+				if strings.HasPrefix(e, "GOMEMLIMIT=") {
+					t.Errorf("it starts with %s", e)
 				}
 			}
 			if got := strings.Join(told, ","); got != tc.told {
-				t.Errorf("GOMEMLIMIT %q, want %q", got, tc.told)
+				t.Errorf("XBIN_MEMORY_LIMIT %q, want %q", got, tc.told)
 			}
 		})
 	}

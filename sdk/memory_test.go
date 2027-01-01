@@ -3,6 +3,7 @@ package xbin
 import (
 	"math"
 	"runtime/debug"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -49,19 +50,20 @@ func TestIdleGivesMemoryBackOnce(t *testing.T) {
 	}
 }
 
-// The target is xbind's 80 % until more is needed than leaves the collector
-// room below it.
+// The target is 80 % of the tile's limit until more is needed than leaves the
+// collector room below it.
 func TestTargetFollowsWhatIsNeeded(t *testing.T) {
 	const mb = 1 << 20
-	const limit, given = 2000 * mb, 1600 * mb
-	defer debug.SetMemoryLimit(debug.SetMemoryLimit(given))
-	f := &followLimit{given: given, set: given}
+	const limit, usual = 2000 * mb, 1600 * mb
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(math.MaxInt64))
+	t.Setenv("XBIN_MEMORY_LIMIT", strconv.Itoa(limit))
+	f := followTheLimit()
 	for _, step := range []struct{ needed, atLeast, atMost int64 }{
-		{200 * mb, given, given},
-		{1100 * mb, given, given},
+		{200 * mb, usual, usual},
+		{1100 * mb, usual, usual},
 		{1500 * mb, 1740 * mb, 1800 * mb}, // halfway to the limit
 		{1900 * mb, 1950 * mb, limit},
-		{300 * mb, given, given},          // and back
+		{300 * mb, usual, usual},          // and back
 		{2600 * mb, 2700 * mb, 3100 * mb}, // it lives with more than the limit: that was raised
 		{300 * mb, 2600 * mb, 2700 * mb},
 	} {
@@ -70,13 +72,18 @@ func TestTargetFollowsWhatIsNeeded(t *testing.T) {
 			t.Errorf("%d MB needed: the target is %d MB, want %d to %d", step.needed/mb, got/mb, step.atLeast/mb, step.atMost/mb)
 		}
 	}
-	debug.SetMemoryLimit(700 * mb) // the program's own
-	if f.collected(1900 * mb); debug.SetMemoryLimit(-1) != 700*mb {
-		t.Error("the program's own target was changed")
+	untouched := func(f *followLimit, want int64, whose string) {
+		t.Helper()
+		if f.collected(1900 * mb); debug.SetMemoryLimit(-1) != want {
+			t.Errorf("%s: the target is %d now", whose, debug.SetMemoryLimit(-1))
+		}
 	}
+	debug.SetMemoryLimit(700 * mb)
+	untouched(f, 700*mb, "one that the program set while it served")
+	untouched(followTheLimit(), 700*mb, "one that it set before, or its GOMEMLIMIT")
 	debug.SetMemoryLimit(math.MaxInt64)
-	(&followLimit{}).collected(1900 * mb) // none from xbind
-	if debug.SetMemoryLimit(-1) != math.MaxInt64 {
-		t.Error("a target was set where xbind gave none")
-	}
+	t.Setenv("XBIN_MEMORY_LIMIT", "")
+	untouched(followTheLimit(), math.MaxInt64, "without a limit")
+	t.Setenv("XBIN_MEMORY_LIMIT", strconv.Itoa(8*mb))
+	untouched(followTheLimit(), math.MaxInt64, "a limit that Go itself fills")
 }

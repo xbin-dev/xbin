@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,7 +66,7 @@ func main() {
 			}
 			kept = slices.Clone(l[:n("keep")*16])
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"target": os.Getenv("GOMEMLIMIT"), "held": held(), "run": run})
+		_ = json.NewEncoder(w).Encode(map[string]any{"target": debug.SetMemoryLimit(-1), "held": held(), "run": run})
 	})
 	xbin.Serve(nil)
 }
@@ -80,8 +81,9 @@ func TestGoBackendKeepsToItsMemory(t *testing.T) {
 	d.WriteTile(t, tile, map[string]string{"xbin.json": `{"runtime":"go"}` + "\n", "backend/main.go": gomemSrc,
 		"go.mod": "module limits/gomem\n\ngo 1.24\n\nrequire github.com/xbin-dev/xbin/sdk v0.0.0\n"})
 	type mem struct {
-		Target, Run string
-		Held        int
+		Target int64
+		Run    string
+		Held   int
 	}
 	ask := func(q string) (m mem) {
 		t.Helper()
@@ -91,8 +93,8 @@ func TestGoBackendKeepsToItsMemory(t *testing.T) {
 		return m
 	}
 	first := ask("")
-	if first.Target != "214748320" { // 80 % of 256 MiB
-		t.Fatalf("GOMEMLIMIT %q", first.Target)
+	if first.Target != 256<<20/10*8 {
+		t.Fatalf("the collector's target is %d, want 80 %% of 256 MiB", first.Target)
 	}
 	busy := ask("?live=140&garbage=3000&keep=140")
 	if busy.Run != first.Run || busy.Held < 140 {

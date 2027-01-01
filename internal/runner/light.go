@@ -10,13 +10,14 @@ package runner
 //     may use, used or not: with 192 a small backend holds 7 MB, with 16
 //     less than 2.
 //
-//   - A Go backend is told to collect before it holds 80 % of what its tile
-//     may use (GOMEMLIMIT). Go knows no limit by itself: it lets the heap
-//     double before it collects, and with half of the limit in use the kernel
-//     ended the program for garbage. What is above is for what Go doesn't
-//     count: the program's file, its children, memory it maps itself. It is a
-//     target, not a cap, and the SDK moves it where more is needed and gives
-//     memory back when the program is idle (sdk/memory.go).
+//   - A Go backend is told the memory limit of its tile (XBIN_MEMORY_LIMIT).
+//     Go knows none by itself: it lets the heap double before it collects,
+//     and with more than half of the limit in use the kernel ended the
+//     program for garbage. The SDK keeps the collector below 80 % of it, and
+//     gives memory back when the program is idle (sdk/memory.go). Not
+//     GOMEMLIMIT, which a program without that part would get too, such as a
+//     version pinned to an older build: one that needs more than the target
+//     and doesn't move it collects without end.
 //
 // The second takes no CPU limit away. A backend has none (cgroup.Limits: a
 // share of the processors, no cap), and one that a unit or a container puts
@@ -39,10 +40,6 @@ import (
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
 )
-
-// memTarget is the share of its memory limit that a Go backend's collector
-// keeps it below, in per cent.
-const memTarget = 80
 
 // backendProcs is how many processors a Go backend starts with at most.
 const backendProcs = 16
@@ -71,7 +68,7 @@ func (r *Runner) light(c *registry.Component, spec *sandbox.Spec, gpu bool) {
 	}
 	if cg := r.cgroups(); cg != nil { // without cgroups nothing holds it to a limit
 		if most := r.leafLimits(cg, c.Path, cmp.Or(c.Deployment, util.MainDeployment)).MemMax; most > 0 {
-			tell("GOMEMLIMIT", strconv.FormatInt(most/100*memTarget, 10))
+			tell("XBIN_MEMORY_LIMIT", strconv.FormatInt(most, 10))
 		}
 	}
 }
