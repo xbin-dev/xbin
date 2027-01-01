@@ -16,6 +16,7 @@
  *   contents(cs, ticks)  the plan by tile: [{tile, name, steps: [{n, icon, label, verb, said, state, risks, admin}]}]
  */
 import { kindTag, warning, stateText } from './agent-chrome-words.js';
+import { lineState } from './agent-plan-words.js';
 
 const str = (v) => (typeof v === 'string' ? v : '');
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -106,9 +107,12 @@ function bind(a, it, cs, remove) {
 const screen = (verb, newer) => (a, it) => {
   const m = /^([^“”]*)“([^“”]*)”([^“”]*?)(?:: ([^“”]*))?$/s.exec(str(it.line));
   if (!m) return null;
-  const whose = m[3].trim() || (/\byour\b/.test(m[1]) ? 'yours' : ''), phone = /\bphone\b/.test(m[1]);
+  // "Make your screen “Home” Tiled (it is a Canvas now)": what follows the name is the change; of an org's, its sentence
+  const mode = /^Make /.test(m[1]) ? m[3].trim() : '';
+  if (mode && !/\byour\b/.test(m[1])) return null;
+  const whose = mode ? 'yours' : m[3].trim() || (/\byour\b/.test(m[1]) ? 'yours' : ''), phone = /\bphone\b/.test(m[1]);
   return { verb: `${verb}${phone ? ' phone' : ''}${verb === 'Arrange' ? '' : ' screen'}`.replace('Arrange phone', 'Arrange'), icon: 'grid', label: newer ? 'new screen' : 'screen',
-    from: { t: 'screen', icon: 'grid', name: m[2], ...(whose ? { sub: ` ${whose}` } : {}), tip: { title: `The ${phone ? 'phone screen' : 'screen'} ${m[2]}`, text: '' } }, facts: m[4] ? [m[4]] : [], states: true };
+    from: { t: 'screen', icon: 'grid', name: m[2], ...(whose ? { sub: ` ${whose}` } : {}), tip: { title: `The ${phone ? 'phone screen' : 'screen'} ${m[2]}`, text: '' } }, facts: [mode, m[4]].filter(Boolean), states: !mode };
 };
 
 const DRAW = {
@@ -123,9 +127,9 @@ const DRAW = {
     if (!a.tile || !a.user) return null;
     // (who it is: xbind's account id, and the name that account gave itself beside it)
     const m = /^(\S+) — “(.*?)”: /.exec(str(it.line)) || /^(\S+): /.exec(str(it.line));
-    const who = m ? { name: m[1], sub: m[2] || '' } : { name: a.user };
-    return { verb: 'Access', icon: 'person', tile: a.tile, from: { t: 'person', icon: 'person', ...who, tip: { title: who.sub ? `${who.sub} (${who.name})` : who.name, text: 'The account this is about.' } }, to: [tileEl(a.tile, cs, it.n)],
-      role: a.level ? levelEl(a.level) : value('own entry removed'), roleWas: wasText(it).replace(/ by their own entry$/, ''), label: 'access' };
+    const own = (m && m[2]) || '', who = m ? { name: m[1], ...(own ? { sub: ` ${own}` } : {}) } : { name: a.user };
+    return { verb: 'Access', icon: 'person', tile: a.tile, from: { t: 'person', icon: 'person', ...who, tip: { title: own ? `${own} (${who.name})` : who.name, text: 'The account this is about.' } }, to: [tileEl(a.tile, cs, it.n)],
+      role: a.level ? levelEl(a.level) : value(stateText(it, 'after') || 'own entry removed'), roleWas: wasText(it).replace(/ by their own entry$/, ''), label: 'access' };
   },
   'limits.set': (a, it, cs) => {
     if (!a.tile || !a.kind) return null;
@@ -264,7 +268,7 @@ export function contents(cs, ticks = []) {
   for (const it of items(cs)) {
     const p = picture(it, cs), k = p.tile || '';
     if (!rows.has(k)) rows.set(k, { tile: k, name: k ? k.slice(k.lastIndexOf('/') + 1) : 'The workspace', dir: k ? k.slice(0, k.lastIndexOf('/') + 1) : '', steps: [] });
-    rows.get(k).steps.push({ n: it.n, icon: p.icon, label: p.label, verb: p.verb, said: p.said, state: it.result || (it.blocked || it.needsAdmin ? 'no' : ticks.includes(it.n) ? 'on' : 'off'), risks: p.risks.map((r) => r.text), admin: !!(it.admin || it.needsAdmin) });
+    rows.get(k).steps.push({ n: it.n, icon: p.icon, label: p.label, verb: p.verb, said: p.said, state: it.result || (lineState(it) !== 'ok' ? 'no' : ticks.includes(it.n) ? 'on' : 'off'), risks: p.risks.map((r) => r.text), admin: !!(it.admin || it.needsAdmin) });
   }
   return [...rows.values()];
 }

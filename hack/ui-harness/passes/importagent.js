@@ -155,8 +155,8 @@ async function drive({ check, page, call, folder, source, base }) {
     'the plan\'s review is shown in the dock\'s foot by itself once the agent\'s turn ended: no click to open it (D302)');
   const ticks = () => page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}`).join(' '));
   const review = (await page.locator(`${DLG} [role="dialog"]`).innerText()).replace(/\s+/g, ' ');
-  const marks = await (await reviewOf(page)).evaluate((el) => { const r = el.shadowRoot; return { notes: [...r.querySelectorAll('.item [data-note]')].map((e) => e.dataset.note), warnings: r.querySelectorAll('.item [data-warning]').length }; });
-  check((await ticks()) === '1+' && review.includes(want) && review.includes("it runs that repository's code") && marks.notes.join(' ') === 'CODE' && marks.warnings === 0,
+  const marks = await (await reviewOf(page)).evaluate((el) => { const r = el.shadowRoot; return { said: r.querySelector('.item .pic').dataset.said, notes: [...r.querySelectorAll('.item [data-note]')].map((e) => e.dataset.note), warnings: r.querySelectorAll('.item [data-warning]').length }; });
+  check((await ticks()) === '1+' && marks.said === want && review.includes("it runs that repository's code") && marks.notes.join(' ') === 'CODE' && marks.warnings === 0,
     `the review shows xbind's line ticked, its CODE: as a note (${await ticks()}, ${JSON.stringify(marks)})`);
   await shot(page, 'import-agent-review', { fullPage: false });
   const results = await apply(page);

@@ -596,7 +596,7 @@ async function approvalsUx(browser) {
         await sleep(500);
         if (scheme === 'dark') {
           const line = await V.page.evaluate(() => { const r = document.querySelector('bx-agent-changes').shadowRoot; const li = r.querySelector('li.item[data-kind="agent.start"]'); return li && { text: li.innerText.replace(/\s+/g, ' '), ticked: li.querySelector('input[type=checkbox]').checked, warned: !!li.querySelector('[data-warning]'), tone: (li.querySelector('[data-row="mode"] .tag') || {}).className || '' }; });
-          check(line && line.ticked && !line.warned && /acts without asking/.test(line.text) && !/\bbad\b/.test(line.tone), `${width} px: the start line is ordinary — ticked, no warning, its mode a fact (${JSON.stringify(line)})`);
+          check(line && line.ticked && !line.warned && /acts without asking/i.test(line.text) && !/\bbad\b/.test(line.tone), `${width} px: the start line is ordinary — ticked, no warning, its mode a fact (${JSON.stringify(line)})`);
         }
         await shot(V.page, `auto-plan-line${tag(scheme, width)}`, { fullPage: false });
         await V.page.keyboard.press('Escape');
