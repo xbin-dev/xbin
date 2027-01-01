@@ -3,7 +3,8 @@
  * top (/vendor/agent-plan-draw.js, D471): what bx-agent-changes.js draws
  * from agent-plan-picture.js. A tile is its icon and name, a host a globe
  * and its port, a limit a gauge; what each is, and xbind's own sentences,
- * show on hover, on keyboard focus and on a tap (chat/tip.js).
+ * show on hover and on a tap (chat/tip.js); the keyboard stops at a line's
+ * verb (xbind's whole sentence) and at its warnings, not at every element.
  *
  *   pictureLine(p, end)          the line itself; end: what stands at its end (Change…, the result)
  *   marksRow(p, {item, notes})   its risks, what else happens, whose rights it takes, the lines it hangs on
@@ -23,7 +24,7 @@ export function el(e, gone = false) {
   if (!e) return nothing;
   const tip = e.tip || {};
   const face = e.t === 'tile' ? html`<bx-tile-icon tile=${e.tile} size="16">${icon('window')}</bx-tile-icon>` : icon(e.icon);
-  return html`<span class="el ${e.t} ${gone ? 'gone' : ''}" data-el=${e.t} data-name=${`${e.dir || ''}${e.name}${e.sub || ''}`} tabindex=${tip.title ? '0' : nothing}
+  return html`<span class="el ${e.t} ${gone ? 'gone' : ''}" data-el=${e.t} data-name=${`${e.dir || ''}${e.name}${e.sub || ''}`}
     data-tip-title=${tip.title || nothing} data-tip=${tip.title ? tip.text || ' ' : nothing}>${face}<span class="nm">${e.dir ? html`<span class="dir">${e.dir}</span>` : nothing}<b>${shown(e.name)}</b>${e.sub ? html`<span class="sub">${shown(e.sub)}</span>` : nothing}</span></span>`;
 }
 
@@ -45,7 +46,7 @@ export function pictureLine(p, end = nothing) {
     ${end}</div>`;
 }
 
-const mark = (m, cls, attrs = {}) => html`<span class="mk ${cls}" tabindex="0" data-mark=${m.id || nothing} data-warning=${attrs.warning || nothing} data-admin=${attrs.admin || nothing} data-tip=${m.full}>${icon(m.icon)}<span>${m.text}</span></span>`;
+const mark = (m, cls, attrs = {}) => html`<span class="mk ${cls}" tabindex=${cls === 'bad' ? '0' : nothing} data-mark=${m.id || nothing} data-warning=${attrs.warning || nothing} data-admin=${attrs.admin || nothing} data-tip=${m.full}>${icon(m.icon)}<span>${m.text}</span></span>`;
 
 /** marksRow(p, o): o.admin {tag, full}, o.needs the numbers of the lines it needs, o.go(n) shows one, o.later: a needed line's tile doesn't exist yet. */
 export function marksRow(p, o = {}) {

@@ -48,6 +48,8 @@ function hostEl(rule, lan) {
     tip: { title: name, text: `${what}, ${port ? `port ${port}${PORTS[port] ? ` (${PORTS[port]})` : ''} only` : 'any port'}.` } };
 }
 
+// tips: one()
+const SET_TIP = 'The networks in this set, as it is set now and later.', POWER_TIP = 'A right over the workspace or the server, beyond a tile’s own sandbox.';
 /** refEls(ref, cs, n): what a binding or a grant names — one element, or one for each host of a network rule. */
 export function refEls(ref, cs, n = 0) {
   const one = (t, icon, name, title, text) => [{ t, icon, name, tip: { title, text } }];
@@ -57,19 +59,21 @@ export function refEls(ref, cs, n = 0) {
   if (ref === 'none') return one('net', 'lock', 'no network', 'No network', 'It reaches nothing outside its own sandbox.');
   if (ref === 'org') return one('net', 'org', 'its org’s networks', 'Its org’s networks', 'The network sets of the org that owns the tile, as they are set now and later.');
   if (ref === 'personal') return one('net', 'person', 'its owner’s networks', 'Its owner’s networks', 'The personal network sets of the tile’s owner, as they are set now and later.');
-  if (ref.startsWith('set:')) return one('net', 'network', ref.slice(4), `Network set ${ref.slice(4)}`, 'The networks in this set, as it is set now and later.');
+  if (ref.startsWith('set:')) return one('net', 'network', ref.slice(4), `Network set ${ref.slice(4)}`, SET_TIP);
   if (ref === 'xbin:llm') return one('model', 'bolt', 'LLM connector', 'The workspace’s LLM connector', 'The models this workspace offers its tiles, on the workspace’s own keys and quota.');
   if (ref === 'runtime') return one('net', 'server', 'xbin’s own address', 'xbin’s own address', 'Served by xbin itself, where people open this workspace.');
-  if (ref.startsWith('cap:')) return one('power', 'shield', ref.slice(4), `The power ${ref.slice(4)}`, 'A right over the workspace or the server, beyond a tile’s own sandbox.');
+  if (ref.startsWith('cap:')) return one('power', 'shield', ref.slice(4), `The power ${ref.slice(4)}`, POWER_TIP);
   if (isTile(ref)) return [tileEl(ref, cs, n)];
   return one('ref', 'link', ref, ref, '');
 }
 
 const value = (name, icon = '') => { const m = / \((the default)\)$/.exec(name); return { t: 'value', name: m ? name.slice(0, m.index) : name, ...(m ? { sub: ', the default' } : {}), icon }; };
 const orgEl = (id) => ({ t: 'org', icon: 'org', name: id, tip: { title: `The org ${id}`, text: '' } });
-const LEVELS = { read: 'Open and use it.', write: 'Use it and change its code.', terminal: 'Use it, change its code and run commands in it.', none: 'Kept out, whatever their orgs give.' };
-const levelEl = (level) => ({ t: 'role', name: level === 'none' ? 'excluded' : level, icon: '', tip: { title: level === 'none' ? 'Excluded' : `Level ${level}`, text: LEVELS[level] || '' } });
-const roleEl = (role) => ({ t: 'role', name: role, icon: '', tip: { title: `The role ${role}`, text: 'What the tile lets a caller of this role do is its own to say.' } });
+const LEVEL_TIPS = { read: 'Open and use it.', write: 'Use it and change its code.', terminal: 'Use it, change its code and run commands in it.', none: 'Kept out, whatever their orgs give.' };
+const levelEl = (level) => ({ t: 'role', name: level === 'none' ? 'excluded' : level, icon: '', tip: { title: level === 'none' ? 'Excluded' : `Level ${level}`, text: LEVEL_TIPS[level] || '' } });
+const ROLE_TIP = 'What the tile lets a caller of this role do is its own to say.';
+const COPY_TIP = 'The new tile starts as a copy of it.';
+const roleEl = (role) => ({ t: 'role', name: role, icon: '', tip: { title: `The role ${role}`, text: ROLE_TIP } });
 
 // what stood there before, where something did
 const NOTHING = /^(no access|not bound|not shared|nothing at |not installed|runs its own code)/;
@@ -140,7 +144,7 @@ const DRAW = {
   'tile.create': (a, it, cs) => {
     if (!a.path) return null;
     const whose = str(it.afterText).replace(/^a new tile, /, '');
-    return { verb: 'Create', icon: 'plus', tile: a.path, from: tileEl(a.path, cs, it.n), source: a.template ? { t: 'template', icon: 'copy', name: between(str(it.line), 'from the template ', ' (') || a.template, tip: { title: `The template ${a.template}`, text: 'The new tile starts as a copy of it.' } } : null,
+    return { verb: 'Create', icon: 'plus', tile: a.path, from: tileEl(a.path, cs, it.n), source: a.template ? { t: 'template', icon: 'copy', name: between(str(it.line), 'from the template ', ' (') || a.template, tip: { title: `The template ${a.template}`, text: COPY_TIP } } : null,
       marks: whose ? [{ id: 'owner', icon: /^yours/.test(whose) ? 'person' : 'org', text: whose, full: 'Who the new tile belongs to' }] : [], label: 'new' };
   },
   'tile.import': (a, it, cs) => {
@@ -226,7 +230,7 @@ const MARKS = [
   [/^the (\d+) member\(s\) of .+ (?:get|lose) .+$/s, (m) => ({ id: 'people', icon: 'people', text: m[1] === '1' ? '1 person' : `${m[1]} people` })],
 ];
 const SAID = [/^.+'s code, and everyone who can change it, can (?:use|call) .+$/s, /^.+ may use up to .+ of .+ \(now .+\)$/s, /^.+ can no longer use .+ as .+$/s, /^they can use .+ — their own entry, which overrides .+$/s, /^they are excluded from .+$/s,
-  /^it starts with nothing bound, and with no access to another tile$/s];
+  /^it starts with nothing bound, and with no access to another tile$/s, /^What runs is this line's coding agent, model and mode\. To run others, .+$/s, /^Its tiles: .+$/s]; // (a start on several: its rows name them)
 
 // what xbind says of a line that waits for a tile to declare its end (D279, D336): the first sentence is the mark, the rest stands behind it
 const WAIT = /^applies once (.+); nothing is bound until then$/s;
