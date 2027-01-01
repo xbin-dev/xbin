@@ -40,6 +40,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   **Admin changes an agent proposes** on the agent's card on `/xbin/system`, or `PUT /api/xbin/delegate/workspace
   {"planPassword": true}`, from their own session. Adding a device asks as before. The app needs no update.
 
+- **The review of a plan says each thing once, and shows it** ([workspace-agent.md](workspace-agent.md#approvals)). A
+  binding was a sentence, two tags, a warning that said the sentence again, a before, an after and an effect. It is one line
+  now: the tile with its icon, the slot, and what it is bound to as an element of its own, such as a host with its port. A
+  warning is a few words in red, and xbind's whole sentences show when the pointer rests on an element. A plan of three lines
+  or more begins with its contents, a row for each tile. What starts unticked, what can't be ticked and what needs an admin
+  are as before, and a warning without short words is shown whole. The app's review reads the same. Tips on xbin's own sheets
+  were drawn behind them and could not be seen: fixed.
+
 - **The base image of a release has every tool it should, or there is no release.** A step of its build that couldn't
   download something was passed over, and only the build's log said so. Operators who build the image themselves: as before,
   what can't be had is left out and named at the end; `XBIN_ROOTFS_BEST_EFFORT=0` has the build end there instead.
