@@ -102,11 +102,13 @@ function bind(a, it, cs, remove) {
   return { ...base, verb: a.add ? 'Also bind' : 'Bind', icon: 'link', was: entries(gone, cs, it.n).to, ...entries(asked, cs, it.n), marks };
 }
 
-const quoted = (line) => between(line, '“', '”');
+// a screen's line: its name, whose it is, what changes on it — a line that names more than one (a rename) is xbind's sentence
 const screen = (verb, newer) => (a, it) => {
-  const name = quoted(str(it.line));
-  const fact = name ? after1(str(it.line), '”: ') : '';
-  return name ? { verb, icon: 'grid', label: newer ? 'new screen' : 'screen', from: { t: 'screen', icon: 'grid', name, tip: { title: `The screen ${name}`, text: '' } }, facts: fact ? [fact] : [], states: true } : null;
+  const m = /^([^“”]*)“([^“”]*)”([^“”]*?)(?:: ([^“”]*))?$/s.exec(str(it.line));
+  if (!m) return null;
+  const whose = m[3].trim() || (/\byour\b/.test(m[1]) ? 'yours' : ''), phone = /\bphone\b/.test(m[1]);
+  return { verb: `${verb}${phone ? ' phone' : ''}${verb === 'Arrange' ? '' : ' screen'}`.replace('Arrange phone', 'Arrange'), icon: 'grid', label: newer ? 'new screen' : 'screen',
+    from: { t: 'screen', icon: 'grid', name: m[2], ...(whose ? { sub: ` ${whose}` } : {}), tip: { title: `The ${phone ? 'phone screen' : 'screen'} ${m[2]}`, text: '' } }, facts: m[4] ? [m[4]] : [], states: true };
 };
 
 const DRAW = {
@@ -143,6 +145,10 @@ const DRAW = {
     return { verb: 'Import', icon: 'download', ...(tile ? { tile, from: tileEl(tile, cs, it.n) } : {}), source: repoEl(str(obj(it.after).source) || a.source), facts: [after1(str(it.line), ' — it ')].filter(Boolean), label: 'import' };
   },
   'import.update': (a, it, cs) => (a.tile ? { verb: 'Update', icon: 'refresh', tile: a.tile, from: tileEl(a.tile, cs, it.n), ...versions(it), label: 'update' } : null),
+  'import.settings': (a, it, cs) => {
+    const what = a.tile ? after1(str(it.line), `${a.tile}: `) : '';
+    return what ? { verb: 'Updates', icon: 'settings', tile: a.tile, from: tileEl(a.tile, cs, it.n), facts: [what], label: 'updates' } : null;
+  },
   'import.attach': (a, it, cs) => (a.tile && a.source ? { verb: 'Follow', icon: 'branch', tile: a.tile, from: tileEl(a.tile, cs, it.n), to: [repoEl(a.source)], facts: [after1(str(it.line), ' from now on: ')].filter(Boolean), label: 'follow' } : null),
   'import.detach': (a, it, cs) => (a.tile ? { verb: 'Stop following', icon: 'branch', tile: a.tile, from: tileEl(a.tile, cs, it.n), was: [value(between(str(it.line), ' stops following ', '; ') || 'its repository', 'branch')], to: [], facts: [after1(str(it.line), '; ')].filter(Boolean), label: 'stop following' } : null),
   'builtin.update': (a, it, cs) => {
@@ -156,9 +162,9 @@ const DRAW = {
   },
   'tile.disable': (a, it, cs) => (a.tile ? { verb: 'Switch off', icon: 'power', tile: a.tile, from: tileEl(a.tile, cs, it.n), label: 'switch off' } : null),
   'tile.delete': (a, it, cs) => (a.tile ? { verb: 'Delete', icon: 'trash', tile: a.tile, from: tileEl(a.tile, cs, it.n), label: 'delete' } : null),
-  'screen.new': screen('New screen', true),
+  'screen.new': screen('New', true),
   'screen.layout': screen('Arrange', false),
-  'screen.set': screen('Change screen', false),
+  'screen.set': screen('Change', false),
 };
 const tail = (ref) => { const s = String(ref); return isTile(s) ? s.slice(s.lastIndexOf('/') + 1) : s.replace(/^cap:/, ''); };
 const repoEl = (source) => ({ t: 'repo', icon: 'branch', name: source, tip: { title: source, text: 'The git repository its code comes from.' } });
@@ -211,6 +217,17 @@ const MARKS = [
 ];
 const SAID = [/^.+'s code, and everyone who can change it, can (?:use|call) .+$/s, /^.+ may use up to .+ of .+ \(now .+\)$/s, /^.+ can no longer use .+ as .+$/s, /^they can use .+ — their own entry, which overrides .+$/s, /^they are excluded from .+$/s];
 
+// what xbind says of a line that waits for a tile to declare its end (D279, D336): the first sentence is the mark, the rest stands behind it
+const WAIT = /^applies once (.+); nothing is bound until then$/s;
+const WAITS = [WAIT, /^xbin applies it by itself, as you, when .+ — and only that: .+, and you are told$/s, /^it waits at most \d+ hours after you apply this plan, then lapses$/s,
+  /^it is applied as you, with an admin's rights, only if you still have them then$/s, /^once bound: .+'s backend restarts, and its code, and everyone who can change it, can call .+ as .+$/s];
+function waiting(effects) {
+  const first = effects.map((e) => WAIT.exec(e)).find(Boolean);
+  if (!first) return null;
+  const all = effects.filter((e) => WAITS.some((re) => re.test(e)));
+  return { all, mark: { id: 'wait', icon: 'clock', text: `waits until ${first[1]}`, full: `${all.map((e) => e[0].toUpperCase() + e.slice(1)).join('. ')}.` } };
+}
+
 /** picture(item, cs): the line as elements. Every field is there; plain is xbind's sentence where the line can't be drawn. */
 export function picture(item, cs) {
   let p = null;
@@ -218,7 +235,10 @@ export function picture(item, cs) {
   const said = str(item.line) || str(item.kind);
   const out = { verb: '', icon: 'pencil', tile: '', from: null, slot: '', source: null, was: [], to: [], through: [], role: null, roleWas: '', ratio: 0, plain: '', label: kindTag(item.kind), facts: [], marks: [], more: [], states: false, said, ...(p || { verb: kindTag(item.kind), plain: said, states: true }) };
   const marks = [...out.marks], facts = [...out.facts], more = [];
+  const wait = waiting(list(item.effects));
+  if (wait) marks.push(wait.mark);
   for (const e of list(item.effects)) {
+    if (wait && wait.all.includes(e)) continue;
     const known = MARKS.map(([re, f]) => { const m = re.exec(e); return m && f(m); }).find(Boolean);
     if (known) marks.push({ ...known, full: e });
     else if (p && SAID.some((re) => re.test(e))) more.push(e);

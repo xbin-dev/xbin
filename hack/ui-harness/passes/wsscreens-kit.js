@@ -95,7 +95,7 @@ async function review(page, id) {
 }
 const ticks = (page) => page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}`).join(' '));
 const itemText = (page, n) => page.locator(`${DLG} .item[data-n="${n}"]`).innerText().then((t) => t.replace(/\s+/g, ' ').trim());
-const lineOf = (page, n) => page.locator(`${DLG} .item[data-n="${n}"] .line > span:first-child`).innerText().then((t) => t.trim());
+const lineOf = (page, n) => page.locator(`${DLG} .item[data-n="${n}"] .pic`).getAttribute('data-said');
 
 /** outline(page, n, which): a line's before or after as drawn — each outline line's text, indent and font. */
 const outline = (page, n, which = 'after') => page.$$eval(`${DLG} .item[data-n="${n}"] [data-${which}] .ol`, (els) => els.map((e) => {

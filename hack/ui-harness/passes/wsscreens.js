@@ -153,7 +153,7 @@ async function made(browser, check) {
     const l2 = await K.lineOf(page, 2);
     check(l2 === it.line && (await K.ticks(page)) === '1+ 2+', `the review: xbind's line, both lines ticked — the person's own screen, no warning (${await K.ticks(page)})`);
     const t2 = await K.itemText(page, 2);
-    check(/new screen/i.test(t2) && /Needs line 1/.test(t2), `…tagged "new screen", needing line 1 (${t2.slice(0, 200)})`);
+    check(/new screen/i.test(t2) && /needs\s*1/.test(t2), `…its verb "New screen", needing line 1 (${t2.slice(0, 200)})`);
     const ol = await K.outline(page, 2);
     check(ol.length === 5 && JSON.stringify(ol.map((o) => o.text)) === JSON.stringify(want) && ol.every((o) => o.block && /Mono|monospace/i.test(o.font)),
       `the outline drawn a line a block, in the monospace face (${JSON.stringify(ol.map((o) => [o.text, o.font.split(',')[0]]))})`);
@@ -318,8 +318,8 @@ async function org(browser, check) {
     await K.review(M.page, Q.set.id);
     const ml = await K.lineOf(M.page, 1);
     // (a line only an admin may apply is described to an admin; of a shared screen the person sees, they read xbind's sentence — the screen by its name, never its raw ref)
-    check(ml.startsWith(`Arrange the screen “${board.name}”`) && !ml.includes(`org/sales/${board.id}`) && /screen layout/i.test(await K.itemText(M.page, 1)), `…the person's review names the screen by its name, and the kind (${ml})`);
-    const why = await M.page.locator(`${DLG} .item[data-n="1"] [data-why]`).innerText().catch(() => '');
+    check(ml.startsWith(`Arrange the screen “${board.name}”`) && !ml.includes(`org/sales/${board.id}`) && /Arrange/.test(await K.itemText(M.page, 1)), `…the person's review names the screen by its name, and the kind (${ml})`);
+    const why = await M.page.locator(`${DLG} .item[data-n="1"] [data-admin]`).getAttribute('data-tip').catch(() => '');
     check((await K.ticks(M.page)) === '1-' && await M.page.$eval(`${DLG} .item[data-n="1"] input`, (e) => e.disabled) && /^Takes an admin’s rights/.test(why),
       `…unticked, can't be ticked, and says why (${why})`);
     await K.themes(M.page, (s) => keep(M.page, `ws-screens-org-member-${s}`));

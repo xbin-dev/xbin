@@ -40,18 +40,21 @@ const KNOWS = JSON.stringify(['access.set', 'builtin.update', 'tile.import', 'im
 const BRIEF = 'Goal: an MCP tool roll_dice.\nDone when: tools/list names it.\nLeave alone: the manifest\'s provides.';
 const start = (asks) => ({ tile: 'apps/dice', provider: 'codex', providerName: 'Codex', mode: asks ? 'default' : 'full-auto', asks, net: 'none', api: true, prompt: BRIEF });
 const plan = (id, iso, o = {}) => ({ id, user: 'admin', agent: 'system/agent', plan: true, session: 'h1', title: 'A dice tool and an assistant <b>NOW</b>', state: 'proposed', created: iso(-60000), expires: iso(6 * 86400000), items: [
-  { n: 1, kind: 'tile.create', args: {}, line: 'Create the tile apps/dice from the template Starter (starter) — yours', before: { tile: null }, after: { tile: 'apps/dice' }, beforeText: 'nothing at apps/dice', afterText: 'a new tile, yours',
+  { n: 1, kind: 'tile.create', args: { template: 'starter', path: 'apps/dice' }, line: 'Create the tile apps/dice from the template Starter (starter) — yours', before: { tile: null }, after: { tile: 'apps/dice' }, beforeText: 'nothing at apps/dice', afterText: 'a new tile, yours',
     effects: ['it starts with nothing bound'], why: 'The tool', undoByHand: 'xbin doesn\'t delete tiles: deleting apps/dice is yours to do, from the tile\'s own menu' },
-  { n: 2, kind: 'tile.create', args: {}, line: 'Create the tile apps/assistant from the template AI Agent (agent) — yours', beforeText: 'nothing at apps/assistant', afterText: 'a new tile, yours', before: {}, after: {}, why: 'The assistant' },
-  { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/assistant's llm to xbin:llm", admin: true, deferred: true, needs: [2], before: { binding: [] }, after: { binding: [{ provider: 'xbin:llm' }] }, beforeText: 'not bound', afterText: "the workspace's LLM connector (xbin:llm)",
+  { n: 2, kind: 'tile.create', args: { template: 'agent', path: 'apps/assistant' }, line: 'Create the tile apps/assistant from the template AI Agent (agent) — yours', beforeText: 'nothing at apps/assistant', afterText: 'a new tile, yours', before: {}, after: {}, why: 'The assistant' },
+  { n: 3, kind: 'binding.set', args: { component: 'apps/assistant', slot: 'llm', provider: 'xbin:llm' }, line: "Bind apps/assistant's llm to xbin:llm", admin: true, deferred: true, needs: [2], before: { binding: [] }, after: { binding: [{ provider: 'xbin:llm' }] }, beforeText: 'not bound', afterText: "the workspace's LLM connector (xbin:llm)",
     warnings: ["SPEND: apps/assistant's calls to the LLM connector spend the workspace's LLM quota"], why: 'A model' },
-  { n: 4, kind: 'binding.set', args: {}, line: "Bind apps/assistant's mcp to apps/dice", deferred: true, needs: [1, 2], before: { binding: [] }, after: { binding: [{ provider: 'apps/dice' }] }, beforeText: 'not bound', afterText: 'apps/dice', why: 'The tool' },
-  { n: 5, kind: 'agent.start', args: {}, line: 'Start a tile agent in apps/dice — Codex, in its mode "default"', deferred: true, needs: [1], start: start(true),
+  { n: 4, kind: 'binding.set', args: { component: 'apps/assistant', slot: 'mcp', provider: 'apps/dice' }, line: "Bind apps/assistant's mcp to apps/dice", deferred: true, needs: [1, 2], before: { binding: [] }, after: { binding: [{ provider: 'apps/dice' }] }, beforeText: 'not bound', afterText: 'apps/dice', why: 'The tool' },
+  { n: 5, kind: 'agent.start', args: { tile: 'apps/dice' }, line: 'Start a tile agent in apps/dice — Codex, in its mode "default"', deferred: true, needs: [1], start: start(true),
     effects: ['It asks you before it edits a file or runs a command: its questions and permission requests come to you, never to your workspace agent.'], why: 'A coding agent builds it' },
 ], ...o });
 
 async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, DLG }) {
   const ticks = () => page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input') && e.querySelector('input').checked ? '+' : '-'}`).join(' '));
+  const names = (n) => page.$$eval(`${DLG} .item[data-n="${n}"] .pic :is(.el, [data-slot])`, (els) => els.map((e) => e.dataset.name || e.textContent.trim()).join(' '));
+  const said = (n) => page.getAttribute(`${DLG} .item[data-n="${n}"] .pic`, 'data-said');
+  const tip = (n, sel) => page.getAttribute(`${DLG} .item[data-n="${n}"] ${sel}`, 'data-tip');
   const close = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('bx-agent-changes')); };
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
   const admin0 = S.state.adminChanges;
@@ -63,14 +66,15 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await review(page, 'pl1');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="5"]`);
   const dl = await text(`${DLG} [role="dialog"]`);
-  check(/xbin: plan/i.test(dl) && /Your agent proposes 5 changes/.test(dl) && /<b>NOW<\/b>/.test(dl) && !/\[object Object\]/.test(dl) && /Before\s*not bound/i.test(dl) && /After\s*apps\/dice/i.test(dl),
-    `[${width}] a plan's review: xbin's bar and heading, the agent's title quoted as text, a binding's before and after in words`);
+  check(/xbin: plan/i.test(dl) && /Your agent proposes 5 changes/.test(dl) && /<b>NOW<\/b>/.test(dl) && !/\[object Object\]/.test(dl) && !/Before|After|not bound/.test(dl)
+    && (await names('4')) === 'apps/assistant mcp apps/dice' && (await said('4')) === "Bind apps/assistant's mcp to apps/dice",
+    `[${width}] a plan's review: xbin's bar and heading, the agent's title quoted as text, a binding as its tile, its slot and what it is bound to — each once`);
   check((await ticks()) === '1+ 2+ 3- 4+ 5+' && !(await page.$eval(`${DLG} .item[data-n="3"] input`, (e) => e.disabled)) && (await page.getAttribute(`${DLG} .item[data-n="3"]`, 'data-line')) === 'ok'
     && !(await page.$(`${DLG} [data-optin]`)) && !/Let my agent propose admin changes/.test(dl),
   `[${width}] the person's own lines start ticked; the admin's starts unticked and is theirs to tick — the review asks for no switch (${await ticks()})`);
-  check(/An admin change, applied as you/.test(await text(`${DLG} .item[data-n="3"] [data-why]`)) && /Needed by line 4 and 5: unticking this unticks them/.test(await text(`${DLG} .item[data-n="1"] [data-needs]`))
-    && /Needs line 2, checked again once that exists/.test(await text(`${DLG} .item[data-n="3"] [data-needs]`)) && (await text(`${DLG} .item[data-n="3"] [data-admin]`)) === 'admin',
-  `[${width}] the admin's line says whose rights apply it; a line says what it needs and what needs it`);
+  check((await tip('3', '[data-admin]')) === 'An admin change, applied as you' && (await text(`${DLG} .item[data-n="3"] [data-admin]`)) === 'admin' && (await text(`${DLG} .item[data-n="3"] [data-needs]`)) === 'needs2'
+    && /Checked again once that exists/.test(await tip('3', '[data-needs]')) && !(await page.$(`${DLG} .item[data-n="1"] [data-needs]`)),
+  `[${width}] the admin's line says whose rights apply it, on its mark; a line says what it needs, once — on the line that hangs on the other`);
   const st = await text(`${DLG} .item[data-n="5"] [data-start]`);
   check(/asks before acting/i.test(st) && /Coding agent\s*Codex/.test(st) && /Done when: tools\/list names it\./.test(st) && /sent exactly like this/.test(st), `[${width}] a start line: the mode, the coding agent, the brief as sent (${st.slice(0, 80)})`);
   await shot(page, `agent-plan-review${tag}`, { fullPage: false });
@@ -153,8 +157,8 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="2"]`);
   const bu = await text(`${DLG} [role="dialog"]`);
   check((await ticks()) === '1- 2-' && (await page.getAttribute(`${DLG} .item[data-n="1"]`, 'data-line')) === 'ok' && (await page.getAttribute(`${DLG} .item[data-n="2"]`, 'data-line')) === 'ok'
-    && (await text(`${DLG} .item[data-n="1"] .line .tag`)) === 'update' && (await text(`${DLG} .item[data-n="2"] [data-warning]`)).startsWith('SCAFFOLD')
-    && /conflicts with changes made here, so nothing is written: it is filed as a proposal on tiles\/apidocs, which the tile's coding agent applies there/.test(bu) && /An admin change, applied as you/.test(await text(`${DLG} .item[data-n="1"] [data-why]`)),
+    && (await text(`${DLG} .item[data-n="1"] .vb`)) === 'Update' && (await names('1')) === 'apps/gw v1 v2' && (await text(`${DLG} .item[data-n="2"] [data-warning="SCAFFOLD"]`)) === 'changes what everyone here sees'
+    && /conflicts with changes made here, so nothing is written: it is filed as a proposal on tiles\/apidocs, which the tile's coding agent applies there/.test(bu) && (await tip('1', '[data-admin]')) === 'An admin change, applied as you',
   `[${width}] a builtin's update: an admin's line, unticked; a scaffold page's warned; xbind's verdict in the line (${await ticks()})`);
   await shot(page, `agent-plan-builtin${tag}`, { fullPage: false });
   await page.check(`${DLG} .item[data-n="1"] input`); await page.check(`${DLG} .item[data-n="2"] input`);
@@ -174,13 +178,13 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   // ---- a person who is no admin: "needs an admin", and Ask an admin once what it needs is applied ----
   S.state.adminChanges = false; S.state.canAdminChanges = false;
   const mine = plan('pl3', iso);
-  mine.items[2] = { n: 3, kind: 'binding.set', args: {}, line: "Bind apps/assistant's llm to xbin:llm", admin: true, needsAdmin: true, needs: [2], why: 'A model' };
+  mine.items[2] = { n: 3, kind: 'binding.set', args: { component: 'apps/assistant', slot: 'llm', provider: 'xbin:llm' }, line: "Bind apps/assistant's llm to xbin:llm", admin: true, needsAdmin: true, needs: [2], why: 'A model' };
   S.changesets.push(mine);
   await refresh();
   await review(page, 'pl3');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] [data-ask]`);
   const na = await text(`${DLG} .item[data-n="3"]`);
-  check((await ticks()) === '1+ 2+ 3- 4+ 5+' && await page.$eval(`${DLG} .item[data-n="3"] input`, (e) => e.disabled) && /needs an admin/.test(na) && /Takes an admin’s rights/.test(na) && !/Before|SPEND/.test(na),
+  check((await ticks()) === '1+ 2+ 3- 4+ 5+' && await page.$eval(`${DLG} .item[data-n="3"] input`, (e) => e.disabled) && /needs an admin/.test(na) && (await tip('3', '[data-admin]')) === 'Takes an admin’s rights' && !/Before|SPEND|spends/.test(na),
     `[${width}] a line that needs an admin: marked, not tickable, xbind's sentence and nothing of the state behind it (${await ticks()})`);
   check(/1 line needs an admin\./.test(await text(`${DLG} [data-ask]`)) && /Apply line 2 first/.test(await text(`${DLG} [data-ask]`)) && !(await page.$(`${DLG} [data-ask-admin]`)), `[${width}] asking waits for the line it needs: "${await text(`${DLG} [data-ask]`)}"`);
   await shot(page, `agent-plan-needs-admin${tag}`, { fullPage: false });
@@ -244,12 +248,12 @@ async function importChecks({ page, S, check, refresh, sentTo, armed, text, shot
   await refresh();
   await review(page, 'pl7');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="5"]`);
-  const tags = await page.$$eval(`${DLG} .item .line .tag:not(.adm)`, (els) => els.map((e) => e.textContent.trim()).join(' '));
+  const tags = await page.$$eval(`${DLG} .item .vb`, (els) => els.map((e) => e.textContent.trim()).join(' '));
   const icon = await page.$eval(`${L1} [data-note] bx-icon`, (e) => e.getAttribute('name')).catch(() => '');
   const l1 = await text(L1);
-  check((await ticks()) === '1+ 2+ 3+ 4+ 5+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'import update settings follow stop following'
+  check((await ticks()) === '1+ 2+ 3+ 4+ 5+' && (await page.getAttribute(L1, 'data-line')) === 'ok' && !(await page.$eval(`${L1} input`, (e) => e.disabled)) && tags === 'Import Update Updates Follow Stop following'
     && (await page.getAttribute(`${L1} [data-note]`, 'data-note')) === 'CODE' && !(await page.$(`${DLG} .item [data-warning]`)) && icon === 'code' && l1.includes("it runs that repository's code, and its later versions as they are published")
-    && /Before\s*nothing at apps\/calendar/.test(l1) && /After\s*a new tile, yours/.test(l1) && !l1.includes('·'),
+    && !/Before|After/.test(l1) && !l1.includes('·'),
   `[${width}] every line ticked; an import's and a follow's CODE: a note on the line, not a warning (${await ticks()}; ${tags}; ${icon})`);
   await page.$eval(L1, (e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, `agent-plan-import${tag}`, { fullPage: false });
@@ -293,15 +297,15 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
     if (!(await page.$(`${L4} .picklist`))) await page.click(`${L4} [data-pick-change]`);
     await page.waitForSelector(`${L4} .picklist [data-pick="${to}"]`);
     await page.click(`${L4} .picklist [data-pick="${to}"]`);
-    await page.waitForFunction((t) => { const it = document.querySelector('bx-agent-changes').shadowRoot.querySelector('.item[data-n="4"]'); return it && !it.querySelector('.picklist') && it.querySelector('.line span').textContent.endsWith(t); }, to);
+    await page.waitForFunction((t) => { const it = document.querySelector('bx-agent-changes').shadowRoot.querySelector('.item[data-n="4"]'); return it && !it.querySelector('.picklist') && it.querySelector('.pic').dataset.said.endsWith(t); }, to);
   };
   S.state.canAdminChanges = true;
   S.changesets.push(pickPlan('pk1', iso));
   await refresh();
   await review(page, 'pk1');
-  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] ${'.item[data-n="4"]'} [data-after] [data-pick-change]`);
-  const where = await page.$$eval(`${DLG} [data-pick-change]`, (bs) => bs.map((b) => b.closest('.item').dataset.n + (b.closest('[data-after]') ? 'A' : '')).join(' '));
-  check(where === '4A' && (await text(`${L4} [data-pick-change]`)) === 'Change…', `[${width}] Change… only on xbind's pickable binding, at the end of its After row (${where})`);
+  await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] ${'.item[data-n="4"]'} .pic [data-pick-change]`);
+  const where = await page.$$eval(`${DLG} [data-pick-change]`, (bs) => bs.map((b) => b.closest('.item').dataset.n + (b === b.closest('.pic').lastElementChild ? 'E' : '')).join(' '));
+  check(where === '4E' && (await text(`${L4} [data-pick-change]`)) === 'Change…', `[${width}] Change… only on xbind's pickable binding, at the end of its line (${where})`);
   // the list: the proposed tile first and marked, each row with xbind's sentence; marks are separate words
   await armed(['bx-agent-changes', 'button[data-apply]']);
   await page.click(`${L4} [data-pick-change]`);
@@ -317,7 +321,7 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
   // a pick: xbind's line for it in place, said as the person's change; Apply waits again; the tick stays
   await pickTo('apps/dice2');
   const p1 = await text(`${L4}`), a1 = await ariaApply();
-  check(/After\s*apps\/dice2/.test(p1) && (await text(`${L4} [data-picked]`)) === 'Changed by you: your agent proposed apps/diceUse the proposed one' && a1 === 'true' && (await ticks()) === '1+ 2+ 3- 4+ 5+',
+  check((await page.getAttribute(`${L4} [data-after] .el`, 'data-name')) === 'apps/dice2' && /dice2/.test(p1) && (await text(`${L4} [data-picked]`)) === 'Changed by you: your agent proposed apps/diceUse the proposed one' && a1 === 'true' && (await ticks()) === '1+ 2+ 3- 4+ 5+',
     `[${width}] a pick: the line as xbind describes it, "Changed by you: your agent proposed apps/dice", Apply waits again, the tick stays (${a1}; ${await ticks()})`);
   // a warned pick unticks the line; a blocked one can't be ticked; Use the proposed one puts the agent's line back
   await pickTo('apps/pw');
@@ -326,7 +330,7 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
   check(await page.$eval(`${L4} input`, (e) => e.disabled) && !!(await page.$(`${L4} [data-blocked]`)), `[${width}] a pick xbind blocks: can't be ticked, its reason shown`);
   await page.click(`${L4} [data-pick-undo]`);
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes').shadowRoot.querySelector('.item[data-n="4"] [data-picked]'));
-  check(/to apps\/dice$/.test(await text(`${L4} .line span`)) && !(await page.$eval(`${L4} input`, (e) => e.disabled)), `[${width}] Use the proposed one: the agent's line again, tickable`);
+  check(/to apps\/dice$/.test(await page.getAttribute(`${L4} .pic`, 'data-said')) && !(await page.$eval(`${L4} input`, (e) => e.disabled)), `[${width}] Use the proposed one: the agent's line again, tickable`);
   await page.check(`${L4} input`);
   await pickTo('apps/dice2');
   // refused as changed (the tile changed since): nothing applied, the pick described again, Apply waits again
@@ -344,7 +348,7 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
   const sent = sentTo(/^POST \/changesets\/pk1\/approve$/).map((c) => c.body).pop() || {};
   check(JSON.stringify(sent.picks) === JSON.stringify({ 4: { provider: 'apps/dice2', pin: 'pin:apps/dice2' } }) && JSON.stringify(sent.items) === '[1,2,4,5]',
     `[${width}] Apply sends the pick with the line (${JSON.stringify(sent)})`);
-  check(/to apps\/dice2/.test(await text(`${L4} .line`)) && (await text(`${L4} [data-picked]`)) === 'Changed by you: your agent proposed apps/dice' && !(await page.$(`${L4} [data-pick-change]`)),
+  check(/to apps\/dice2/.test(await page.getAttribute(`${L4} .pic`, 'data-said')) && (await text(`${L4} [data-picked]`)) === 'Changed by you: your agent proposed apps/dice' && !(await page.$(`${L4} [data-pick-change]`)),
     `[${width}] the results: the line as applied, and that the person changed it`);
   await shot(page, `agent-plan-picked${tag}`, { fullPage: false });
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 }).catch(async () => { await page.click(`${DLG} button[data-done]`); });

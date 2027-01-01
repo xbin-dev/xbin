@@ -793,8 +793,8 @@ async function realHolderRun(browser, check, skip) {
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`);
   const dl = await text(`${DLG} [role="dialog"]`);
   const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
-  check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin: admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
-    && /The agent's title, not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /The agent's reason, not checked by xbin/i.test(dl) && /welcome shows the note/.test(dl),
+  check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin: admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && (await page.getAttribute(`${DLG} .item .pic`, 'data-said')) === sets[0].items[0].line
+    && /The agent's title, not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /Agent’s reason, unchecked:/.test(dl) && /welcome shows the note/.test(dl),
   `[real] the change set in the dock's foot (D302) — and the page's Show it (xbin:agent-open-changeset {id}) shows it there: xbind's line, the agent's title and reason quoted (${dl.slice(0, 140)}; ${ticks.join(' ')})`);
   await shot(page, 'agent-chrome-real-changes', { fullPage: false });
   await page.keyboard.press('Escape');

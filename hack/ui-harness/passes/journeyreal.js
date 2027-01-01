@@ -147,7 +147,7 @@ async function journeyReal(browser) {
     // D302: the turn ended — xbin shows the plan's review where the input is, the dock's foot: nothing to click to see it
     // (a turn still running keeps it a strip: the wait covers the model's closing words)
     await J.wait('the plan\'s review, where the input is', () => page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 180000 }));
-    const lines = await page.$$eval(`${DLG} .item .line > span:first-child`, (els) => els.map((e) => e.textContent.trim()));
+    const lines = await page.$$eval(`${DLG} .item .pic`, (els) => els.map((e) => e.dataset.said));
     say(`the plan, in xbind's words: ${JSON.stringify(lines)}`);
     const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => ({ n: e.dataset.n, on: e.querySelector('input').checked, off: e.querySelector('input').disabled, admin: !!e.querySelector('[data-admin]') })));
     const start = (await page.locator(`${DLG} .item`).allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).find((t) => /Coding agent/.test(t)) || '';
